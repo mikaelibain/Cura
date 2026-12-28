@@ -62,7 +62,7 @@ const safeImageUrl = (value, base) => {
 };
 
 async function scrapeWithFirecrawl(pageUrl, apiKey) {
-  if (!apiKey) return null;
+  if (!apiKey) return { status: 'not_configured' };
   const schema = {
     type: 'object',
     properties: {
@@ -81,6 +81,8 @@ async function scrapeWithFirecrawl(pageUrl, apiKey) {
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         url: pageUrl,
+        onlyMainContent: false,
+        waitFor: 1500,
         formats: [{
           type: 'json',
           prompt: 'Extract only product information that is explicitly visible on this exact listing page. Return the selected/current sale price, not a crossed-out previous price, price range, shipping cost, or a price from a recommendation. Do not guess. Use empty strings for unavailable fields. imageUrl must be the primary image for this product listing.',
@@ -89,21 +91,20 @@ async function scrapeWithFirecrawl(pageUrl, apiKey) {
       }),
       signal: AbortSignal.timeout(35_000),
     });
-    if (!response.ok) return null;
+    if (!response.ok) return { status: response.status === 401 || response.status === 403 ? 'authorization_failed' : response.status === 429 ? 'rate_limited' : 'unavailable' };
     const result = await response.json();
     const data = result?.data ?? result;
     let fields = data?.json ?? data?.extract ?? null;
     if (typeof fields === 'string') { try { fields = JSON.parse(fields); } catch { fields = null; } }
     if (!fields || typeof fields !== 'object') fields = {};
-    const metadata = data?.metadata ?? {};
-    const title = plain(fields.title) || plain(metadata.ogTitle) || plain(metadata.title);
+    const title = usableTitle(plain(fields.title));
     const brand = plain(fields.brand);
-    const imageUrl = safeImageUrl(fields.imageUrl || metadata.ogImage || metadata.image, pageUrl);
+    const imageUrl = safeImageUrl(fields.imageUrl, pageUrl);
     const rawPrice = plain(fields.price);
-    const price = rawPrice.match(/\d[\d,.]*/)?.[0]?.replace(/,/g, '') ?? '';
+    const price = /^\d+(?:\.\d{1,2})?$/.test(rawPrice) ? rawPrice : '';
     const currency = plain(fields.currency).toUpperCase().match(/^[A-Z]{3}$/)?.[0] ?? '';
     return {
-      title, brand, imageUrl, imageUrls: imageUrl ? [imageUrl] : [], price, currency,
+      status: 'ok', title, brand, imageUrl, imageUrls: imageUrl ? [imageUrl] : [], price: currency ? price : '', currency: price ? currency : '',
       imageFallbackTried: false,
       fieldSources: {
         ...(title ? { title: 'firecrawl_json' } : {}),
@@ -114,15 +115,11 @@ async function scrapeWithFirecrawl(pageUrl, apiKey) {
       },
       fieldConfidence: { ...(title ? { title: 'HIGH' } : {}) },
     };
-  } catch { return null; }
+  } catch { return { status: 'unavailable' }; }
 }
 
-function currencyFromUrl(url) {
-  const host = url.hostname.toLowerCase();
-  if (/\.ca$/.test(host) || /\/(?:en-ca|fr-ca)(?:\/|$)/i.test(url.pathname)) return 'CAD';
-  if (/\.co\.uk$/.test(host) || /\/(?:en-gb|en-uk)(?:\/|$)/i.test(url.pathname)) return 'GBP';
-  if (/\.com\.au$/.test(host)) return 'AUD';
-  return '';
+function usableTitle(title) {
+  return /^(?:access denied|forbidden|just a moment|attention required|captcha|verify (?:you|your)|robot check|request blocked|page not found|error|loading)(?:\b|$)/i.test(title) ? '' : title;
 }
 
 function parsePage(html, pageUrl) {
@@ -131,8 +128,8 @@ function parsePage(html, pageUrl) {
     try { products.push(...flatten(JSON.parse(htmlDecode(match[2].trim())))); } catch { /* malformed or dynamic JSON-LD */ }
   }
   const product = products.find((entry) => list(entry['@type']).some((type) => /product/i.test(String(type)))) ?? {};
-  const name = plain(product.name) || meta(html, 'og:title') || meta(html, 'twitter:title')
-    || plain(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]) || plain(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]);
+  const name = usableTitle(plain(product.name) || meta(html, 'og:title') || meta(html, 'twitter:title')
+    || plain(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]) || plain(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]));
   const brand = plain(product.brand?.name ?? product.brand) || meta(html, 'product:brand') || meta(html, 'og:site_name');
   const images = [...new Set([
     ...list(product.image).map((image) => safeImageUrl(image, pageUrl)),
@@ -140,13 +137,13 @@ function parsePage(html, pageUrl) {
     safeImageUrl(meta(html, 'twitter:image'), pageUrl),
   ].filter(Boolean))];
   const offer = list(product.offers).find((item) => item && item.price != null) ?? {};
-  const priceText = plain(offer.price ?? meta(html, 'product:price:amount') ?? meta(html, 'og:price:amount'));
+  const priceText = plain(offer.price ?? (meta(html, 'product:price:amount') || meta(html, 'og:price:amount')));
   const price = (priceText.match(/[0-9][0-9,.]*/)?.[0] ?? '').replace(/,/g, '');
-  const currency = (plain(offer.priceCurrency) || meta(html, 'product:price:currency') || currencyFromUrl(new URL(pageUrl))).toUpperCase();
+  const currency = (plain(offer.priceCurrency) || meta(html, 'product:price:currency')).toUpperCase();
   return {
     title: name,
     brand,
-    retailer: new URL(pageUrl).hostname.replace(/^www\./, '').split('.')[0],
+    retailer: retailerOf(new URL(pageUrl)),
     imageUrl: images[0] ?? '',
     imageUrls: images.slice(0, 12),
     price,
@@ -160,46 +157,52 @@ function parsePage(html, pageUrl) {
   };
 }
 
+function retailerOf(url) {
+  const labels = url.hostname.replace(/^(?:www\d*|shop|store|m|mobile)\./i, '').split('.');
+  const label = labels.length >= 3 && labels.at(-1).length === 2 && /^(?:co|com|net|org)$/.test(labels.at(-2)) ? labels.at(-3) : labels.at(-2) || labels[0];
+  return label === 'hm' ? 'H&M' : label;
+}
+
 async function extractProduct(request, env) {
   const payload = await request.json().catch(() => ({}));
   const pageUrl = publicUrl(payload.url);
   if (!pageUrl) return Response.json({ error: 'This product link could not be used.' }, { status: 400 });
-  let product = { title: '', brand: '', retailer: pageUrl.hostname.replace(/^www\./, '').split('.')[0], imageUrl: '', imageUrls: [], price: '', currency: currencyFromUrl(pageUrl), colors: [], sizes: [], fieldSources: {}, fieldConfidence: {}, imageFallbackTried: false };
+  const empty = { title: '', brand: '', retailer: retailerOf(pageUrl), imageUrl: '', imageUrls: [], price: '', currency: '', colors: [], sizes: [], fieldSources: {}, fieldConfidence: {}, imageFallbackTried: false };
+  let direct = empty;
+  // Firecrawl is the primary resolver when configured; direct metadata remains a safe fallback.
+  const scrapePromise = scrapeWithFirecrawl(pageUrl.href, env.FIRECRAWL_API_KEY);
   try {
     const response = await fetchPublic(pageUrl.href, { headers: { ...PAGE_HEADERS, Accept: 'text/html,application/xhtml+xml' }, signal: AbortSignal.timeout(9_000) });
-    const type = response.headers.get('content-type') ?? '';
-    if (response.ok && /text\/html|application\/xhtml\+xml/i.test(type)) {
+    if (response.ok && /text\/html|application\/xhtml\+xml/i.test(response.headers.get('content-type') ?? '')) {
       const html = new TextDecoder().decode((await readUpTo(response, 3_000_000)).bytes);
-      product = { ...product, ...parsePage(html, pageUrl.href) };
+      direct = { ...empty, ...parsePage(html, pageUrl.href) };
     }
-  } catch { /* retailer may block server requests; continue to image-search backup */ }
-  if (!product.title || !product.imageUrl || !product.price) {
-    const scraped = await scrapeWithFirecrawl(pageUrl.href, env.FIRECRAWL_API_KEY);
-    if (scraped) {
-      product = {
-        ...product,
-        title: product.title || scraped.title,
-        brand: product.brand || scraped.brand,
-        imageUrl: product.imageUrl || scraped.imageUrl,
-        imageUrls: product.imageUrls.length ? product.imageUrls : scraped.imageUrls,
-        price: product.price || scraped.price,
-        currency: product.currency || scraped.currency,
-        fieldSources: { ...scraped.fieldSources, ...product.fieldSources },
-        fieldConfidence: { ...scraped.fieldConfidence, ...product.fieldConfidence },
-      };
-    }
-  }
-  if (!product.imageUrl && payload.existing?.imageUrl && !(payload.rejectedImages ?? []).includes(payload.existing.imageUrl)) {
-    product.imageUrl = payload.existing.imageUrl;
-    product.imageUrls = [product.imageUrl];
-  }
-  if (!product.title) {
-    // A link whose page gave no name is still saved, under the words in its address. No photo is guessed.
-    let last = pageUrl.pathname.split('/').filter(Boolean).at(-1) ?? '';
-    try { last = decodeURIComponent(last); } catch { /* keep the raw address text */ }
-    product.title = last.replace(/[-_]+/g, ' ').replace(/\.(?:html?|php)$/i, '') || 'Saved product';
-  }
-  return Response.json(product);
+  } catch { /* blocked retailer */ }
+  const scraped = await scrapePromise;
+  const rejected = new Set(Array.isArray(payload.rejectedImages) ? payload.rejectedImages : []);
+  const images = [...new Set([scraped.imageUrl, ...(direct.imageUrls || []), safeImageUrl(payload.existing?.imageUrl,pageUrl.href)].filter(url => url && !rejected.has(url)))];
+  const useScrapedPrice = Boolean(scraped.price && scraped.currency);
+  const useDirectPrice = Boolean(direct.price && direct.currency);
+  const chosenPrice = useScrapedPrice ? scraped : useDirectPrice ? direct : empty;
+  const product = {
+    ...direct,
+    title: scraped.title || direct.title || '',
+    brand: scraped.brand || direct.brand,
+    imageUrl: images[0] || '',
+    imageUrls: images.slice(0, 12),
+    price: chosenPrice.price, currency: chosenPrice.currency,
+    fieldSources: { ...direct.fieldSources, ...scraped.fieldSources },
+    fieldConfidence: { ...direct.fieldConfidence, ...scraped.fieldConfidence },
+    importStatus: scraped.status === 'ok' ? (scraped.title && scraped.price && scraped.imageUrl ? 'complete' : 'partial') : scraped.status,
+  };
+  if (product.price) { product.fieldSources.price = chosenPrice.fieldSources?.price; product.fieldSources.currency = chosenPrice.fieldSources?.currency; }
+  else { delete product.fieldSources.price; delete product.fieldSources.currency; }
+  if (!product.imageUrl) delete product.fieldSources.imageUrl;
+  else if (product.imageUrl !== scraped.imageUrl) product.fieldSources.imageUrl = direct.imageUrls.includes(product.imageUrl) ? 'retailer_metadata' : 'existing_image';
+  if (!product.title) { delete product.fieldSources.title; delete product.fieldConfidence.title; }
+  // Never turn an opaque product ID, bot challenge or a guessed price into a verified product.
+  product.resolutionStatus = product.title && product.imageUrl && product.price ? 'RESOLVED' : product.title || product.imageUrl || product.price ? 'PARTIAL' : 'UNRESOLVED';
+  return Response.json(product, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 // Read a response without ever holding more than `limit` bytes of it.

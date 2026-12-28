@@ -2207,3 +2207,37 @@ body .app-shell[data-pointer="coarse"] > .inspector.selected-product-inspector.c
     padding-bottom: calc(.75rem + var(--safe-bottom)); border-radius: var(--radius-medium) var(--radius-medium) 0 0;
   }
 }
+
+/* Keep drag targets outside product content, in screen-space, regardless of zoom. */
+.board .world .sticker-resize.corner-grip {
+  inset: auto; width: 34px; height: 34px;
+  transform-origin: center; background: transparent; border: 0; z-index: 12;
+}
+.board .world .sticker-resize.corner-grip::after {
+  inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  width: 10px; height: 10px; border: 2px solid var(--color-surface-raised);
+  border-radius: var(--radius-pill); background: var(--color-focus);
+}
+.board .world .sticker-resize.corner-nw { left: -5px; top: -5px; transform: translate(-50%, -50%) scale(var(--canvas-inverse-zoom,1)); }
+.board .world .sticker-resize.corner-ne { left: calc(100% + 5px); top: -5px; transform: translate(-50%, -50%) scale(var(--canvas-inverse-zoom,1)); }
+.board .world .sticker-resize.corner-sw { left: -5px; top: calc(100% + 5px); transform: translate(-50%, -50%) scale(var(--canvas-inverse-zoom,1)); }
+.board .world .sticker-resize.corner-se { left: calc(100% + 5px); top: calc(100% + 5px); transform: translate(-50%, -50%) scale(var(--canvas-inverse-zoom,1)); }
+.board .world .sticker-resize.corner-n { left: 50%; top: -5px; transform: translate(-50%, -50%) scale(var(--canvas-inverse-zoom,1)); }
+.board .world .sticker-resize.corner-s { left: 50%; top: calc(100% + 5px); transform: translate(-50%, -50%) scale(var(--canvas-inverse-zoom,1)); }
+.board .world .sticker-resize.corner-w { left: -5px; top: 50%; transform: translate(-50%, -50%) scale(var(--canvas-inverse-zoom,1)); }
+.board .world .sticker-resize.corner-e { left: calc(100% + 5px); top: 50%; transform: translate(-50%, -50%) scale(var(--canvas-inverse-zoom,1)); }
+.board .world .sticker-resize:is(.corner-n,.corner-s) { cursor: ns-resize; }
+.board .world .sticker-resize:is(.corner-w,.corner-e) { cursor: ew-resize; }
+@media (pointer: coarse) {
+  .board .world .sticker-resize.corner-grip { width: 44px; height: 44px; }
+}
+/* The card remains a collage item, not a dense control panel. */
+.sticker-meta .retry-import-action { display: inline-flex; color: var(--color-focus); text-decoration: underline; }
+.sticker[data-compact-resize="true"] .sticker-meta .retry-import-action,
+.sticker[data-compact-resize="true"] .sticker-meta .add-price-action,
+.board[data-zoom="far"] .sticker-meta .retry-import-action { display: none !important; }
+.canvas-background-hint:not(.has-content) { opacity: .92; color: var(--color-text-secondary); }
+.canvas-background-hint span { color: var(--color-text-muted); }
+@media (max-width: 40rem) {
+  .app-shell[data-layout-state="compact"] .canvas-toolbar { justify-content: space-between; }
+}

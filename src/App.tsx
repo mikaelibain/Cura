@@ -26,7 +26,7 @@ import { captureBoardMove, applyBoardMove, type BoardMoveSnapshot } from './canv
 import { captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardResize, boardHeaderLayout, fitBoardHeader, type BoardHeaderLayout, type BoardResizeSnapshot } from './canvas/boardResize';
 import { SharePanel, defaultSharePrivacy, visibility, SHARE_COPY_KEY, type SharePrivacy } from './ShareView';
 import { sanitizeShareSnapshot, type PublicShareSnapshot } from './publicShare.mjs';
-import { MAX_CANVAS_ZOOM, nearestViewportBounds, clampCameraToPage, fitCameraToRect, revealCameraRect, pinchGeometry, pinchViewport, semanticZoomState, zoomViewportAt } from './viewportTransform';
+import { MAX_CANVAS_ZOOM, clampCameraToPage, fitCameraToRect, revealCameraRect, pinchGeometry, pinchViewport, semanticZoomState, zoomViewportAt } from './viewportTransform';
 import { canvasSelectionAnnouncement, emptyCanvasSelection, marqueeCanvasSelection, normalizeCanvasSelection } from './canvasSelection';
 import type { CanvasSelection, ItemSelectionBounds } from './canvasSelection';
 import { canvasActivationIntent, shouldOpenProductLink, opensOnPrimaryTouch } from './canvasActivation';
@@ -52,6 +52,7 @@ export type Item = {
   canonicalProductId?: string;
   variantId?: string;
   resolutionStatus?: 'RESOLVED' | 'PARTIAL' | 'UNRESOLVED';
+  importStatus?: string;
   currencyAssumed?: boolean;
   fieldSources?: Record<string, string>;
   fieldConfidence?: Record<string, string>;
@@ -581,7 +582,9 @@ const sourceBrand = (url: string): string => {
 };
 const fallbackProductTitle = (retailer: string): string => retailer ? `${retailer} product` : 'Product';
 const cardProductTitle = (item: Item): string => {
-  if (item.title && (item.titleManual || !/^(?:www\d*|shop|store|m|mobile) product$/i.test(item.title))) return item.title;
+  if (item.titleManual) return item.title;
+  const opaque = !item.imageUrl && !item.fieldConfidence?.title && (/^(?:[a-z]*\d[\da-z]*|[a-z\d]{7,})$/i.test(item.title || '') || /^(?:www\d*|shop|store|m|mobile) product$/i.test(item.title || ''));
+  if (item.title && !opaque && !/^(?:access denied|just a moment|forbidden|loading)$/i.test(item.title)) return item.title;
   const retailer = /^(?:www\d*|shop|store|m|mobile)$/i.test(item.retailer ?? '')
     ? sourceBrand(item.sourceUrl) : normalizeRetailerDisplay(item.retailer || sourceBrand(item.sourceUrl));
   return fallbackProductTitle(retailer);
@@ -1624,7 +1627,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
       currentItem.colorManual && 'color',
       currentItem.sizeManual && 'size',
     ].filter((field): field is string => Boolean(field)) : [];
-    setBoardSystem((current) => ({ ...current, items: current.items.map((item) => item.id === itemId ? { ...item, isLoading: true } : item) }));
+    setBoardSystem((current) => ({ ...current, items: current.items.map((item) => item.id === itemId ? { ...item, isLoading: true, importStatus: undefined } : item) }));
     if (!background) setProcessingLabel('Checking retailer details and trusted product results…');
     try {
       void refreshImportRates();
@@ -1647,11 +1650,12 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
           } : {},
         }),
       });
-      if (!response.ok || !stillCurrent()) return;
+      if (!stillCurrent()) return;
+      if (!response.ok) throw new Error('Product import unavailable');
       if (countsAsNewImport) completeExternalImport(url);
-      const extracted: { title?: string; brand?: string; retailer?: string; imageUrl?: string; imageIsGuess?: boolean; imageUrls?: string[]; price?: string; estimateLow?: string; estimateHigh?: string; priceEstimated?: boolean; priceStale?: boolean; currency?: string; currencyAssumed?: boolean; priceInfo?: Record<string, unknown> | null; availability?: string; availabilityVerified?: boolean; stockCount?: string; colors?: string[]; sizes?: string[]; priceReference?: string; imageFallbackTried?: boolean; productId?: string; variantId?: string; resolutionStatus?: Item['resolutionStatus']; fieldSources?: Record<string, string>; fieldConfidence?: Record<string, string> } = await response.json();
+      const extracted: { importStatus?: string; title?: string; brand?: string; retailer?: string; imageUrl?: string; imageIsGuess?: boolean; imageUrls?: string[]; price?: string; estimateLow?: string; estimateHigh?: string; priceEstimated?: boolean; priceStale?: boolean; currency?: string; currencyAssumed?: boolean; priceInfo?: Record<string, unknown> | null; availability?: string; availabilityVerified?: boolean; stockCount?: string; colors?: string[]; sizes?: string[]; priceReference?: string; imageFallbackTried?: boolean; productId?: string; variantId?: string; resolutionStatus?: Item['resolutionStatus']; fieldSources?: Record<string, string>; fieldConfidence?: Record<string, string> } = await response.json();
       const price = Number.parseFloat(extracted.price ?? '');
-      const change: Partial<Item> = {};
+      const change: Partial<Item> = { importStatus: extracted.importStatus };
       if (extracted.title && !currentItem?.titleManual) change.title = extracted.title;
       if (extracted.brand && !currentItem?.brandManual) change.brand = normalizeBrandDisplay(extracted.brand);
       if (extracted.retailer) change.retailer = normalizeRetailerDisplay(extracted.retailer);
@@ -1691,7 +1695,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
           const nextTitle = keepTitle ? item.title : extracted.title || item.title;
           if (keepTitle && item.fieldSources?.title) fieldSources.title = item.fieldSources.title;
           const titleConfidence = extracted.title ? extracted.fieldConfidence?.title : item.fieldConfidence?.title;
-          const titleVerified = Boolean(item.titleManual || (nextTitle && fieldSources.title !== 'url_slug' && titleConfidence !== 'LOW'));
+          const titleVerified = Boolean(item.titleManual || (nextTitle && fieldSources.title && fieldSources.title !== 'url_slug' && titleConfidence !== 'LOW'));
           const priceFresh = Boolean(item.priceManual && hasValidProductPrice(item.price, item.currency)
             || Number.isFinite(price) && price! > 0 && /^[A-Z]{3}$/.test((extracted.currency || '').toUpperCase()) && !extracted.priceStale);
           const updated: Item = { ...item, ...change, fieldSources,
@@ -1711,7 +1715,8 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
         }),
       }));
     } catch {
-      // Preserve the card and its fields on transient enrichment failures.
+      // Preserve existing data but expose a recoverable error instead of silently pretending it imported.
+      if (stillCurrent()) setBoardSystem(current => ({ ...current, items: current.items.map(item => item.id === itemId ? { ...item, importStatus: 'unavailable' } : item) }));
     } finally {
       if (countsAsNewImport) releaseExternalImport(url);
       if (stillCurrent()) setBoardSystem((current) => ({ ...current, items: current.items.map((item) => item.id === itemId && productLink(item.sourceUrl) === productLink(url) ? { ...item, isLoading: false } : item) }));
@@ -3953,38 +3958,12 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
   useEffect(() => {
     if (board.items.length || board.outfits.length || board.sections?.length) {
       if (!responsiveAutoFitRef.current) { responsiveAutoFitRef.current = true; window.requestAnimationFrame(()=>{
-        if(compactCanvas(window.innerWidth,window.innerHeight)&&layoutDestinations.length)focusLayoutTarget(layoutDestinations[0].id);
+        if(layoutDestinations.length > 8) focusLayoutTarget(layoutDestinations[0].id);
         else overviewCanvas();
       }); }
     }
   }, [board.canvasSize?.width, board.canvasSize?.height]);
-  const fitCanvas = () => {
-    const selectedItems = board.items.filter((item) => selectedIds.includes(item.id));
-    const selectedOutfits = board.outfits.filter((outfit) => selectedBoardIds.includes(outfit.id));
-    const selectedSections = (board.sections ?? []).filter((section) => canvasSelection.sectionIds.includes(section.id));
-    const selectedBounds = [
-      ...selectedItems.map((item) => { const outfit = board.outfits.find((candidate) => candidate.itemIds.includes(item.id)); return { left: item.x, top: item.y, width: itemCardWidth(item, outfit) * itemScale(item), height: itemHeight(item, layoutHeights, outfit) }; }),
-      ...selectedOutfits.flatMap((outfit) => { const bounds = getOutfitBounds(outfit, board.items, layoutHeights); return bounds ? [bounds] : []; }),
-      ...selectedSections.map((section) => ({ left: section.x, top: section.y, width: section.width, height: section.height })),
-    ];
-    if (selectedBounds.length) { fitBounds(selectedBounds, 1.2); return; }
-    const canvas = boardRef.current?.getBoundingClientRect();
-    const containedItemIds = new Set(board.outfits.flatMap((outfit) => outfit.itemIds));
-    const bounds = [
-      ...board.outfits.flatMap((outfit) => { const frame = getOutfitBounds(outfit, board.items, layoutHeights); return frame ? [frame] : []; }),
-      ...(board.sections ?? []).map((section) => ({ left: section.x, top: section.y, width: section.width, height: section.height })),
-      ...board.items.filter((item) => !containedItemIds.has(item.id)).map((item) => ({ left: item.x, top: item.y, width: itemCardWidth(item) * itemScale(item), height: itemHeight(item, layoutHeights) })),
-    ];
-    if (!canvas || !bounds.length) { setViewport({ x: 120, y: 64, zoom: 1 }); return; }
-    const center = { x: (canvas.width / 2 - viewportRef.current.x) / viewportRef.current.zoom, y: (canvas.height / 2 - viewportRef.current.y) / viewportRef.current.zoom };
-    const frames = board.outfits.flatMap((outfit) => {
-      const frame = getOutfitBounds(outfit, board.items, layoutHeights);
-      return frame ? [frame] : [];
-    });
-    const nearest = nearestViewportBounds(frames.length ? frames : bounds, center);
-    fitBounds(nearest ? [nearest] : bounds, 1.2);
-  };
-
+  const fitCanvas = () => overviewCanvas();
   const expandCanvasPage = () => { if (board.locked) return; setBoard((current) => {
     const size = current.canvasSize ?? DEFAULT_CANVAS_SIZE;
     return { ...current, canvasSize: { width: Math.max(size.width,Math.min(MAX_CANVAS_SIZE.width,size.width+800)), height: Math.max(size.height,Math.min(MAX_CANVAS_SIZE.height,size.height+600)) } };
@@ -4725,6 +4704,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
                 {showPrices && presentation.showPrice && <strong className="product-price" style={{ color: presentation.textColor || undefined }}>{itemPriceLabel(item, userSettings.preferredCurrency, userSettings.convertItemPrices, exchangeRates)}</strong>}
                 {item.priceStale && <small className="resolution-status">Price may be out of date</small>}
                 {item.isLoading && <small className="resolution-status" role="status">Finding product details…</small>}
+                {editingMode && selectedIds.includes(item.id) && !item.isLoading && (!item.imageUrl || !hasValidProductPrice(item.price,item.currency)) && item.importStatus && item.importStatus !== 'complete' && <small className="resolution-status">{item.importStatus === 'not_configured' ? 'Firecrawl not connected' : item.importStatus === 'authorization_failed' ? 'Firecrawl authorization failed' : item.importStatus === 'rate_limited' ? 'Import limit reached — retry later' : 'Some details could not be retrieved'}</small>}
                 {presentation.showBrand && item.brand && <small className="product-brand" style={{ color: presentation.textColor || undefined }}>{item.brand}</small>}
                 {presentation.showAvailability && (item.color || availability) && <small className="product-availability" style={{ color: presentation.textColor || undefined }}>{[item.color, availability].filter(Boolean).join(' · ')}</small>}
                 {containingOutfit?.presentation?.templateId === 'reveal' && <div className="reveal-details">
@@ -4734,6 +4714,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
                   {item.notes && <small className="reveal-notes" style={{ color: presentation.textColor || undefined }}>{item.notes}</small>}
                   {productLink(item.sourceUrl) && <a href={productLink(item.sourceUrl)} target="_blank" rel="noreferrer" onPointerDown={(event) => event.stopPropagation()}>Open product ↗</a>}
                 </div>}
+                {editingMode && !item.locked && !board.locked && !containingOutfit?.locked && selectedIds.includes(item.id) && productLink(item.sourceUrl) && !item.isLoading && (!item.imageUrl || !hasValidProductPrice(item.price, item.currency)) && <button type="button" className="add-price-action retry-import-action" title={item.importStatus === 'not_configured' ? 'Firecrawl is not configured for this preview' : 'Retry importing product information'} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();void hydrateItemFromUrl(item.id,item.sourceUrl);}}>Retry import</button>}
                 {editingMode && selectedIds.includes(item.id) && showPrices && presentation.showPrice && !hasValidProductPrice(item.price, item.currency) && !item.isLoading && <button className="add-price-action" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); openProductPriceEditor(item.id); }}>Add price</button>}
               </div>}
               </>}
@@ -5230,7 +5211,8 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
         const itemPresentation = resolveItemPresentation(currentBoard?.presentation, item.presentation);
         const availableBoards = board.outfits.filter((outfit) => !outfit.itemIds.includes(item.id));
         return <div className="item-menu" role="group" aria-label="Product actions" style={floatingPosition(itemMenu.x, itemMenu.y, 220, 320)}>
-          {contextSheetGrip()}<span>{item.title}</span>
+          {contextSheetGrip()}<span>{cardProductTitle(item)}</span>
+          {!protectedItem && productLink(item.sourceUrl) && !item.isLoading && (!item.imageUrl || !hasValidProductPrice(item.price,item.currency)) && <button onClick={()=>{setItemMenu(null);void hydrateItemFromUrl(item.id,item.sourceUrl);}}>Retry product import</button>}
           {board.locked?<button onClick={()=>setBoard(c=>({...c,locked:false}))}>Unlock canvas</button>:currentBoard?.locked?<button onClick={()=>updateOutfit(currentBoard.id,{locked:false})}>Unlock board</button>:item.locked?<button onClick={()=>{updateItem(item.id,{locked:false});setItemMenu(null);}}>Unlock</button>:null}
           <button className="purchase-state-action" onClick={() => { toggleBought(item); setItemMenu(null); }}>{item.bought ? 'Mark as unbought' : 'Mark as bought'}</button>
           <div className="context-primary">{!protectedItem&&<button onClick={() => { updateItem(item.id, { locked: true }); setItemMenu(null); }}>Lock</button>}<button disabled={protectedItem} onClick={()=>{setSelectedIds([item.id]);setInspectorTab('details');setItemDetailsOpenId(item.id);setItemMenu(null);}}>Edit</button></div>

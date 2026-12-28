@@ -48,3 +48,48 @@ test('shared boards drop embedded images and the app offers no file upload', asy
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(app, /<input type="file"/);
 });
+
+test('configured Firecrawl supplies exact listing details including price currency pair', async () => {
+  const calls = [];
+  const fake = async (url, options) => {
+    calls.push(String(url));
+    if (String(url).includes('api.firecrawl.dev')) {
+      assert.equal(options.headers.Authorization, 'Bearer fixture-secret');
+      assert.equal(JSON.parse(options.body).url, 'https://www.example.com/p/12345');
+      return Response.json({ success: true, data: { json: { title: 'Example jacket', brand: 'Example', imageUrl: 'https://cdn.example.com/jacket.jpg', price: '198.40', currency: 'GBP' } } });
+    }
+    return new Response('<title>Access Denied</title>', {headers:{'content-type':'text/html'}});
+  };
+  const request = new Request('https://cura.test/api/extract-product',{method:'POST',body:JSON.stringify({url:'https://www.example.com/p/12345'})});
+  const product = await (await withFetch(fake,()=>worker.fetch(request,{FIRECRAWL_API_KEY:'fixture-secret'}))).json();
+  assert.equal(product.title,'Example jacket');
+  assert.equal(product.imageUrl,'https://cdn.example.com/jacket.jpg');
+  assert.equal(product.price,'198.40');
+  assert.equal(product.currency,'GBP');
+  assert.equal(product.resolutionStatus,'RESOLVED');
+  assert.equal(product.importStatus,'complete');
+  assert.equal(calls.length,2);
+});
+
+test('missing Firecrawl configuration and bot-blocked HTML do not invent listing information', async () => {
+  const fake = async () => new Response('<title>Access Denied</title>',{headers:{'content-type':'text/html'}});
+  const request = new Request('https://cura.test/api/extract-product',{method:'POST',body:JSON.stringify({url:'https://www2.example.com/p/P1000215188'})});
+  const product = await (await withFetch(fake,()=>worker.fetch(request,{}))).json();
+  assert.equal(product.title,'');
+  assert.equal(product.imageUrl,'');
+  assert.equal(product.price,'');
+  assert.equal(product.retailer,'example');
+  assert.equal(product.importStatus,'not_configured');
+  assert.equal(product.resolutionStatus,'UNRESOLVED');
+});
+
+test('direct metadata fallback keeps price and currency paired and excludes rejected photos', async () => {
+  const fake = async (url) => String(url).includes('api.firecrawl.dev')
+    ? Response.json({data:{json:{title:'Real title',price:'99',currency:'',imageUrl:'https://example.com/broken.png'}}})
+    : new Response('<script type="application/ld+json">{"@type":"Product","name":"Real title","image":"https://example.com/good.jpg","offers":{"price":"18.99","priceCurrency":"CAD"}}</script>',{headers:{'content-type':'text/html'}});
+  const request = new Request('https://cura.test/api/extract-product',{method:'POST',body:JSON.stringify({url:'https://www.example.com/p/1',rejectedImages:['https://example.com/broken.png']})});
+  const product = await (await withFetch(fake,()=>worker.fetch(request,{FIRECRAWL_API_KEY:'test-key'}))).json();
+  assert.equal(product.price,'18.99');
+  assert.equal(product.currency,'CAD');
+  assert.equal(product.imageUrl,'https://example.com/good.jpg');
+});
