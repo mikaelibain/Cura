@@ -1,0 +1,5378 @@
+{
+  "T23": {
+    "source": "sheets/T23.png",
+    "size": [
+      447,
+      558
+    ],
+    "products": [
+      {
+        "label": "Chanel N\u00b05 perfume",
+        "file": "product-01.png",
+        "sourceRect": [
+          164,
+          144,
+          48,
+          75
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            172,
+            144
+          ],
+          [
+            202,
+            144
+          ],
+          [
+            204,
+            160
+          ],
+          [
+            211,
+            166
+          ],
+          [
+            211,
+            218
+          ],
+          [
+            165,
+            218
+          ],
+          [
+            164,
+            169
+          ],
+          [
+            175,
+            161
+          ]
+        ]
+      },
+      {
+        "label": "Dior lip glow duo",
+        "file": "product-02.png",
+        "sourceRect": [
+          237,
+          170,
+          46,
+          78
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            250,
+            170
+          ],
+          [
+            262,
+            169
+          ],
+          [
+            264,
+            184
+          ],
+          [
+            279,
+            185
+          ],
+          [
+            284,
+            192
+          ],
+          [
+            273,
+            242
+          ],
+          [
+            265,
+            248
+          ],
+          [
+            237,
+            247
+          ],
+          [
+            241,
+            212
+          ],
+          [
+            246,
+            185
+          ]
+        ]
+      },
+      {
+        "label": "Rose-gold lipstick",
+        "file": "product-03.png",
+        "sourceRect": [
+          146,
+          227,
+          47,
+          76
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            182,
+            227
+          ],
+          [
+            191,
+            229
+          ],
+          [
+            192,
+            247
+          ],
+          [
+            187,
+            300
+          ],
+          [
+            172,
+            302
+          ],
+          [
+            170,
+            287
+          ],
+          [
+            158,
+            301
+          ],
+          [
+            146,
+            295
+          ],
+          [
+            147,
+            283
+          ],
+          [
+            162,
+            276
+          ],
+          [
+            174,
+            273
+          ],
+          [
+            176,
+            241
+          ]
+        ]
+      },
+      {
+        "label": "Laneige lip sleeping mask",
+        "file": "product-04.png",
+        "sourceRect": [
+          203,
+          287,
+          49,
+          50
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            207,
+            287
+          ],
+          [
+            248,
+            287
+          ],
+          [
+            252,
+            294
+          ],
+          [
+            251,
+            330
+          ],
+          [
+            244,
+            337
+          ],
+          [
+            209,
+            335
+          ],
+          [
+            204,
+            328
+          ],
+          [
+            203,
+            294
+          ]
+        ]
+      },
+      {
+        "label": "L\u2019Occitane hand cream",
+        "file": "product-05.png",
+        "sourceRect": [
+          132,
+          323,
+          47,
+          93
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            154,
+            323
+          ],
+          [
+            169,
+            324
+          ],
+          [
+            169,
+            335
+          ],
+          [
+            179,
+            340
+          ],
+          [
+            169,
+            415
+          ],
+          [
+            132,
+            411
+          ],
+          [
+            144,
+            356
+          ],
+          [
+            149,
+            337
+          ]
+        ]
+      },
+      {
+        "label": "Sol de Janeiro body cream",
+        "file": "product-06.png",
+        "sourceRect": [
+          252,
+          332,
+          70,
+          60
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            258,
+            332
+          ],
+          [
+            319,
+            332
+          ],
+          [
+            322,
+            357
+          ],
+          [
+            315,
+            379
+          ],
+          [
+            305,
+            388
+          ],
+          [
+            276,
+            391
+          ],
+          [
+            261,
+            384
+          ],
+          [
+            255,
+            369
+          ],
+          [
+            252,
+            340
+          ]
+        ]
+      },
+      {
+        "label": "Rare Beauty lip oil",
+        "file": "product-07.png",
+        "sourceRect": [
+          196,
+          374,
+          54,
+          76
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            209,
+            374
+          ],
+          [
+            219,
+            375
+          ],
+          [
+            227,
+            384
+          ],
+          [
+            226,
+            402
+          ],
+          [
+            236,
+            402
+          ],
+          [
+            234,
+            387
+          ],
+          [
+            238,
+            383
+          ],
+          [
+            243,
+            385
+          ],
+          [
+            243,
+            423
+          ],
+          [
+            249,
+            424
+          ],
+          [
+            249,
+            446
+          ],
+          [
+            227,
+            447
+          ],
+          [
+            224,
+            450
+          ],
+          [
+            197,
+            449
+          ],
+          [
+            196,
+            390
+          ],
+          [
+            202,
+            386
+          ]
+        ]
+      }
+    ],
+    "fontMatches": [
+      "CuraBodoni, serif",
+      "CuraDM Sans, Arial, sans-serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t23-title",
+        "content": "Beauty under the tree",
+        "x": 72.3489932885906,
+        "y": 39.46308724832215,
+        "width": 591.9463087248322,
+        "height": 70.70469798657717,
+        "fontSize": 49.328859060402685,
+        "fontFamily": "CuraBodoni, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": -1.1510067114093958,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t23-footer",
+        "content": "THE FESTIVE BEAUTY EDIT",
+        "x": 143.05369127516778,
+        "y": 863.255033557047,
+        "width": 452.18120805369125,
+        "height": 27.953020134228186,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 500,
+        "fontStyle": "normal",
+        "letterSpacing": 2.466442953020134,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T24": {
+    "source": "sheets/T24.png",
+    "size": [
+      375,
+      666
+    ],
+    "products": [
+      {
+        "label": "Leopard-print sewing machine",
+        "file": "product-01.png",
+        "sourceRect": [
+          130,
+          107,
+          119,
+          88
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Cowboy boot lighter case",
+        "file": "product-02.png",
+        "sourceRect": [
+          273,
+          200,
+          66,
+          101
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Ash & Smoke coffee-table book",
+        "file": "product-03.png",
+        "sourceRect": [
+          50,
+          217,
+          67,
+          87
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Sleek black work bag",
+        "file": "product-04.png",
+        "sourceRect": [
+          130,
+          274,
+          115,
+          111
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "BURGA travel mug",
+        "file": "product-05.png",
+        "sourceRect": [
+          277,
+          391,
+          48,
+          97
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Vintage pill box",
+        "file": "product-06.png",
+        "sourceRect": [
+          46,
+          424,
+          74,
+          60
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Coffee machine",
+        "file": "product-07.png",
+        "sourceRect": [
+          139,
+          475,
+          99,
+          98
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif",
+      "CuraSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t24-title",
+        "content": "christmas gift ideas",
+        "x": 29.4,
+        "y": 54.879999999999995,
+        "width": 676.1999999999999,
+        "height": 131.32,
+        "fontSize": 70.56,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": -1.96,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": -1
+      },
+      {
+        "id": "t24-label-0",
+        "content": "a sewing\nmachine",
+        "x": 292.04,
+        "y": 390.04,
+        "width": 196.0,
+        "height": 56.839999999999996,
+        "fontSize": 21.168,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.08,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t24-label-1",
+        "content": "A lighter\ncase",
+        "x": 527.24,
+        "y": 601.72,
+        "width": 154.84,
+        "height": 52.92,
+        "fontSize": 21.168,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.08,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t24-label-2",
+        "content": "Ash & Smoke\ncoffee-table\nbook",
+        "x": 86.24,
+        "y": 605.64,
+        "width": 170.52,
+        "height": 76.44,
+        "fontSize": 21.168,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.08,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t24-label-3",
+        "content": "Sleek black\nwork bag",
+        "x": 264.6,
+        "y": 764.4,
+        "width": 209.72,
+        "height": 56.839999999999996,
+        "fontSize": 21.168,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.08,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t24-label-4",
+        "content": "BURGA\ntravel mug",
+        "x": 523.3199999999999,
+        "y": 978.04,
+        "width": 152.88,
+        "height": 52.92,
+        "fontSize": 21.168,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.08,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t24-label-5",
+        "content": "Vintage\npill box",
+        "x": 84.28,
+        "y": 962.36,
+        "width": 180.32,
+        "height": 56.839999999999996,
+        "fontSize": 21.168,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.08,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t24-label-6",
+        "content": "A new coffee machine",
+        "x": 209.72,
+        "y": 1144.6399999999999,
+        "width": 339.08,
+        "height": 41.16,
+        "fontSize": 21.168,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.08,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T25": {
+    "source": "sheets/T25.png",
+    "size": [
+      448,
+      557
+    ],
+    "products": [
+      {
+        "label": "Purito bamboo panthenol cream",
+        "file": "product-01.png",
+        "sourceRect": [
+          108,
+          180,
+          83,
+          137
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            105,
+            193
+          ],
+          [
+            159,
+            177
+          ],
+          [
+            194,
+            308
+          ],
+          [
+            180,
+            316
+          ],
+          [
+            165,
+            309
+          ]
+        ]
+      },
+      {
+        "label": "Tocobo lip oil",
+        "file": "product-02.png",
+        "sourceRect": [
+          202,
+          210,
+          45,
+          113
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Beauty of Joseon matte sun stick",
+        "file": "product-03.png",
+        "sourceRect": [
+          262,
+          195,
+          87,
+          139
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Benton scalp brush",
+        "file": "product-04.png",
+        "sourceRect": [
+          82,
+          307,
+          123,
+          87
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            78,
+            350
+          ],
+          [
+            86,
+            332
+          ],
+          [
+            113,
+            321
+          ],
+          [
+            133,
+            318
+          ],
+          [
+            152,
+            308
+          ],
+          [
+            171,
+            307
+          ],
+          [
+            187,
+            319
+          ],
+          [
+            204,
+            344
+          ],
+          [
+            194,
+            348
+          ],
+          [
+            184,
+            333
+          ],
+          [
+            171,
+            331
+          ],
+          [
+            165,
+            339
+          ],
+          [
+            169,
+            362
+          ],
+          [
+            161,
+            367
+          ],
+          [
+            151,
+            349
+          ],
+          [
+            146,
+            341
+          ],
+          [
+            137,
+            343
+          ],
+          [
+            136,
+            354
+          ],
+          [
+            145,
+            376
+          ],
+          [
+            136,
+            382
+          ],
+          [
+            124,
+            358
+          ],
+          [
+            118,
+            357
+          ],
+          [
+            113,
+            365
+          ],
+          [
+            120,
+            384
+          ],
+          [
+            113,
+            390
+          ],
+          [
+            100,
+            372
+          ],
+          [
+            94,
+            373
+          ],
+          [
+            97,
+            387
+          ],
+          [
+            90,
+            393
+          ],
+          [
+            81,
+            385
+          ]
+        ]
+      },
+      {
+        "label": "Abib overnight mask",
+        "file": "product-05.png",
+        "sourceRect": [
+          185,
+          343,
+          97,
+          52
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            191,
+            343
+          ],
+          [
+            278,
+            343
+          ],
+          [
+            281,
+            394
+          ],
+          [
+            186,
+            394
+          ],
+          [
+            185,
+            351
+          ]
+        ]
+      },
+      {
+        "label": "Aromatica hair oil",
+        "file": "product-06.png",
+        "sourceRect": [
+          310,
+          291,
+          66,
+          104
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            356,
+            290
+          ],
+          [
+            375,
+            296
+          ],
+          [
+            372,
+            313
+          ],
+          [
+            367,
+            316
+          ],
+          [
+            363,
+            337
+          ],
+          [
+            364,
+            345
+          ],
+          [
+            351,
+            391
+          ],
+          [
+            339,
+            395
+          ],
+          [
+            307,
+            382
+          ],
+          [
+            314,
+            357
+          ],
+          [
+            322,
+            348
+          ],
+          [
+            334,
+            338
+          ],
+          [
+            345,
+            315
+          ],
+          [
+            349,
+            314
+          ]
+        ]
+      }
+    ],
+    "fontMatches": [
+      "CuraCaveat, cursive",
+      "CuraDM Sans, Arial, sans-serif",
+      "CuraPinkSerif, Georgia, serif",
+      "CuraSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t25-title",
+        "content": "CHOOSE YOUR CART",
+        "x": 50.859375,
+        "y": 78.75,
+        "width": 633.28125,
+        "height": 70.546875,
+        "fontSize": 50.859375,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": -1.640625,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t25-intro",
+        "content": "FOUR CARTS\nPICK THE ONE",
+        "x": 246.09375,
+        "y": 164.0625,
+        "width": 242.8125,
+        "height": 54.140625,
+        "fontSize": 18.046875,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 600,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.25,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t25-subline",
+        "content": "that looks like your next two weeks.",
+        "x": 185.390625,
+        "y": 218.203125,
+        "width": 362.578125,
+        "height": 27.890625,
+        "fontSize": 16.40625,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t25-label-0",
+        "content": "Purito Mighty Bamboo\nPanthenol Cream",
+        "x": 39.375,
+        "y": 252.65625,
+        "width": 164.0625,
+        "height": 42.65625,
+        "fontSize": 14.765625,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t25-label-1",
+        "content": "Tocobo Juicy Berry\nLip Oil",
+        "x": 334.6875,
+        "y": 283.828125,
+        "width": 165.703125,
+        "height": 42.65625,
+        "fontSize": 14.765625,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t25-label-2",
+        "content": "BOJ Matte Sun Stick\nMugwort + Camelia",
+        "x": 541.40625,
+        "y": 259.21875,
+        "width": 172.265625,
+        "height": 42.65625,
+        "fontSize": 14.765625,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t25-label-3",
+        "content": "Benton Scalp\nBrush Massager",
+        "x": 50.859375,
+        "y": 457.734375,
+        "width": 162.421875,
+        "height": 42.65625,
+        "fontSize": 14.765625,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t25-label-4",
+        "content": "Aromatica Ritual Hair Oil\nLavender + Patchouli",
+        "x": 539.765625,
+        "y": 411.796875,
+        "width": 177.1875,
+        "height": 42.65625,
+        "fontSize": 14.765625,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t25-brand",
+        "content": "YOUR BEAUTY EDIT",
+        "x": 237.890625,
+        "y": 867.890625,
+        "width": 259.21875,
+        "height": 29.53125,
+        "fontSize": 18.046875,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 1.640625,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T26": {
+    "source": "sheets/T26.png",
+    "size": [
+      433,
+      577
+    ],
+    "products": [
+      {
+        "label": "Business card holder",
+        "file": "product-01.png",
+        "sourceRect": [
+          314,
+          140,
+          101,
+          102
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Character mug",
+        "file": "product-02.png",
+        "sourceRect": [
+          21,
+          163,
+          98,
+          87
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Coffee tumbler",
+        "file": "product-03.png",
+        "sourceRect": [
+          171,
+          184,
+          64,
+          112
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Vintage watch",
+        "file": "product-04.png",
+        "sourceRect": [
+          266,
+          231,
+          59,
+          147
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Hand cream",
+        "file": "product-05.png",
+        "sourceRect": [
+          54,
+          282,
+          52,
+          124
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Blue-light glasses",
+        "file": "product-06.png",
+        "sourceRect": [
+          120,
+          312,
+          131,
+          41
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Leather planner",
+        "file": "product-07.png",
+        "sourceRect": [
+          331,
+          318,
+          88,
+          120
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Fountain pen set",
+        "file": "product-08.png",
+        "sourceRect": [
+          165,
+          373,
+          96,
+          107
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Tote organizer",
+        "file": "product-09.png",
+        "sourceRect": [
+          27,
+          429,
+          104,
+          114
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Succulent plant",
+        "file": "product-10.png",
+        "sourceRect": [
+          322,
+          452,
+          73,
+          112
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif",
+      "CuraSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t26-part",
+        "content": "PART 4",
+        "x": 59.41108545034642,
+        "y": 66.20092378752886,
+        "width": 110.33487297921478,
+        "height": 22.066974595842954,
+        "fontSize": 11.882217090069284,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-intro",
+        "content": "GIFT GUIDE FOR THE GIRLS",
+        "x": 249.52655889145495,
+        "y": 66.20092378752886,
+        "width": 256.3163972286374,
+        "height": 22.066974595842954,
+        "fontSize": 11.882217090069284,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-edit",
+        "content": "THE WORK EDIT",
+        "x": 583.9260969976905,
+        "y": 66.20092378752886,
+        "width": 129.0069284064665,
+        "height": 22.066974595842954,
+        "fontSize": 11.882217090069284,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-title",
+        "content": "the corporate\ngirl boss",
+        "x": 59.41108545034642,
+        "y": 117.12471131639722,
+        "width": 616.1778290993071,
+        "height": 183.3256351039261,
+        "fontSize": 79.78060046189375,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 1000,
+        "fontStyle": "normal",
+        "letterSpacing": -3.394919168591224,
+        "lineHeight": 0.94,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-number-0",
+        "content": "(07)",
+        "x": 497.3556581986143,
+        "y": 276.68591224018473,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 14.428406466512701,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-number-1",
+        "content": "(08)",
+        "x": 39.04157043879908,
+        "y": 251.22401847575057,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 14.428406466512701,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-number-2",
+        "content": "(05)",
+        "x": 246.13163972286372,
+        "y": 344.5842956120092,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 14.428406466512701,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-number-3",
+        "content": "(01)",
+        "x": 419.27251732101615,
+        "y": 412.4826789838337,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 14.428406466512701,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-number-4",
+        "content": "(09)",
+        "x": 39.04157043879908,
+        "y": 544.8845265588915,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 14.428406466512701,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-number-5",
+        "content": "(02)",
+        "x": 207.09006928406467,
+        "y": 492.26327944572745,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 14.428406466512701,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-number-6",
+        "content": "(06)",
+        "x": 524.5150115473441,
+        "y": 626.3625866050808,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 14.428406466512701,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-number-7",
+        "content": "(04)",
+        "x": 237.64434180138568,
+        "y": 662.0092378752887,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 14.428406466512701,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-number-8",
+        "content": "(03)",
+        "x": 27.15935334872979,
+        "y": 728.2101616628175,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 14.428406466512701,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-number-9",
+        "content": "(10)",
+        "x": 519.4226327944573,
+        "y": 867.4018475750577,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 14.428406466512701,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t26-legend-left",
+        "content": "1. Vintage Watch\n2. Blue-light Glasses\n3. Tote Organizer\n4. Fountain Pen Set\n5. Coffee Tumbler",
+        "x": 208.78752886836028,
+        "y": 836.8475750577367,
+        "width": 156.1662817551963,
+        "height": 106.93995381062355,
+        "fontSize": 15.277136258660507,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.12,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t26-legend-right",
+        "content": "6. Leather Planner\n7. Business Card Holder\n8. Character Mug\n9. Hand Cream\n10. Succulent Plant",
+        "x": 376.83602771362587,
+        "y": 836.8475750577367,
+        "width": 178.23325635103924,
+        "height": 106.93995381062355,
+        "fontSize": 15.277136258660507,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.12,
+        "textAlign": "left",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T27": {
+    "source": "sheets/T27.png",
+    "size": [
+      447,
+      558
+    ],
+    "products": [
+      {
+        "label": "Floral lace dress",
+        "file": "product-01.png",
+        "sourceRect": [
+          33,
+          86,
+          110,
+          193
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Floral draped dress",
+        "file": "product-02.png",
+        "sourceRect": [
+          176,
+          84,
+          105,
+          195
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Embellished mini dress",
+        "file": "product-03.png",
+        "sourceRect": [
+          312,
+          86,
+          109,
+          194
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Rose appliqu\u00e9 dress",
+        "file": "product-04.png",
+        "sourceRect": [
+          18,
+          312,
+          137,
+          192
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Asymmetric lace dress",
+        "file": "product-05.png",
+        "sourceRect": [
+          185,
+          312,
+          85,
+          192
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Gold beaded dress",
+        "file": "product-06.png",
+        "sourceRect": [
+          300,
+          313,
+          134,
+          189
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraAllura, cursive",
+      "CuraSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t27-brand",
+        "content": "Elegant Vision",
+        "x": 27.953020134228186,
+        "y": 19.731543624161073,
+        "width": 143.05369127516778,
+        "height": 36.1744966442953,
+        "fontSize": 19.731543624161073,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t27-category",
+        "content": "Fashion & Beauty",
+        "x": 200.60402684563758,
+        "y": 19.731543624161073,
+        "width": 235.13422818791946,
+        "height": 36.1744966442953,
+        "fontSize": 17.26510067114094,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t27-title",
+        "content": "Black",
+        "x": 292.68456375838923,
+        "y": 80.57046979865771,
+        "width": 177.58389261744966,
+        "height": 44.395973154362416,
+        "fontSize": 47.68456375838926,
+        "fontFamily": "CuraAllura, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t27-label-0",
+        "content": "Floral lace",
+        "x": 34.53020134228188,
+        "y": 463.69127516778525,
+        "width": 217.04697986577182,
+        "height": 39.46308724832215,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraAllura, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t27-label-1",
+        "content": "Floral drape",
+        "x": 261.4429530201342,
+        "y": 463.69127516778525,
+        "width": 217.04697986577182,
+        "height": 39.46308724832215,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraAllura, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t27-label-2",
+        "content": "Embellished",
+        "x": 488.35570469798654,
+        "y": 465.33557046979865,
+        "width": 217.04697986577182,
+        "height": 39.46308724832215,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraAllura, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t27-label-3",
+        "content": "Rose appliqu\u00e9",
+        "x": 32.88590604026845,
+        "y": 830.3691275167785,
+        "width": 217.04697986577182,
+        "height": 39.46308724832215,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraAllura, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t27-label-4",
+        "content": "Asymmetric lace",
+        "x": 258.1543624161074,
+        "y": 830.3691275167785,
+        "width": 217.04697986577182,
+        "height": 39.46308724832215,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraAllura, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t27-label-5",
+        "content": "Gold beading",
+        "x": 486.71140939597313,
+        "y": 830.3691275167785,
+        "width": 217.04697986577182,
+        "height": 39.46308724832215,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraAllura, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t27-footer",
+        "content": "Where your vision becomes your elegance",
+        "x": 97.01342281879194,
+        "y": 874.7651006711409,
+        "width": 547.5503355704698,
+        "height": 39.46308724832215,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraAllura, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T28": {
+    "source": "sheets/T28.png",
+    "size": [
+      433,
+      577
+    ],
+    "products": [
+      {
+        "label": "Layered button-up shirt",
+        "file": "product-01.png",
+        "sourceRect": [
+          11,
+          5,
+          125,
+          163
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Ruffled button-up blouse",
+        "file": "product-02.png",
+        "sourceRect": [
+          157,
+          17,
+          126,
+          149
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Ruffled cardigan",
+        "file": "product-03.png",
+        "sourceRect": [
+          293,
+          14,
+          138,
+          152
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Lace insert cardigan",
+        "file": "product-04.png",
+        "sourceRect": [
+          1,
+          221,
+          149,
+          137
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "V-neck long-sleeve top",
+        "file": "product-05.png",
+        "sourceRect": [
+          163,
+          216,
+          109,
+          151
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Cold-shoulder knit",
+        "file": "product-06.png",
+        "sourceRect": [
+          302,
+          214,
+          125,
+          148
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Ribbed henley top",
+        "file": "product-07.png",
+        "sourceRect": [
+          3,
+          396,
+          126,
+          159
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Fitted denim shirt",
+        "file": "product-08.png",
+        "sourceRect": [
+          153,
+          396,
+          123,
+          154
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Side-tie wrap top",
+        "file": "product-09.png",
+        "sourceRect": [
+          293,
+          404,
+          137,
+          145
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraPinkSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t28-label-0",
+        "content": "Long-sleeve\nbutton-up shirt",
+        "x": 0.0,
+        "y": 288.568129330254,
+        "width": 242.7367205542725,
+        "height": 71.2933025404157,
+        "fontSize": 30.554272517321014,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": -1.0184757505773672,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t28-label-1",
+        "content": "ruffled button-up\nblouse",
+        "x": 246.13163972286372,
+        "y": 288.568129330254,
+        "width": 242.7367205542725,
+        "height": 71.2933025404157,
+        "fontSize": 30.554272517321014,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": -1.0184757505773672,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t28-label-2",
+        "content": "ruffled cardigan",
+        "x": 492.26327944572745,
+        "y": 288.568129330254,
+        "width": 242.7367205542725,
+        "height": 59.41108545034642,
+        "fontSize": 30.554272517321014,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": -1.0184757505773672,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t28-label-3",
+        "content": "lace insert cardigan",
+        "x": 0.0,
+        "y": 614.4803695150115,
+        "width": 242.7367205542725,
+        "height": 52.62124711316397,
+        "fontSize": 30.554272517321014,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": -1.0184757505773672,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t28-label-4",
+        "content": "V-neck\nlong-sleeve top",
+        "x": 246.13163972286372,
+        "y": 626.3625866050808,
+        "width": 242.7367205542725,
+        "height": 56.0161662817552,
+        "fontSize": 30.554272517321014,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": -1.0184757505773672,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t28-label-5",
+        "content": "cold shoulder\nknit",
+        "x": 492.26327944572745,
+        "y": 619.5727482678983,
+        "width": 242.7367205542725,
+        "height": 62.80600461893764,
+        "fontSize": 30.554272517321014,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": -1.0184757505773672,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t28-label-6",
+        "content": "ribbed henley top",
+        "x": 0.0,
+        "y": 942.0900692840646,
+        "width": 242.7367205542725,
+        "height": 37.34411085450346,
+        "fontSize": 30.554272517321014,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": -1.0184757505773672,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t28-label-7",
+        "content": "fitted denim shirt",
+        "x": 246.13163972286372,
+        "y": 938.6951501154734,
+        "width": 242.7367205542725,
+        "height": 40.739030023094685,
+        "fontSize": 30.554272517321014,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": -1.0184757505773672,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t28-label-8",
+        "content": "side-tie wrap top",
+        "x": 492.26327944572745,
+        "y": 938.6951501154734,
+        "width": 242.7367205542725,
+        "height": 40.739030023094685,
+        "fontSize": 30.554272517321014,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": -1.0184757505773672,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T29": {
+    "source": "sheets/T29.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Scented candle",
+        "file": "product-01.png",
+        "sourceRect": [
+          76,
+          180,
+          60,
+          79
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Water bottle",
+        "file": "product-02.png",
+        "sourceRect": [
+          205,
+          168,
+          45,
+          91
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Pill organizer",
+        "file": "product-03.png",
+        "sourceRect": [
+          297,
+          164,
+          99,
+          96
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Canvas makeup bag",
+        "file": "product-04.png",
+        "sourceRect": [
+          52,
+          299,
+          97,
+          60
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Ceramic mug",
+        "file": "product-05.png",
+        "sourceRect": [
+          178,
+          308,
+          93,
+          51
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Beaded necklace",
+        "file": "product-06.png",
+        "sourceRect": [
+          320,
+          282,
+          55,
+          84
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Lip liner",
+        "file": "product-07.png",
+        "sourceRect": [
+          93,
+          390,
+          19,
+          89
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Fascia massager",
+        "file": "product-08.png",
+        "sourceRect": [
+          194,
+          391,
+          66,
+          90
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Suede handbag",
+        "file": "product-09.png",
+        "sourceRect": [
+          304,
+          391,
+          83,
+          88
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif",
+      "monospace"
+    ],
+    "textGeometry": [
+      {
+        "id": "t29-title",
+        "content": "Holiday\nGift Guide",
+        "x": 72.3489932885906,
+        "y": 70.70469798657717,
+        "width": 335.43624161073825,
+        "height": 143.05369127516778,
+        "fontSize": 70.70469798657717,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "letterSpacing": -3.2885906040268456,
+        "lineHeight": 0.92,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t29-legend",
+        "content": "(01) SCENTED CANDLE\n(02) FUNKY WATER BOTTLE\n(03) PILL ORGANIZER\n(04) CANVAS MAKEUP BAG\n(05) CERAMIC MUG\n(06) BEADED NECKLACE\n(07) LIP LINER\n(08) FASCIA MASSAGER\n(09) SUEDE HANDBAG",
+        "x": 409.4295302013423,
+        "y": 78.9261744966443,
+        "width": 289.3959731543624,
+        "height": 141.40939597315435,
+        "fontSize": 13.483221476510066,
+        "fontFamily": "monospace",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.12,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t29-number-0",
+        "content": "(01)",
+        "x": 83.85906040268456,
+        "y": 276.241610738255,
+        "width": 42.75167785234899,
+        "height": 19.731543624161073,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "monospace",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t29-number-1",
+        "content": "(02)",
+        "x": 284.46308724832215,
+        "y": 276.241610738255,
+        "width": 42.75167785234899,
+        "height": 19.731543624161073,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "monospace",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t29-number-2",
+        "content": "(03)",
+        "x": 485.06711409395973,
+        "y": 276.241610738255,
+        "width": 42.75167785234899,
+        "height": 19.731543624161073,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "monospace",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t29-number-3",
+        "content": "(04)",
+        "x": 83.85906040268456,
+        "y": 458.758389261745,
+        "width": 42.75167785234899,
+        "height": 19.731543624161073,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "monospace",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t29-number-4",
+        "content": "(05)",
+        "x": 284.46308724832215,
+        "y": 458.758389261745,
+        "width": 42.75167785234899,
+        "height": 19.731543624161073,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "monospace",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t29-number-5",
+        "content": "(06)",
+        "x": 485.06711409395973,
+        "y": 458.758389261745,
+        "width": 42.75167785234899,
+        "height": 19.731543624161073,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "monospace",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t29-number-6",
+        "content": "(07)",
+        "x": 83.85906040268456,
+        "y": 641.2751677852349,
+        "width": 42.75167785234899,
+        "height": 19.731543624161073,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "monospace",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t29-number-7",
+        "content": "(08)",
+        "x": 284.46308724832215,
+        "y": 641.2751677852349,
+        "width": 42.75167785234899,
+        "height": 19.731543624161073,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "monospace",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t29-number-8",
+        "content": "(09)",
+        "x": 485.06711409395973,
+        "y": 641.2751677852349,
+        "width": 42.75167785234899,
+        "height": 19.731543624161073,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "monospace",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T30": {
+    "source": "sheets/T30.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Coffee",
+        "file": "product-01.png",
+        "sourceRect": [
+          57,
+          106,
+          55,
+          43
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Weekend outfit",
+        "file": "product-02.png",
+        "sourceRect": [
+          264,
+          113,
+          138,
+          333
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Croissant",
+        "file": "product-03.png",
+        "sourceRect": [
+          137,
+          124,
+          68,
+          51
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Open journal",
+        "file": "product-04.png",
+        "sourceRect": [
+          40,
+          190,
+          127,
+          91
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Lip balm",
+        "file": "product-05.png",
+        "sourceRect": [
+          125,
+          293,
+          56,
+          29
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Magazine stack",
+        "file": "product-06.png",
+        "sourceRect": [
+          24,
+          317,
+          118,
+          134
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Dream perfume",
+        "file": "product-07.png",
+        "sourceRect": [
+          170,
+          350,
+          27,
+          69
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t30-left-title",
+        "content": "her weekend",
+        "x": 69.06040268456375,
+        "y": 97.01342281879194,
+        "width": 231.84563758389262,
+        "height": 44.395973154362416,
+        "fontSize": 26.308724832214764,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": -1.3154362416107384,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t30-right-title",
+        "content": "her outfit",
+        "x": 434.09395973154363,
+        "y": 97.01342281879194,
+        "width": 231.84563758389262,
+        "height": 44.395973154362416,
+        "fontSize": 26.308724832214764,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": -1.3154362416107384,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t30-footer",
+        "content": "@yourweekendedit",
+        "x": 261.4429530201342,
+        "y": 808.993288590604,
+        "width": 215.40268456375838,
+        "height": 24.664429530201343,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T31": {
+    "source": "sheets/T31.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Wally\u2019s glass",
+        "file": "product-01.png",
+        "sourceRect": [
+          379,
+          30,
+          57,
+          106
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Spaceship lamp",
+        "file": "product-02.png",
+        "sourceRect": [
+          14,
+          39,
+          184,
+          212
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Striped towel",
+        "file": "product-03.png",
+        "sourceRect": [
+          229,
+          57,
+          119,
+          103
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Space shuttle cup",
+        "file": "product-04.png",
+        "sourceRect": [
+          384,
+          156,
+          52,
+          147
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "New York mug",
+        "file": "product-05.png",
+        "sourceRect": [
+          120,
+          169,
+          113,
+          99
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Acrylic diary",
+        "file": "product-06.png",
+        "sourceRect": [
+          21,
+          268,
+          115,
+          124
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Animal-print tablecloth",
+        "file": "product-07.png",
+        "sourceRect": [
+          127,
+          282,
+          110,
+          111
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Tropical opener",
+        "file": "product-08.png",
+        "sourceRect": [
+          161,
+          401,
+          59,
+          129
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Ikebukuro mug",
+        "file": "product-09.png",
+        "sourceRect": [
+          43,
+          426,
+          85,
+          104
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Piranha plate",
+        "file": "product-10.png",
+        "sourceRect": [
+          245,
+          276,
+          103,
+          106
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            249,
+            278
+          ],
+          [
+            286,
+            273
+          ],
+          [
+            323,
+            284
+          ],
+          [
+            347,
+            309
+          ],
+          [
+            340,
+            328
+          ],
+          [
+            319,
+            340
+          ],
+          [
+            299,
+            354
+          ],
+          [
+            290,
+            368
+          ],
+          [
+            284,
+            385
+          ],
+          [
+            259,
+            378
+          ],
+          [
+            245,
+            354
+          ],
+          [
+            242,
+            317
+          ]
+        ]
+      },
+      {
+        "label": "Postmodern lamp",
+        "file": "product-11.png",
+        "sourceRect": [
+          286,
+          324,
+          155,
+          219
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            384,
+            321
+          ],
+          [
+            401,
+            327
+          ],
+          [
+            407,
+            338
+          ],
+          [
+            400,
+            350
+          ],
+          [
+            400,
+            377
+          ],
+          [
+            404,
+            401
+          ],
+          [
+            409,
+            443
+          ],
+          [
+            409,
+            486
+          ],
+          [
+            441,
+            516
+          ],
+          [
+            447,
+            524
+          ],
+          [
+            447,
+            545
+          ],
+          [
+            373,
+            545
+          ],
+          [
+            346,
+            539
+          ],
+          [
+            346,
+            520
+          ],
+          [
+            365,
+            506
+          ],
+          [
+            387,
+            499
+          ],
+          [
+            392,
+            446
+          ],
+          [
+            387,
+            424
+          ],
+          [
+            363,
+            424
+          ],
+          [
+            307,
+            404
+          ],
+          [
+            285,
+            384
+          ],
+          [
+            289,
+            370
+          ],
+          [
+            315,
+            353
+          ],
+          [
+            347,
+            343
+          ],
+          [
+            364,
+            335
+          ]
+        ]
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t31-date",
+        "content": "05.10 13:00\u2013",
+        "x": 483.42281879194627,
+        "y": 39.46308724832215,
+        "width": 80.57046979865771,
+        "height": 21.375838926174495,
+        "fontSize": 11.181208053691275,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t31-title",
+        "content": "ponda",
+        "x": 435.73825503355704,
+        "y": 305.83892617449663,
+        "width": 149.63087248322148,
+        "height": 54.261744966442954,
+        "fontSize": 50.9731543624161,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 800,
+        "fontStyle": "normal",
+        "letterSpacing": -3.2885906040268456,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t31-subtitle",
+        "content": "selling curated goods online\u2026",
+        "x": 439.0268456375839,
+        "y": 355.1677852348993,
+        "width": 149.63087248322148,
+        "height": 16.442953020134226,
+        "fontSize": 9.536912751677852,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t31-label-0",
+        "content": "Wally\u2019s Glass",
+        "x": 616.6107382550335,
+        "y": 27.953020134228186,
+        "width": 110.16778523489933,
+        "height": 21.375838926174495,
+        "fontSize": 11.51006711409396,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t31-label-1",
+        "content": "Spaceship Lamp",
+        "x": 24.664429530201343,
+        "y": 409.4295302013423,
+        "width": 179.2281879194631,
+        "height": 21.375838926174495,
+        "fontSize": 11.51006711409396,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t31-label-2",
+        "content": "Mexican vibe towel",
+        "x": 455.4697986577181,
+        "y": 87.14765100671141,
+        "width": 138.1208053691275,
+        "height": 23.02013422818792,
+        "fontSize": 11.51006711409396,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 20
+      },
+      {
+        "id": "t31-label-3",
+        "content": "Space Shuttle Cup",
+        "x": 611.6778523489933,
+        "y": 310.7718120805369,
+        "width": 120.03355704697987,
+        "height": 21.375838926174495,
+        "fontSize": 11.51006711409396,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t31-label-4",
+        "content": "New York Mug",
+        "x": 207.18120805369128,
+        "y": 435.73825503355704,
+        "width": 169.36241610738256,
+        "height": 21.375838926174495,
+        "fontSize": 11.51006711409396,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t31-label-5",
+        "content": "Acrylic Diary",
+        "x": 26.308724832214764,
+        "y": 633.0536912751678,
+        "width": 161.14093959731542,
+        "height": 21.375838926174495,
+        "fontSize": 11.51006711409396,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t31-label-6",
+        "content": "Animal tablecloth",
+        "x": 213.75838926174495,
+        "y": 636.3422818791946,
+        "width": 172.6510067114094,
+        "height": 21.375838926174495,
+        "fontSize": 11.51006711409396,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t31-label-7",
+        "content": "Tropical Opener",
+        "x": 213.75838926174495,
+        "y": 861.6107382550335,
+        "width": 171.00671140939596,
+        "height": 21.375838926174495,
+        "fontSize": 11.51006711409396,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t31-label-8",
+        "content": "Ikebukuro mug",
+        "x": 27.953020134228186,
+        "y": 861.6107382550335,
+        "width": 182.51677852348993,
+        "height": 21.375838926174495,
+        "fontSize": 11.51006711409396,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t31-label-9",
+        "content": "Piranha Mummy",
+        "x": 379.8322147651007,
+        "y": 636.3422818791946,
+        "width": 187.4496644295302,
+        "height": 21.375838926174495,
+        "fontSize": 11.51006711409396,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t31-label-10",
+        "content": "postmodern vibe lamp",
+        "x": 647.8523489932886,
+        "y": 748.1543624161073,
+        "width": 139.76510067114094,
+        "height": 19.731543624161073,
+        "fontSize": 11.51006711409396,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 69
+      },
+      {
+        "id": "t31-ribbon-top",
+        "content": "A strangely shaped table lamp like a spaceship",
+        "x": 47.68456375838926,
+        "y": 34.53020134228188,
+        "width": 442.3154362416107,
+        "height": 27.953020134228186,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 1.4798657718120805,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": -9
+      },
+      {
+        "id": "t31-ribbon-middle",
+        "content": "Good things in stock: mugs, lamps and everyday curiosities.",
+        "x": 174.29530201342283,
+        "y": 233.48993288590603,
+        "width": 392.986577181208,
+        "height": 26.308724832214764,
+        "fontSize": 12.332214765100671,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 1.1510067114093958,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 12
+      },
+      {
+        "id": "t31-footer",
+        "content": "Good things coming soon! >>> your curated edit",
+        "x": 32.88590604026845,
+        "y": 891.2080536912752,
+        "width": 539.3288590604027,
+        "height": 21.375838926174495,
+        "fontSize": 13.154362416107382,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 1.1510067114093958,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T32": {
+    "source": "sheets/T32.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Hair clip",
+        "file": "product-01.png",
+        "sourceRect": [
+          284,
+          88,
+          109,
+          57
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Sunglasses",
+        "file": "product-02.png",
+        "sourceRect": [
+          34,
+          166,
+          152,
+          48
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Hand sanitizer",
+        "file": "product-03.png",
+        "sourceRect": [
+          220,
+          179,
+          54,
+          91
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Red agate necklace",
+        "file": "product-04.png",
+        "sourceRect": [
+          306,
+          185,
+          107,
+          101
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Seasonal bag",
+        "file": "product-05.png",
+        "sourceRect": [
+          45,
+          229,
+          191,
+          280
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Lip gloss",
+        "file": "product-06.png",
+        "sourceRect": [
+          261,
+          319,
+          29,
+          79
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Phone and beaded charm",
+        "file": "product-07.png",
+        "sourceRect": [
+          262,
+          343,
+          127,
+          163
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t32-title",
+        "content": "WHAT\u2019S IN\nOUR BAG?",
+        "x": 72.3489932885906,
+        "y": 70.70469798657717,
+        "width": 351.87919463087246,
+        "height": 123.3221476510067,
+        "fontSize": 59.194630872483216,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": -1.1510067114093958,
+        "lineHeight": 1.02,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t32-label-0",
+        "content": "hair clip",
+        "x": 496.5771812080537,
+        "y": 118.38926174496643,
+        "width": 126.61073825503355,
+        "height": 31.241610738255034,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 4
+      },
+      {
+        "id": "t32-label-1",
+        "content": "sunglasses",
+        "x": 198.95973154362414,
+        "y": 248.28859060402684,
+        "width": 136.47651006711408,
+        "height": 26.308724832214764,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": -9
+      },
+      {
+        "id": "t32-label-2",
+        "content": "hand sanitizer",
+        "x": 286.10738255033556,
+        "y": 338.7248322147651,
+        "width": 174.29530201342283,
+        "height": 29.597315436241608,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": -90
+      },
+      {
+        "id": "t32-label-3",
+        "content": "red agate necklace",
+        "x": 501.51006711409394,
+        "y": 279.5302013422819,
+        "width": 190.73825503355704,
+        "height": 31.241610738255034,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 11
+      },
+      {
+        "id": "t32-label-4",
+        "content": "seasonal bag",
+        "x": -21.375838926174495,
+        "y": 726.7785234899329,
+        "width": 179.2281879194631,
+        "height": 32.88590604026845,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": -80
+      },
+      {
+        "id": "t32-label-5",
+        "content": "lip gloss",
+        "x": 443.9597315436242,
+        "y": 573.8590604026846,
+        "width": 124.96644295302013,
+        "height": 29.597315436241608,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 90
+      },
+      {
+        "id": "t32-label-6",
+        "content": "color pop phone charm",
+        "x": 568.9261744966443,
+        "y": 657.7181208053692,
+        "width": 235.13422818791946,
+        "height": 32.88590604026845,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 90
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T48": {
+    "source": "sheets/T48.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Golden latte",
+        "file": "product-01.png",
+        "sourceRect": [
+          134,
+          27,
+          61,
+          88
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Orange yoga mat",
+        "file": "product-02.png",
+        "sourceRect": [
+          302,
+          29,
+          99,
+          97
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Cosy socks",
+        "file": "product-03.png",
+        "sourceRect": [
+          208,
+          55,
+          70,
+          129
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Biotherm moisturizer",
+        "file": "product-04.png",
+        "sourceRect": [
+          47,
+          134,
+          95,
+          80
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Mini pumpkin",
+        "file": "product-05.png",
+        "sourceRect": [
+          334,
+          162,
+          74,
+          56
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Steel gua sha",
+        "file": "product-06.png",
+        "sourceRect": [
+          55,
+          244,
+          50,
+          64
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Candle",
+        "file": "product-07.png",
+        "sourceRect": [
+          351,
+          251,
+          46,
+          69
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Golden skincare swatch",
+        "file": "product-08.png",
+        "sourceRect": [
+          234,
+          313,
+          76,
+          47
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Breakfast bowl",
+        "file": "product-09.png",
+        "sourceRect": [
+          91,
+          317,
+          102,
+          101
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Headphones",
+        "file": "product-10.png",
+        "sourceRect": [
+          322,
+          363,
+          77,
+          94
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Autumn leaf",
+        "file": "product-11.png",
+        "sourceRect": [
+          196,
+          406,
+          96,
+          118
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Orange dumbbells",
+        "file": "product-12.png",
+        "sourceRect": [
+          56,
+          439,
+          80,
+          60
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t48-status",
+        "content": "Do Not Disturb\nOn",
+        "x": 264.7315436241611,
+        "y": 342.0134228187919,
+        "width": 238.4228187919463,
+        "height": 54.261744966442954,
+        "fontSize": 16.442953020134226,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.08,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t48-title",
+        "content": "me glowing this fall",
+        "x": 200.60402684563758,
+        "y": 432.4496644295302,
+        "width": 358.4563758389262,
+        "height": 50.9731543624161,
+        "fontSize": 39.46308724832215,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 600,
+        "fontStyle": "normal",
+        "letterSpacing": -0.9865771812080536,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T33": {
+    "source": "sheets/T33.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Headphones",
+        "file": "product-01.png",
+        "sourceRect": [
+          27,
+          84,
+          103,
+          81
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Sunglasses and camera",
+        "file": "product-02.png",
+        "sourceRect": [
+          160,
+          114,
+          137,
+          79
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Water bottle",
+        "file": "product-03.png",
+        "sourceRect": [
+          349,
+          137,
+          44,
+          122
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Mindful notebooks",
+        "file": "product-04.png",
+        "sourceRect": [
+          31,
+          220,
+          90,
+          134
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Pocket mirror",
+        "file": "product-05.png",
+        "sourceRect": [
+          175,
+          345,
+          60,
+          62
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Sun visor",
+        "file": "product-06.png",
+        "sourceRect": [
+          40,
+          413,
+          113,
+          83
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Breezy bike ride",
+        "file": "product-07.png",
+        "sourceRect": [
+          272,
+          313,
+          131,
+          210
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0,
+        "silhouettePolygon": [
+          [
+            328,
+            310
+          ],
+          [
+            369,
+            310
+          ],
+          [
+            387,
+            344
+          ],
+          [
+            389,
+            387
+          ],
+          [
+            406,
+            434
+          ],
+          [
+            405,
+            480
+          ],
+          [
+            355,
+            480
+          ],
+          [
+            355,
+            526
+          ],
+          [
+            269,
+            526
+          ],
+          [
+            269,
+            412
+          ],
+          [
+            301,
+            384
+          ],
+          [
+            311,
+            346
+          ]
+        ]
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif",
+      "CuraPinkSerif, Georgia, serif",
+      "CuraSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t33-title",
+        "content": "weekend",
+        "x": 235.13422818791946,
+        "y": 340.3691275167785,
+        "width": 261.4429530201342,
+        "height": 60.83892617449664,
+        "fontSize": 50.9731543624161,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": -2.466442953020134,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t33-subtitle",
+        "content": "plans\u2026",
+        "x": 274.5973154362416,
+        "y": 401.20805369127515,
+        "width": 174.29530201342283,
+        "height": 69.06040268456375,
+        "fontSize": 55.90604026845637,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": -1.6442953020134228,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t33-intro",
+        "content": "nothing on but we\u2019re busy.",
+        "x": 205.53691275167785,
+        "y": 491.6442953020134,
+        "width": 335.43624161073825,
+        "height": 39.46308724832215,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t33-headphone-label",
+        "content": "feel\ngood playlists",
+        "x": 44.395973154362416,
+        "y": 284.46308724832215,
+        "width": 177.58389261744966,
+        "height": 49.328859060402685,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.05,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t33-sunglasses-label",
+        "content": "never leaving\nwithout\u2026",
+        "x": 254.86577181208054,
+        "y": 101.9463087248322,
+        "width": 184.16107382550337,
+        "height": 59.194630872483216,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t33-water-label",
+        "content": "water\nbreaks",
+        "x": 554.1275167785235,
+        "y": 434.09395973154363,
+        "width": 115.1006711409396,
+        "height": 59.194630872483216,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t33-notebook-label",
+        "content": "mindful\npages",
+        "x": 78.9261744966443,
+        "y": 587.0134228187919,
+        "width": 126.61073825503355,
+        "height": 54.261744966442954,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t33-mirror-label",
+        "content": "staying\nready",
+        "x": 294.3288590604027,
+        "y": 680.738255033557,
+        "width": 110.16778523489933,
+        "height": 54.261744966442954,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t33-visor-label",
+        "content": "catching shade",
+        "x": 50.9731543624161,
+        "y": 820.5033557046979,
+        "width": 212.11409395973155,
+        "height": 37.81879194630872,
+        "fontSize": 20.553691275167786,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t33-bike-label",
+        "content": "breezy\nbike rides",
+        "x": 587.0134228187919,
+        "y": 792.5503355704698,
+        "width": 126.61073825503355,
+        "height": 59.194630872483216,
+        "fontSize": 20.553691275167786,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t33-status",
+        "content": "Do Not Disturb\nOn",
+        "x": 504.7986577181208,
+        "y": 77.28187919463087,
+        "width": 171.00671140939596,
+        "height": 72.3489932885906,
+        "fontSize": 18.08724832214765,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.1,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t33-brb",
+        "content": "BRB\u2026",
+        "x": 562.3489932885906,
+        "y": 162.78523489932886,
+        "width": 92.08053691275168,
+        "height": 34.53020134228188,
+        "fontSize": 21.375838926174495,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T34": {
+    "source": "sheets/T34.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Claw clip",
+        "file": "product-01.png",
+        "sourceRect": [
+          32,
+          153,
+          52,
+          61
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Journal",
+        "file": "product-02.png",
+        "sourceRect": [
+          112,
+          147,
+          61,
+          96
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Wallet",
+        "file": "product-03.png",
+        "sourceRect": [
+          192,
+          168,
+          69,
+          55
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Stacking blush palette",
+        "file": "product-04.png",
+        "sourceRect": [
+          293,
+          164,
+          29,
+          97
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Digital camera",
+        "file": "product-05.png",
+        "sourceRect": [
+          349,
+          157,
+          69,
+          46
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Earphones",
+        "file": "product-06.png",
+        "sourceRect": [
+          26,
+          274,
+          66,
+          60
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Mini perfume",
+        "file": "product-07.png",
+        "sourceRect": [
+          106,
+          290,
+          33,
+          67
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Sunglasses",
+        "file": "product-08.png",
+        "sourceRect": [
+          21,
+          388,
+          110,
+          38
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Lip balm",
+        "file": "product-09.png",
+        "sourceRect": [
+          28,
+          464,
+          80,
+          60
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Yellow shoulder bag",
+        "file": "product-10.png",
+        "sourceRect": [
+          127,
+          238,
+          194,
+          252
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Mints",
+        "file": "product-11.png",
+        "sourceRect": [
+          369,
+          235,
+          54,
+          56
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Snack bar",
+        "file": "product-12.png",
+        "sourceRect": [
+          309,
+          285,
+          59,
+          89
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Mini mascara",
+        "file": "product-13.png",
+        "sourceRect": [
+          383,
+          337,
+          31,
+          76
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Pink phone",
+        "file": "product-14.png",
+        "sourceRect": [
+          329,
+          419,
+          43,
+          86
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Keys",
+        "file": "product-15.png",
+        "sourceRect": [
+          371,
+          453,
+          57,
+          53
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraCaveat, cursive",
+      "CuraDM Sans, Arial, sans-serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t34-title",
+        "content": "WHAT\u2019S IN MY BAG",
+        "x": 55.90604026845637,
+        "y": 64.12751677852349,
+        "width": 633.0536912751678,
+        "height": 77.28187919463087,
+        "fontSize": 55.90604026845637,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 900,
+        "fontStyle": "normal",
+        "letterSpacing": -2.959731543624161,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t34-subtitle",
+        "content": "(spring edition)",
+        "x": 213.75838926174495,
+        "y": 136.47651006711408,
+        "width": 333.79194630872485,
+        "height": 52.61744966442953,
+        "fontSize": 37.81879194630872,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": -2.1375838926174495,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t34-label-0",
+        "content": "claw clip",
+        "x": 27.953020134228186,
+        "y": 212.11409395973155,
+        "width": 139.76510067114094,
+        "height": 31.241610738255034,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t34-label-1",
+        "content": "journal",
+        "x": 187.4496644295302,
+        "y": 207.18120805369128,
+        "width": 141.40939597315435,
+        "height": 32.88590604026845,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t34-label-2",
+        "content": "wallet",
+        "x": 335.43624161073825,
+        "y": 230.2013422818792,
+        "width": 113.45637583892618,
+        "height": 34.53020134228188,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t34-label-3",
+        "content": "stack the\nodds",
+        "x": 457.1140939597315,
+        "y": 207.18120805369128,
+        "width": 123.3221476510067,
+        "height": 49.328859060402685,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t34-label-4",
+        "content": "digital camera",
+        "x": 560.7046979865771,
+        "y": 212.11409395973155,
+        "width": 164.4295302013423,
+        "height": 37.81879194630872,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 8
+      },
+      {
+        "id": "t34-label-5",
+        "content": "headphones",
+        "x": 27.953020134228186,
+        "y": 407.7852348993288,
+        "width": 149.63087248322148,
+        "height": 36.1744966442953,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": -4
+      },
+      {
+        "id": "t34-label-6",
+        "content": "mini\nperfume",
+        "x": 171.00671140939596,
+        "y": 430.80536912751677,
+        "width": 95.36912751677852,
+        "height": 49.328859060402685,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": -3
+      },
+      {
+        "id": "t34-label-7",
+        "content": "sunglasses",
+        "x": 47.68456375838926,
+        "y": 605.1006711409395,
+        "width": 172.6510067114094,
+        "height": 36.1744966442953,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t34-label-8",
+        "content": "lip balm",
+        "x": 49.328859060402685,
+        "y": 725.1342281879195,
+        "width": 151.27516778523488,
+        "height": 39.46308724832215,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 7
+      },
+      {
+        "id": "t34-label-9",
+        "content": "mints",
+        "x": 568.9261744966443,
+        "y": 358.4563758389262,
+        "width": 106.87919463087248,
+        "height": 36.1744966442953,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": -5
+      },
+      {
+        "id": "t34-label-10",
+        "content": "snack",
+        "x": 485.06711409395973,
+        "y": 463.69127516778525,
+        "width": 95.36912751677852,
+        "height": 31.241610738255034,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": -5
+      },
+      {
+        "id": "t34-label-11",
+        "content": "mini\nmascara",
+        "x": 616.6107382550335,
+        "y": 503.15436241610735,
+        "width": 110.16778523489933,
+        "height": 49.328859060402685,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": -3
+      },
+      {
+        "id": "t34-label-12",
+        "content": "phone",
+        "x": 537.6845637583892,
+        "y": 657.7181208053692,
+        "width": 98.65771812080537,
+        "height": 36.1744966442953,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t34-label-13",
+        "content": "keys",
+        "x": 642.9194630872483,
+        "y": 736.6442953020135,
+        "width": 92.08053691275168,
+        "height": 36.1744966442953,
+        "fontSize": 27.953020134228186,
+        "fontFamily": "CuraCaveat, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 7
+      },
+      {
+        "id": "t34-footer",
+        "content": "@yourdailyedit",
+        "x": 266.3758389261745,
+        "y": 848.4563758389262,
+        "width": 243.35570469798657,
+        "height": 39.46308724832215,
+        "fontSize": 23.02013422818792,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T35": {
+    "source": "sheets/T35.png",
+    "size": [
+      420,
+      594
+    ],
+    "products": [
+      {
+        "label": "Dior Solar self-tanning drops",
+        "file": "product-01.png",
+        "sourceRect": [
+          54,
+          170,
+          136,
+          219
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Parfums de Marly fragrance",
+        "file": "product-02.png",
+        "sourceRect": [
+          276,
+          119,
+          134,
+          242
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Baccarat Rouge hand cream",
+        "file": "product-03.png",
+        "sourceRect": [
+          31,
+          393,
+          202,
+          194
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Teardrop complexion brush",
+        "file": "product-04.png",
+        "sourceRect": [
+          277,
+          417,
+          133,
+          160
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraBodoni, serif",
+      "CuraDM Sans, Arial, sans-serif",
+      "CuraSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t35-title",
+        "content": "THE BEAUTY",
+        "x": 63.0,
+        "y": 38.5,
+        "width": 357.0,
+        "height": 66.5,
+        "fontSize": 54.25,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 2.4499999999999997,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t35-edit",
+        "content": "EDIT.",
+        "x": 411.25,
+        "y": 52.5,
+        "width": 280.0,
+        "height": 127.75,
+        "fontSize": 108.5,
+        "fontFamily": "CuraBodoni, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": -3.5,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t35-intro",
+        "content": "The Beauty Edit rotates with our routines. This edition,\nwe\u2019re reaching for the products pulling us through the\ncolder months. A few thoughtful additions to make\neveryday rituals feel a little more intentional.\nSmall additions. Noticeable difference.",
+        "x": 78.75,
+        "y": 117.25,
+        "width": 315.0,
+        "height": 127.75,
+        "fontSize": 13.125,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.3,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t35-number-0",
+        "content": "(01)",
+        "x": 22.75,
+        "y": 385.0,
+        "width": 42.0,
+        "height": 36.75,
+        "fontSize": 28.0,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t35-number-1",
+        "content": "(02)",
+        "x": 418.25,
+        "y": 397.25,
+        "width": 42.0,
+        "height": 36.75,
+        "fontSize": 28.0,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t35-number-2",
+        "content": "(03)",
+        "x": 57.75,
+        "y": 770.0,
+        "width": 42.0,
+        "height": 36.75,
+        "fontSize": 28.0,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t35-number-3",
+        "content": "(04)",
+        "x": 451.5,
+        "y": 677.25,
+        "width": 42.0,
+        "height": 36.75,
+        "fontSize": 28.0,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t35-label-0",
+        "content": "DIOR\nSolar Self-Tanning\nDrops",
+        "x": 21.0,
+        "y": 435.75,
+        "width": 91.0,
+        "height": 91.0,
+        "fontSize": 11.549999999999999,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.28,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t35-label-1",
+        "content": "Parfums de Marly\nAthena\u00efs fragrance",
+        "x": 392.0,
+        "y": 437.5,
+        "width": 129.5,
+        "height": 75.25,
+        "fontSize": 11.549999999999999,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.28,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t35-label-2",
+        "content": "Maison Francis\nKurkdjian\nBaccarat Rouge 540\nScented Hand Cream",
+        "x": 26.25,
+        "y": 815.5,
+        "width": 141.75,
+        "height": 112.0,
+        "fontSize": 11.549999999999999,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.28,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t35-label-3",
+        "content": "Danessa Myricks\nBeauty\nTeardrop Kabuki\nComplexion Brush",
+        "x": 435.75,
+        "y": 731.5,
+        "width": 126.0,
+        "height": 113.75,
+        "fontSize": 11.549999999999999,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.28,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t35-footer",
+        "content": "the beauty edit",
+        "x": 290.5,
+        "y": 995.75,
+        "width": 169.75,
+        "height": 29.75,
+        "fontSize": 14.0,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T36": {
+    "source": "sheets/T36.png",
+    "size": [
+      433,
+      577
+    ],
+    "products": [
+      {
+        "label": "Gold hoop earrings",
+        "file": "product-01.png",
+        "sourceRect": [
+          168,
+          425,
+          97,
+          53
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Lip gloss set",
+        "file": "product-02.png",
+        "sourceRect": [
+          143,
+          187,
+          103,
+          90
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Claw clip set",
+        "file": "product-03.png",
+        "sourceRect": [
+          28,
+          269,
+          104,
+          132
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Room spray",
+        "file": "product-04.png",
+        "sourceRect": [
+          304,
+          437,
+          77,
+          126
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Zip pouch",
+        "file": "product-05.png",
+        "sourceRect": [
+          22,
+          456,
+          109,
+          82
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Reusable eye patches",
+        "file": "product-06.png",
+        "sourceRect": [
+          347,
+          139,
+          79,
+          113
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Roll-on perfume",
+        "file": "product-07.png",
+        "sourceRect": [
+          18,
+          144,
+          64,
+          101
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Silk scrunchies",
+        "file": "product-08.png",
+        "sourceRect": [
+          158,
+          304,
+          95,
+          85
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Water bottle",
+        "file": "product-09.png",
+        "sourceRect": [
+          277,
+          204,
+          48,
+          111
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Bodycare set",
+        "file": "product-10.png",
+        "sourceRect": [
+          305,
+          323,
+          99,
+          102
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif",
+      "CuraSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t36-part",
+        "content": "PART 4",
+        "x": 59.41108545034642,
+        "y": 66.20092378752886,
+        "width": 110.33487297921478,
+        "height": 22.066974595842954,
+        "fontSize": 11.882217090069284,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-intro",
+        "content": "GIFT GUIDE FOR THE GIRLS",
+        "x": 249.52655889145495,
+        "y": 66.20092378752886,
+        "width": 256.3163972286374,
+        "height": 22.066974595842954,
+        "fontSize": 11.882217090069284,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-edit",
+        "content": "THE BEAUTY EDIT",
+        "x": 583.9260969976905,
+        "y": 66.20092378752886,
+        "width": 129.0069284064665,
+        "height": 22.066974595842954,
+        "fontSize": 11.882217090069284,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-title",
+        "content": "the clean girl\nminimalist",
+        "x": 54.31870669745958,
+        "y": 117.12471131639722,
+        "width": 631.4549653579677,
+        "height": 176.53579676674363,
+        "fontSize": 79.78060046189375,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 1000,
+        "fontStyle": "normal",
+        "letterSpacing": -3.394919168591224,
+        "lineHeight": 0.94,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-number-0",
+        "content": "(01)",
+        "x": 346.28175519630486,
+        "y": 687.4711316397228,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 13.579676674364896,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-number-1",
+        "content": "(02)",
+        "x": 196.90531177829098,
+        "y": 353.07159353348726,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 13.579676674364896,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-number-2",
+        "content": "(03)",
+        "x": 16.97459584295612,
+        "y": 473.5912240184757,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 13.579676674364896,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-number-3",
+        "content": "(04)",
+        "x": 526.2124711316397,
+        "y": 816.4780600461894,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 13.579676674364896,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-number-4",
+        "content": "(05)",
+        "x": 25.46189376443418,
+        "y": 729.9076212471132,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 13.579676674364896,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-number-5",
+        "content": "(06)",
+        "x": 558.4642032332563,
+        "y": 310.635103926097,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 13.579676674364896,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-number-6",
+        "content": "(07)",
+        "x": 40.739030023094685,
+        "y": 302.14780600461893,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 13.579676674364896,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-number-7",
+        "content": "(08)",
+        "x": 266.5011547344111,
+        "y": 505.84295612009237,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 13.579676674364896,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-number-8",
+        "content": "(09)",
+        "x": 424.36489607390297,
+        "y": 402.29792147806,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 13.579676674364896,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-number-9",
+        "content": "(10)",
+        "x": 473.5912240184757,
+        "y": 607.690531177829,
+        "width": 40.739030023094685,
+        "height": 27.15935334872979,
+        "fontSize": 13.579676674364896,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t36-legend-left",
+        "content": "1. Gold Hoops\n2. Lip Gloss Set\n3. Claw Clip Set\n4. Room Spray\n5. Zip Pouch",
+        "x": 222.36720554272517,
+        "y": 835.1501154734411,
+        "width": 152.77136258660508,
+        "height": 108.63741339491916,
+        "fontSize": 15.277136258660507,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.12,
+        "textAlign": "left",
+        "rotation": 0
+      },
+      {
+        "id": "t36-legend-right",
+        "content": "6. Reusable Eye Patches\n7. Roll-on Perfume\n8. Silk Scrunchies\n9. Water Bottle\n10. Bodycare Set",
+        "x": 373.44110854503464,
+        "y": 835.1501154734411,
+        "width": 174.83833718244804,
+        "height": 108.63741339491916,
+        "fontSize": 15.277136258660507,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.12,
+        "textAlign": "left",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T37": {
+    "source": "sheets/T37.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Rhode lip tint",
+        "file": "product-01.png",
+        "sourceRect": [
+          42,
+          46,
+          69,
+          111
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Salt & Stone lotion",
+        "file": "product-02.png",
+        "sourceRect": [
+          143,
+          66,
+          61,
+          127
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "LED face mask",
+        "file": "product-03.png",
+        "sourceRect": [
+          236,
+          32,
+          105,
+          114
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Cashmere Skin mist",
+        "file": "product-04.png",
+        "sourceRect": [
+          355,
+          75,
+          56,
+          129
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Rhode blush",
+        "file": "product-05.png",
+        "sourceRect": [
+          44,
+          191,
+          63,
+          98
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Polka-dot claw clip",
+        "file": "product-06.png",
+        "sourceRect": [
+          336,
+          236,
+          86,
+          89
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Medicube cleanser",
+        "file": "product-07.png",
+        "sourceRect": [
+          36,
+          336,
+          58,
+          123
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Reusable eye patches",
+        "file": "product-08.png",
+        "sourceRect": [
+          164,
+          355,
+          78,
+          80
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Summer Fridays lip balm",
+        "file": "product-09.png",
+        "sourceRect": [
+          270,
+          347,
+          56,
+          140
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Rhode skincare",
+        "file": "product-10.png",
+        "sourceRect": [
+          351,
+          390,
+          62,
+          127
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Ouai hair mask",
+        "file": "product-11.png",
+        "sourceRect": [
+          112,
+          465,
+          81,
+          66
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif",
+      "CuraPinkSerif, Georgia, serif",
+      "CuraSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t37-eyebrow",
+        "content": "the content creator",
+        "x": 231.84563758389262,
+        "y": 342.0134228187919,
+        "width": 286.10738255033556,
+        "height": 37.81879194630872,
+        "fontSize": 19.731543624161073,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t37-title",
+        "content": "\u201cI have bills to pay\u201d",
+        "x": 192.38255033557047,
+        "y": 381.4765100671141,
+        "width": 350.23489932885906,
+        "height": 54.261744966442954,
+        "fontSize": 42.75167785234899,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": -1.1510067114093958,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t37-subtitle",
+        "content": "the bills:",
+        "x": 271.30872483221475,
+        "y": 434.09395973154363,
+        "width": 215.40268456375838,
+        "height": 52.61744966442953,
+        "fontSize": 44.395973154362416,
+        "fontFamily": "CuraPinkSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t37-bubble",
+        "content": "it\u2019s literally my job to be camera ready",
+        "x": 200.60402684563758,
+        "y": 503.15436241610735,
+        "width": 330.503355704698,
+        "height": 39.46308724832215,
+        "fontSize": 17.26510067114094,
+        "fontFamily": "CuraDM Sans, Arial, sans-serif",
+        "fontWeight": 500,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.1,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  },
+  "T38": {
+    "source": "sheets/T38.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Suede tote",
+        "file": "product-01.png",
+        "sourceRect": [
+          77,
+          51,
+          116,
+          153
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Digital camera",
+        "file": "product-02.png",
+        "sourceRect": [
+          188,
+          61,
+          74,
+          42
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Hand cream",
+        "file": "product-03.png",
+        "sourceRect": [
+          298,
+          64,
+          34,
+          106
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Striped phone case",
+        "file": "product-04.png",
+        "sourceRect": [
+          221,
+          109,
+          48,
+          96
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Incense set",
+        "file": "product-05.png",
+        "sourceRect": [
+          296,
+          117,
+          101,
+          84
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Chocolate tumbler",
+        "file": "product-06.png",
+        "sourceRect": [
+          320,
+          207,
+          53,
+          125
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Striped pyjamas",
+        "file": "product-07.png",
+        "sourceRect": [
+          77,
+          211,
+          76,
+          181
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Silk sleep mask",
+        "file": "product-08.png",
+        "sourceRect": [
+          263,
+          308,
+          45,
+          95
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Fragrance",
+        "file": "product-09.png",
+        "sourceRect": [
+          160,
+          318,
+          85,
+          58
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Lip treatment",
+        "file": "product-10.png",
+        "sourceRect": [
+          152,
+          383,
+          44,
+          84
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      },
+      {
+        "label": "Olive claw clip",
+        "file": "product-11.png",
+        "sourceRect": [
+          218,
+          409,
+          81,
+          46
+        ],
+        "sourceRotation": "preserved in supplied pixels",
+        "rotation": 0
+      }
+    ],
+    "fontMatches": [
+      "CuraAllura, cursive",
+      "CuraSerif, Georgia, serif"
+    ],
+    "textGeometry": [
+      {
+        "id": "t38-top-left",
+        "content": "the gift edit",
+        "x": 32.88590604026845,
+        "y": 29.597315436241608,
+        "width": 139.76510067114094,
+        "height": 29.597315436241608,
+        "fontSize": 16.442953020134226,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t38-top-center",
+        "content": "amazon",
+        "x": 305.83892617449663,
+        "y": 27.953020134228186,
+        "width": 128.25503355704697,
+        "height": 29.597315436241608,
+        "fontSize": 18.08724832214765,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t38-top-right",
+        "content": "river brie",
+        "x": 580.4362416107382,
+        "y": 29.597315436241608,
+        "width": 126.61073825503355,
+        "height": 29.597315436241608,
+        "fontSize": 16.442953020134226,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t38-title",
+        "content": "Amazon\nGift Guides",
+        "x": 263.0872483221476,
+        "y": 346.9463087248322,
+        "width": 253.2214765100671,
+        "height": 113.45637583892618,
+        "fontSize": 50.9731543624161,
+        "fontFamily": "CuraAllura, cursive",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.0,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t38-subtitle",
+        "content": "For the cool girl",
+        "x": 271.30872483221475,
+        "y": 460.4026845637584,
+        "width": 246.6442953020134,
+        "height": 42.75167785234899,
+        "fontSize": 26.308724832214764,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      },
+      {
+        "id": "t38-footer",
+        "content": "@YourGiftEdit",
+        "x": 264.7315436241611,
+        "y": 881.3422818791946,
+        "width": 217.04697986577182,
+        "height": 27.953020134228186,
+        "fontSize": 14.798657718120804,
+        "fontFamily": "CuraSerif, Georgia, serif",
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "letterSpacing": 0.0,
+        "lineHeight": 1.06,
+        "textAlign": "center",
+        "rotation": 0
+      }
+    ],
+    "background": "Recreated from solid fills and vector geometry; never the source reference as a board background."
+  }
+}

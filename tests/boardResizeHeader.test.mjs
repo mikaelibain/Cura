@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardResize, boardHeaderLayout, fitBoardHeader} from '../src/canvas/boardResize.ts';
+import {contains} from '../src/canvas/geometry.ts';
+
+const frame={x:100,y:100,width:600,height:500};
+const page={x:0,y:0,width:1800,height:1400};
+const outfit={id:'board',name:'Long descriptive board title',budget:150,itemIds:['locked','unlocked']};
+const members=[
+ {id:'locked',rect:{x:130,y:250,width:180,height:210},scale:1,artHeight:170},
+ {id:'unlocked',rect:{x:360,y:270,width:140,height:220},scale:.8,artHeight:150},
+];
+const model={items:members.map(m=>({id:m.id,locked:m.id==='locked'})),outfits:[outfit]};
+const header=boardHeaderLayout(outfit,frame,116);
+const snapshot=captureBoardResize(outfit,frame,members,header);
+test('every resize handle protects measured title and budget, and scales locked and unlocked cards proportionally',()=>{
+ for(const h of ['n','s','e','w','nw','ne','sw','se']){
+  for(const factor of [-1,1]){
+   const next=resizeBoardFrame(snapshot,h,{x:factor*(h.includes('w')?480:-480),y:factor*(h.includes('n')?404:-404)},page);
+   const r=projectBoardResize(snapshot,next);
+   const fit=fitBoardHeader(next,r.headerLayout);
+   assert.ok(fit.top+fit.scale*r.headerLayout.height<r.headerLayout.inset);
+   assert.ok(fit.left+fit.scale*fit.width<=next.width);
+   for(const [i,m] of r.members.entries()){
+    assert.ok(contains(r.content,m.rect));
+    assert.ok(Math.abs((m.rect.y-r.content.y)/r.content.height-(members[i].rect.y-snapshot.source.y)/snapshot.source.height)<1e-9);
+    assert.ok(Math.abs(m.rect.height/r.content.height-members[i].rect.height/snapshot.source.height)<1e-9);
+    assert.ok(Math.abs(m.rect.width/next.width-members[i].rect.width/frame.width)<1e-9);
+   }
+   const updated=applyBoardResize(model,snapshot,next);
+   assert.notEqual(updated,model);assert.equal(updated.items[0].locked,true);
+   assert.equal(updated.items[1].locked,false);assert.deepEqual(updated.outfits[0].headerLayout,r.headerLayout);
+  }
+ }
+});
+test('a legacy card overlapping the heading is repaired by resize',()=>{
+ const legacy=captureBoardResize(outfit,frame,[{...members[0],rect:{...members[0].rect,y:130}},members[1]],header);
+ const r=projectBoardResize(legacy,{...frame,width:120,height:96});
+ assert.ok(r.members.every(m=>contains(r.content,m.rect)));
+});
+test('longer titles and newly visible budgets are fitted within the saved header lane',()=>{
+ const next={...frame,width:140,height:100};
+ const lane=boardHeaderLayout({...outfit,headerLayout:{inset:30,width:564,height:116}},next,240);
+ const fit=fitBoardHeader(next,lane);
+ assert.ok(fit.top+fit.scale*240<lane.inset);
+});
+test('authored template artwork does not acquire a default heading lane',()=>{
+ assert.equal(boardHeaderLayout({...outfit,presentation:{hasAuthoredTitle:true}},frame,116),undefined);
+ assert.equal(boardHeaderLayout({...outfit,presentation:{layeredTemplate:true}},frame,116),undefined);
+});

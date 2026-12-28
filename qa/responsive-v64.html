@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cura v64 responsive test</title><style>
+body{font:14px system-ui;color:#16231e;background:#f4f7f6;margin:12px}button{padding:8px;cursor:pointer}pre{white-space:pre-wrap;max-height:280px;overflow:auto;background:white;padding:12px}iframe{border:1px solid #69816d;display:block}
+</style></head><body><h1>Cura v64 live resize and lock QA</h1><p>Isolated actual editor. Synthetic touch events and iframe viewport simulation; not physical iOS testing.</p><button id="run">Run resize and lock tests</button> <button id="phone">390 × 844</button> <button id="landscape">844 × 390</button> <button id="wide">1920 × 1080</button> <span id="status">Ready</span><pre id="results"></pre><iframe title="Cura responsive fixture" id="frame" src="/qa/fixture.html?responsive64" width="1920" height="1080"></iframe>
+<script>
+const frame=document.querySelector('#frame'),results=document.querySelector('#results'),status=document.querySelector('#status');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),resize=(w,h)=>{frame.width=w;frame.height=h;};
+const d=()=>frame.contentDocument,win=()=>frame.contentWindow,q=s=>d().querySelector(s);
+const geometry=()=>JSON.stringify(win().qaFixture.current(),(k,v)=>['lastChecked','fxSnapshot'].includes(k)?undefined:v);
+const checks=[];const check=(name,pass,detail)=>{checks.push({name,pass,detail});results.textContent=JSON.stringify({pass:checks.filter(c=>c.pass).length,fail:checks.filter(c=>!c.pass).length,checks},null,2)};
+const rect=e=>e.getBoundingClientRect(),shown=e=>e&&rect(e).width>0&&rect(e).height>0&&win().getComputedStyle(e).display!=='none';
+const fits=e=>shown(e)&&rect(e).left>=-1&&rect(e).top>=-1&&rect(e).right<=win().innerWidth+1&&rect(e).bottom<=win().innerHeight+1;
+function clickText(selector,text){const e=[...d().querySelectorAll(selector)].find(e=>e.textContent.trim()===text);if(!e)throw Error('Missing '+text);e.click()}
+const context=(e)=>{const r=rect(e);e.dispatchEvent(new (win().MouseEvent)('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+10,clientY:r.top+10,button:2}));};
+const touch=async (e,move=false)=>{const r=rect(e);const x=r.left+Math.min(r.width/2,20),y=r.top+Math.min(r.height/2,20);const fire=(type,dx=0)=>e.dispatchEvent(new (win().PointerEvent)(type,{pointerType:'touch',pointerId:91,isPrimary:true,button:0,bubbles:true,cancelable:true,clientX:x+dx,clientY:y,buttons:type==='pointerup'?0:1}));fire('pointerdown');if(move)fire('pointermove',20);await sleep(540);fire('pointerup',move?20:0);await sleep(220);};
+document.querySelector('#run').onclick=async function(){
+ this.disabled=true;checks.length=0;status.textContent='Running';
+ try{
+  await sleep(350);const base=geometry();
+  for(const [w,h] of [[1920,1080],[1280,800],[768,1024],[390,844],[844,390],[320,568],[2560,1440],[390,844]]){
+   resize(w,h);await sleep(550);
+   const root=d().documentElement,nav=q('.responsive-canvas-navigator'),header=q('.topbar'),toolbar=q('.canvas-toolbar');
+   check(w+'×'+h+' viewport controls',root.scrollWidth<=root.clientWidth+1&&fits(header)&&fits(toolbar)&&!nav,{header:rect(header).toJSON(),toolbar:rect(toolbar).toJSON()});
+   check(w+'×'+h+' saved layout unchanged',geometry()===base);
+   check(w+'×'+h+' no jump bar',!nav);
+  }
+  check('no on-canvas lock icons',!q('.item-lock-trigger,.locked-tag'));
+  const lockedBoard=q('[data-outfit-id="frame-2"]');
+  lockedBoard.querySelector('.outfit-label').click();q('.canvas-toolbar [aria-label="Fit canvas"]').click();await sleep(250);
+  context(lockedBoard);await sleep(120);check('desktop right-click unlock first',q('.board-menu button')?.textContent.trim()==='Unlock board'&&fits(q('.board-menu')));
+  clickText('.board-menu button','Unlock board');await sleep(700);check('board unlock saved',!win().qaFixture.current().outfits.find(o=>o.id==='frame-2').locked);
+  context(lockedBoard);await sleep(120);clickText('.board-menu button','Lock board');await sleep(700);
+  await touch(lockedBoard,true);check('movement cancels touch long press',!q('.board-menu'));
+  await touch(lockedBoard);check('touch hold presents bottom sheet and Unlock first',q('.app-shell').dataset.contextInput==='touch'&&Boolean(q('.board-menu .context-sheet-grip'))&&[...d().querySelectorAll('.board-menu button')].some(e=>e.textContent.trim()==='Unlock board')&&fits(q('.board-menu')),{mode:q('.app-shell').dataset.contextInput,grip:!!q('.board-menu .context-sheet-grip'),menu:q('.board-menu')?.getBoundingClientRect().toJSON(),options:[...d().querySelectorAll('.board-menu button')].map(e=>e.textContent.trim())});
+  clickText('.board-menu button','Unlock board');await sleep(700);
+  q('[data-outfit-id="frame-1"] .outfit-label').click();q('.canvas-toolbar [aria-label="Fit canvas"]').click();await sleep(250);
+  const item=q('[data-item-id="product-2"]');await touch(item);check('locked product touch hold opens Unlock sheet',q('.app-shell').dataset.contextInput==='touch'&&[...d().querySelectorAll('.item-menu button')].some(e=>e.textContent.trim()==='Unlock')&&fits(q('.item-menu')),{mode:q('.app-shell').dataset.contextInput,menu:q('.item-menu')?.getBoundingClientRect().toJSON(),options:[...d().querySelectorAll('.item-menu button')].map(e=>e.textContent.trim())});
+  clickText('.item-menu button','Unlock');await sleep(700);check('item unlock saved',!win().qaFixture.current().items.find(i=>i.id==='product-2').locked);
+  check('zero fixture runtime errors',!win().qaFixture.errors.length,win().qaFixture.errors);
+ }catch(e){check('harness execution',false,String(e));}finally{this.disabled=false;status.textContent='Complete';}
+};
+document.querySelector('#phone').onclick=()=>resize(390,844);document.querySelector('#landscape').onclick=()=>resize(844,390);document.querySelector('#wide').onclick=()=>resize(1920,1080);
+</script></body></html>

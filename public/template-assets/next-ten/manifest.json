@@ -1,0 +1,1404 @@
+{
+  "T11": {
+    "source": "sheets/T11.png",
+    "size": [
+      420,
+      594
+    ],
+    "products": [
+      {
+        "label": "Chanel blush compact",
+        "file": "product-01.png",
+        "sourceRect": [
+          89,
+          180,
+          89,
+          80
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "L\u2019Occitane Shea Butter hand cream",
+        "file": "product-02.png",
+        "sourceRect": [
+          187,
+          173,
+          206,
+          72
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Rituals Ayurveda shower foam",
+        "file": "product-03.png",
+        "sourceRect": [
+          0,
+          279,
+          186,
+          59
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Clarins body lotion",
+        "file": "product-04.png",
+        "sourceRect": [
+          189,
+          243,
+          95,
+          191
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Clarins Lip Perfector",
+        "file": "product-05.png",
+        "sourceRect": [
+          290,
+          243,
+          37,
+          124
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Sol de Janeiro Bom Dia body cream",
+        "file": "product-06.png",
+        "sourceRect": [
+          70,
+          342,
+          129,
+          54
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Rouge Dior lipstick",
+        "file": "product-07.png",
+        "sourceRect": [
+          275,
+          368,
+          140,
+          35
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Chanel N\u00b05 perfume",
+        "file": "product-08.png",
+        "sourceRect": [
+          76,
+          399,
+          101,
+          167
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Aesop Resurrection hand balm",
+        "file": "product-09.png",
+        "sourceRect": [
+          195,
+          437,
+          50,
+          148
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Charlotte Tilbury Beauty Light Wand",
+        "file": "product-10.png",
+        "sourceRect": [
+          269,
+          414,
+          47,
+          180
+        ],
+        "generatedTextRemoval": false
+      }
+    ],
+    "fontMatches": [
+      "CuraBodoni, serif",
+      "CuraDM Sans, Arial, sans-serif"
+    ]
+  },
+  "T12": {
+    "source": "sheets/T12.png",
+    "size": [
+      408,
+      612
+    ],
+    "products": [
+      {
+        "label": "Christmas tree serving tray",
+        "file": "product-01.png",
+        "sourceRect": [
+          48,
+          161,
+          106,
+          94
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Gingerbread Christmas mug",
+        "file": "product-02.png",
+        "sourceRect": [
+          251,
+          153,
+          84,
+          89
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Festive phone case",
+        "file": "product-03.png",
+        "sourceRect": [
+          182,
+          245,
+          37,
+          67
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Tartan wool scarf",
+        "file": "product-04.png",
+        "sourceRect": [
+          221,
+          248,
+          87,
+          98
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Mini Christmas tree d\u00e9cor set",
+        "file": "product-05.png",
+        "sourceRect": [
+          49,
+          272,
+          89,
+          95
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Holly dessert plate",
+        "file": "product-06.png",
+        "sourceRect": [
+          155,
+          338,
+          82,
+          78
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Christmas candle gift set",
+        "file": "product-07.png",
+        "sourceRect": [
+          243,
+          343,
+          111,
+          100
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Christmas knit throw gift set",
+        "file": "product-08.png",
+        "sourceRect": [
+          51,
+          383,
+          130,
+          131
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Glowing Christmas tree lamp",
+        "file": "product-09.png",
+        "sourceRect": [
+          185,
+          423,
+          70,
+          101
+        ],
+        "generatedTextRemoval": false
+      }
+    ],
+    "fontMatches": [
+      "CuraBodoni, serif",
+      "CuraDM Sans, Arial, sans-serif"
+    ]
+  },
+  "T15": {
+    "source": "sheets/T15.png",
+    "size": [
+      433,
+      577
+    ],
+    "products": [
+      {
+        "label": "Vintage watch",
+        "file": "product-01.png",
+        "sourceRect": [
+          266,
+          231,
+          59,
+          147
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Blue-light glasses",
+        "file": "product-02.png",
+        "sourceRect": [
+          120,
+          312,
+          131,
+          41
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Tote organizer",
+        "file": "product-03.png",
+        "sourceRect": [
+          27,
+          429,
+          104,
+          114
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Fountain pen set",
+        "file": "product-04.png",
+        "sourceRect": [
+          165,
+          373,
+          96,
+          107
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Coffee tumbler",
+        "file": "product-05.png",
+        "sourceRect": [
+          171,
+          184,
+          64,
+          112
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Leather planner",
+        "file": "product-06.png",
+        "sourceRect": [
+          331,
+          318,
+          88,
+          120
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Business card holder",
+        "file": "product-07.png",
+        "sourceRect": [
+          314,
+          140,
+          101,
+          102
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Character mug",
+        "file": "product-08.png",
+        "sourceRect": [
+          21,
+          163,
+          98,
+          87
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "L\u2019Occitane hand cream",
+        "file": "product-09.png",
+        "sourceRect": [
+          54,
+          282,
+          52,
+          124
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Succulent plant",
+        "file": "product-10.png",
+        "sourceRect": [
+          322,
+          452,
+          73,
+          112
+        ],
+        "generatedTextRemoval": false
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif",
+      "CuraSerif, Georgia, serif"
+    ]
+  },
+  "T16": {
+    "source": "sheets/T16.png",
+    "size": [
+      447,
+      558
+    ],
+    "products": [
+      {
+        "label": "Sonny Angel figurine",
+        "file": "product-01.png",
+        "sourceRect": [
+          96,
+          48,
+          30,
+          66
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Euro coin",
+        "file": "product-02.png",
+        "sourceRect": [
+          145,
+          95,
+          30,
+          29
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Tampon",
+        "file": "product-03.png",
+        "sourceRect": [
+          283,
+          90,
+          60,
+          28
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Pink claw clip",
+        "file": "product-04.png",
+        "sourceRect": [
+          78,
+          139,
+          82,
+          60
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Bow knitted bag",
+        "file": "product-05.png",
+        "sourceRect": [
+          118,
+          112,
+          213,
+          376
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "AirPods",
+        "file": "product-06.png",
+        "sourceRect": [
+          100,
+          218,
+          50,
+          53
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Sunglasses",
+        "file": "product-07.png",
+        "sourceRect": [
+          286,
+          214,
+          97,
+          42
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Lip liner",
+        "file": "product-08.png",
+        "sourceRect": [
+          47,
+          276,
+          88,
+          49
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Blotting sheets",
+        "file": "product-09.png",
+        "sourceRect": [
+          346,
+          267,
+          56,
+          56
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Comb and hair grips",
+        "file": "product-10.png",
+        "sourceRect": [
+          46,
+          333,
+          77,
+          63
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Pink gum",
+        "file": "product-11.png",
+        "sourceRect": [
+          321,
+          344,
+          28,
+          31
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Bottle opener",
+        "file": "product-12.png",
+        "sourceRect": [
+          365,
+          369,
+          31,
+          96
+        ],
+        "generatedTextRemoval": false
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif"
+    ]
+  },
+  "T17": {
+    "source": "sheets/T17.png",
+    "size": [
+      408,
+      612
+    ],
+    "products": [
+      {
+        "label": "Coach card holder",
+        "file": "product-01.png",
+        "sourceRect": [
+          81,
+          62,
+          84,
+          82
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Kiko coloured lip balm",
+        "file": "product-02.png",
+        "sourceRect": [
+          166,
+          88,
+          48,
+          58
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Clarins lip oil",
+        "file": "product-03.png",
+        "sourceRect": [
+          231,
+          133,
+          31,
+          64
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Grown Alchemist lip balm",
+        "file": "product-04.png",
+        "sourceRect": [
+          280,
+          117,
+          64,
+          91
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "AirPods",
+        "file": "product-05.png",
+        "sourceRect": [
+          63,
+          145,
+          40,
+          42
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Wet hairbrush",
+        "file": "product-06.png",
+        "sourceRect": [
+          93,
+          192,
+          53,
+          131
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Ouai hair and body mist",
+        "file": "product-07.png",
+        "sourceRect": [
+          161,
+          180,
+          53,
+          87
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Sony digital camera",
+        "file": "product-08.png",
+        "sourceRect": [
+          206,
+          232,
+          78,
+          69
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Blue-light glasses",
+        "file": "product-09.png",
+        "sourceRect": [
+          301,
+          213,
+          56,
+          81
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Suede shoulder bag",
+        "file": "bag-blank.png",
+        "sourceRect": [
+          60,
+          293,
+          289,
+          289
+        ],
+        "generatedTextRemoval": true
+      },
+      {
+        "label": "Kiko lip liner",
+        "file": "product-11.png",
+        "sourceRect": [
+          60,
+          330,
+          48,
+          88
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "French hair pin",
+        "file": "product-12.png",
+        "sourceRect": [
+          259,
+          324,
+          71,
+          65
+        ],
+        "generatedTextRemoval": false
+      }
+    ],
+    "fontMatches": [
+      "CuraCaveat, cursive",
+      "CuraSerif, Georgia, serif"
+    ]
+  },
+  "T18": {
+    "source": "sheets/T18.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Iced matcha",
+        "file": "product-01.png",
+        "sourceRect": [
+          40,
+          35,
+          95,
+          140
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "AirPods",
+        "file": "product-02.png",
+        "sourceRect": [
+          197,
+          21,
+          76,
+          69
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Saint Laurent wallet",
+        "file": "product-03.png",
+        "sourceRect": [
+          340,
+          0,
+          107,
+          111
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Gucci sunglasses",
+        "file": "product-04.png",
+        "sourceRect": [
+          304,
+          169,
+          134,
+          101
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Rhode lip balm",
+        "file": "product-05.png",
+        "sourceRect": [
+          32,
+          228,
+          34,
+          142
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Green bow bag",
+        "file": "product-06.png",
+        "sourceRect": [
+          143,
+          228,
+          178,
+          134
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Orange phone",
+        "file": "product-07.png",
+        "sourceRect": [
+          369,
+          313,
+          50,
+          104
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Pink Stanley tumbler",
+        "file": "product-08.png",
+        "sourceRect": [
+          281,
+          386,
+          72,
+          160
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Giorgio Armani perfume",
+        "file": "product-09.png",
+        "sourceRect": [
+          47,
+          411,
+          60,
+          111
+        ],
+        "generatedTextRemoval": false
+      }
+    ],
+    "fontMatches": [
+      "CuraAllura, cursive",
+      "CuraDM Sans, Arial, sans-serif"
+    ]
+  },
+  "T19": {
+    "source": "sheets/T19.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Beaded ceramic bowl",
+        "file": "product-01.png",
+        "sourceRect": [
+          68,
+          215,
+          112,
+          60
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Burgundy candle",
+        "file": "product-02.png",
+        "sourceRect": [
+          90,
+          332,
+          69,
+          104
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Good Morning mug",
+        "file": "product-03.png",
+        "sourceRect": [
+          206,
+          260,
+          84,
+          74
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "UGG slippers",
+        "file": "product-04.png",
+        "sourceRect": [
+          207,
+          401,
+          153,
+          69
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Reed diffuser",
+        "file": "product-05.png",
+        "sourceRect": [
+          320,
+          193,
+          49,
+          197
+        ],
+        "generatedTextRemoval": false
+      }
+    ],
+    "fontMatches": [
+      "CuraBodoni, serif",
+      "CuraSerif, Georgia, serif"
+    ]
+  },
+  "T20": {
+    "source": "sheets/T20.png",
+    "size": [
+      447,
+      558
+    ],
+    "products": [
+      {
+        "label": "Manicure set",
+        "file": "product-01.png",
+        "sourceRect": [
+          21,
+          79,
+          128,
+          97
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Wax warmer",
+        "file": "product-02.png",
+        "sourceRect": [
+          170,
+          82,
+          81,
+          89
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Wax spatulas",
+        "file": "product-03.png",
+        "sourceRect": [
+          255,
+          88,
+          34,
+          83
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Pedicure tub",
+        "file": "product-04.png",
+        "sourceRect": [
+          303,
+          72,
+          117,
+          100
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Kiss press-on nails",
+        "file": "product-05.png",
+        "sourceRect": [
+          14,
+          202,
+          50,
+          88
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Press-on nail set",
+        "file": "product-06.png",
+        "sourceRect": [
+          68,
+          216,
+          76,
+          73
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "GiGi hard wax beads",
+        "file": "product-07.png",
+        "sourceRect": [
+          160,
+          201,
+          72,
+          91
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "GiGi pre-wax cleanser",
+        "file": "product-08.png",
+        "sourceRect": [
+          231,
+          217,
+          26,
+          75
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "GiGi after-wax oil",
+        "file": "product-09.png",
+        "sourceRect": [
+          258,
+          235,
+          22,
+          57
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Kiss lash glue",
+        "file": "product-10.png",
+        "sourceRect": [
+          306,
+          211,
+          18,
+          83
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "False eyelash set",
+        "file": "product-11.png",
+        "sourceRect": [
+          332,
+          197,
+          103,
+          97
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Nail drill kit",
+        "file": "product-12.png",
+        "sourceRect": [
+          16,
+          321,
+          126,
+          81
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Waxing kit",
+        "file": "product-13.png",
+        "sourceRect": [
+          162,
+          323,
+          118,
+          81
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Three-way mirror",
+        "file": "product-14.png",
+        "sourceRect": [
+          304,
+          319,
+          122,
+          79
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Sectioning comb",
+        "file": "product-15.png",
+        "sourceRect": [
+          21,
+          436,
+          43,
+          94
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Sectioning clips",
+        "file": "product-16.png",
+        "sourceRect": [
+          73,
+          443,
+          57,
+          83
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Wax strip set",
+        "file": "product-17.png",
+        "sourceRect": [
+          155,
+          431,
+          129,
+          101
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Hair dryer styling set",
+        "file": "product-18.png",
+        "sourceRect": [
+          306,
+          437,
+          118,
+          94
+        ],
+        "generatedTextRemoval": false
+      }
+    ],
+    "fontMatches": [
+      "CuraAllura, cursive",
+      "CuraSerif, Georgia, serif"
+    ]
+  },
+  "T21": {
+    "source": "sheets/T21.png",
+    "size": [
+      441,
+      566
+    ],
+    "products": [
+      {
+        "label": "Nespresso coffee machine",
+        "file": "product-01.png",
+        "sourceRect": [
+          48,
+          7,
+          100,
+          120
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Loewe candle",
+        "file": "product-02.png",
+        "sourceRect": [
+          222,
+          40,
+          73,
+          88
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Herm\u00e8s blanket",
+        "file": "product-03.png",
+        "sourceRect": [
+          276,
+          82,
+          165,
+          99
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Salt and pepper mill set",
+        "file": "product-04.png",
+        "sourceRect": [
+          154,
+          82,
+          62,
+          101
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Porsche Racing Moments book",
+        "file": "product-05.png",
+        "sourceRect": [
+          44,
+          149,
+          102,
+          84
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "DAR Proyectos puzzle",
+        "file": "product-06.png",
+        "sourceRect": [
+          225,
+          151,
+          84,
+          85
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Obakki glassware set",
+        "file": "product-07.png",
+        "sourceRect": [
+          35,
+          242,
+          112,
+          144
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Assouline bookstand",
+        "file": "product-08.png",
+        "sourceRect": [
+          132,
+          328,
+          184,
+          61
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Saje diffuser",
+        "file": "product-09.png",
+        "sourceRect": [
+          302,
+          214,
+          106,
+          99
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Sans Savon hand wash",
+        "file": "product-10.png",
+        "sourceRect": [
+          334,
+          323,
+          53,
+          159
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Ca\u2019 del Bosco sparkling wine",
+        "file": "product-11.png",
+        "sourceRect": [
+          274,
+          385,
+          43,
+          152
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Loro Piana chessboard",
+        "file": "product-12.png",
+        "sourceRect": [
+          63,
+          409,
+          188,
+          110
+        ],
+        "generatedTextRemoval": false
+      }
+    ],
+    "fontMatches": [
+      "CuraBodoni, serif",
+      "CuraDM Sans, Arial, sans-serif"
+    ]
+  },
+  "T22": {
+    "source": "sheets/T22.png",
+    "size": [
+      330,
+      622
+    ],
+    "products": [
+      {
+        "label": "Velvet jewellery case",
+        "file": "product-01.png",
+        "sourceRect": [
+          13,
+          11,
+          149,
+          127
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Ice bag",
+        "file": "product-02.png",
+        "sourceRect": [
+          174,
+          21,
+          84,
+          71
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Eye patch tin",
+        "file": "product-03.png",
+        "sourceRect": [
+          267,
+          19,
+          63,
+          90
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Striped pouch",
+        "file": "product-04.png",
+        "sourceRect": [
+          173,
+          107,
+          76,
+          55
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Textured clutch",
+        "file": "product-05.png",
+        "sourceRect": [
+          12,
+          137,
+          144,
+          81
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Green notebook",
+        "file": "product-06.png",
+        "sourceRect": [
+          260,
+          126,
+          70,
+          103
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Pink beauty pot",
+        "file": "product-07.png",
+        "sourceRect": [
+          168,
+          179,
+          61,
+          68
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Zebra heels",
+        "file": "product-08.png",
+        "sourceRect": [
+          17,
+          236,
+          178,
+          55
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Travel jewellery case",
+        "file": "product-09.png",
+        "sourceRect": [
+          217,
+          244,
+          113,
+          87
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Green drop earrings",
+        "file": "product-10.png",
+        "sourceRect": [
+          5,
+          317,
+          47,
+          46
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Gold star charm",
+        "file": "product-11.png",
+        "sourceRect": [
+          66,
+          291,
+          55,
+          94
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Monogram tumbler",
+        "file": "product-12.png",
+        "sourceRect": [
+          131,
+          310,
+          64,
+          86
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Zebra swimsuit",
+        "file": "product-13.png",
+        "sourceRect": [
+          17,
+          374,
+          82,
+          233
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Brown sunglasses",
+        "file": "product-14.png",
+        "sourceRect": [
+          216,
+          370,
+          114,
+          53
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Blow-dry spray",
+        "file": "product-15.png",
+        "sourceRect": [
+          130,
+          410,
+          39,
+          95
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Black keychain charm",
+        "file": "product-16.png",
+        "sourceRect": [
+          176,
+          402,
+          57,
+          78
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Gold travel tin",
+        "file": "product-17.png",
+        "sourceRect": [
+          230,
+          434,
+          100,
+          47
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Beauty compact duo",
+        "file": "product-18.png",
+        "sourceRect": [
+          99,
+          516,
+          96,
+          67
+        ],
+        "generatedTextRemoval": false
+      },
+      {
+        "label": "Leather vanity case",
+        "file": "product-19.png",
+        "sourceRect": [
+          207,
+          485,
+          122,
+          117
+        ],
+        "generatedTextRemoval": false
+      }
+    ],
+    "fontMatches": []
+  }
+}

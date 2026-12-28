@@ -1,0 +1,300 @@
+/* Editor interaction surfaces, independent of world zoom and pointer device. */
+.app-shell { min-width:0; max-width:100%; overflow:hidden; }
+.item-menu,.board-menu,.selection-menu,.quick-add,.selected-product-inspector {
+  box-sizing:border-box; min-width:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
+  scrollbar-width:thin; touch-action:pan-y; -webkit-overflow-scrolling:touch;
+}
+.item-menu,.board-menu,.selection-menu { max-width:min(260px,calc(100vw - 24px)); }
+.item-menu button,.board-menu button,.selection-menu button,.item-menu a,.board-menu select,.item-menu select,.selection-menu select,
+.quick-add button { min-height:44px; white-space:normal; font-size:var(--text-sm); overflow-wrap:anywhere; }
+.context-primary { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px; }
+.context-primary button { text-align:center; border:1px solid var(--color-border); border-radius:var(--radius-small); }
+.item-menu button:disabled,.selection-menu button:disabled { opacity:.5; cursor:not-allowed; }
+.quick-add, .app-shell[data-pointer="coarse"] .quick-add {
+  position:fixed; inset:auto!important; left:var(--quick-left,12px)!important; top:var(--quick-top,12px)!important;
+  display:flex; flex-direction:column; align-items:stretch; width:min(340px,calc(100vw - 24px))!important;
+  margin:0!important; padding:.5rem; gap:.35rem; overflow:auto;
+  transform:none!important; animation:none; background:var(--color-surface-raised); z-index:100;
+}
+.quick-add-heading,.app-shell[data-pointer="coarse"] .quick-add-heading { display:flex;justify-content:space-between;align-items:center;min-height:44px; }
+.quick-add-heading button { width:44px; min-height:44px; }
+.quick-add input { font-size:16px; min-height:44px; width:100%; }
+.quick-add-actions,.quick-add-secondary { display:grid;grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+.quick-add-secondary button,.paste-products-action { border:1px solid var(--color-border);border-radius:var(--radius-small);background:var(--color-surface);color:var(--color-text); }
+.app-shell .quick-add .quick-add-heading,.app-shell .quick-add .quick-add-actions button[type="button"] { display:flex!important; }
+.app-shell .quick-add .quick-add-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.sticker .locked-tag { display:none!important; }
+.board .world .sticker-resize.corner-grip { width:calc(44px * var(--canvas-inverse-zoom,1));height:calc(44px * var(--canvas-inverse-zoom,1)); transform:none; z-index:10; }
+.sticker-resize.corner-grip::after { width:calc(10px * var(--canvas-inverse-zoom,1)); height:calc(10px * var(--canvas-inverse-zoom,1)); }
+.board .world .sticker-resize.corner-nw { inset:calc(-22px * var(--canvas-inverse-zoom,1)) auto auto calc(-22px * var(--canvas-inverse-zoom,1)); }
+.board .world .sticker-resize.corner-ne { inset:calc(-22px * var(--canvas-inverse-zoom,1)) calc(-22px * var(--canvas-inverse-zoom,1)) auto auto; }
+.board .world .sticker-resize.corner-sw { inset:auto auto calc(-22px * var(--canvas-inverse-zoom,1)) calc(-22px * var(--canvas-inverse-zoom,1)); }
+.board .world .sticker-resize.corner-se { inset:auto calc(-22px * var(--canvas-inverse-zoom,1)) calc(-22px * var(--canvas-inverse-zoom,1)) auto; }
+.sticker:not(.layered-template-product) .sticker-meta { text-align:center;gap:.2rem;min-height:0;padding:5px 4px 0; }
+.sticker:not(.layered-template-product) .product-price { border:0!important; background:none!important;box-shadow:none!important;border-radius:0!important;padding:0!important; }
+.layered-template-product .sticker-meta { text-align:inherit!important; }
+.save-error { position:fixed;inset:12px 12px auto;z-index:120;background:var(--color-warning-soft);padding:12px;border-radius:var(--radius-small); }
+.canvas-toolbar { flex-wrap:wrap; max-width:calc(100% - 16px); overflow-x:visible; overflow-y:auto;justify-content:center;scrollbar-width:thin; }
+.canvas-toolbar > button { min-height:44px; min-width:44px; }
+@media(max-width:767px) {
+  .app-shell[data-layout-state="compact"] .canvas-toolbar { flex-wrap:wrap;justify-content:center;overflow-x:visible;overflow-y:auto;max-height:min(34dvh,150px);gap:2px;padding:4px; }
+  .app-shell[data-layout-state="compact"] .canvas-toolbar > button { min-width:44px;min-height:44px;flex:0 1 auto; }
+  .topbar .settings-icon-button,.topbar .nav-tab { min-height:44px; }
+  .topbar .board-total { max-width:100%; overflow-wrap:anywhere; }
+  body .app-shell > .inspector.selected-product-inspector { width:min(260px,calc(100vw - 24px)); max-width:calc(100vw - 24px); overflow:auto; }
+}
+@media(max-height:360px) {
+  .canvas-toolbar { max-height:30dvh; overflow-y:auto; }
+}
+
+/* One viewport-relative toolbar position; overrides legacy left/translate conflicts. */
+.app-shell > .board > .canvas-toolbar {
+  position:fixed; inset-inline:max(8px,var(--safe-left)) max(8px,var(--safe-right));
+  inset-block:auto calc(max(8px,var(--safe-bottom)) + var(--virtual-keyboard-inset));
+  width:max-content; max-width:calc(100% - max(8px,var(--safe-left)) - max(8px,var(--safe-right)));
+  margin-inline:auto; transform:none; justify-content:center; flex-wrap:wrap;
+  overflow-x:hidden; overflow-y:auto; box-sizing:border-box;
+}
+.app-shell > .board > .canvas-toolbar > button { min-height:var(--touch-target); min-width:var(--touch-target); flex:0 1 auto; white-space:normal; }
+@media(max-width:767px) {
+  .app-shell[data-layout-state="compact"] > .board > .canvas-toolbar { width:auto; max-width:none; max-height:min(36dvh,160px); }
+}
+.outfit-frame > .outfit-resize.corner-grip { width:calc(44px * var(--canvas-inverse-zoom,1)); height:calc(44px * var(--canvas-inverse-zoom,1)); }
+
+/* Product import sheet: a single visual-viewport container, with the form
+   scrolling inside it. Safe-area padding is applied once to the container;
+   visualViewport.height already excludes the keyboard's occupied space. */
+.app-shell .modal-backdrop:has(> .add-product-modal) {
+  position:fixed;
+  inset-block:var(--visual-viewport-top) auto;
+  inset-inline:0;
+  height:var(--visual-viewport-height);
+  max-height:var(--visual-viewport-height);
+  box-sizing:border-box;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  padding:max(var(--outer-gutter),var(--safe-top)) max(var(--outer-gutter),var(--safe-right))
+    max(var(--outer-gutter),var(--safe-bottom)) max(var(--outer-gutter),var(--safe-left));
+  overflow:hidden;
+}
+.app-shell .modal-backdrop > .add-product-modal {
+  flex:0 1 auto;
+  width:min(100%,var(--modal-inline));
+  height:auto;
+  min-height:0;
+  max-width:100%;
+  max-height:100%;
+  margin:0;
+  box-sizing:border-box;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  translate:none;
+}
+@media (max-width:767px) {
+  .app-shell .modal-backdrop:has(> .add-product-modal) {
+    justify-content:flex-end;
+    padding: max(var(--safe-top),var(--space-1)) var(--safe-right)
+      var(--safe-bottom) var(--safe-left);
+  }
+  .app-shell .modal-backdrop > .add-product-modal {
+    width:min(100%,36rem);
+    border-radius:var(--radius-medium) var(--radius-medium) 0 0;
+  }
+}
+
+/* Native world-space text layout and screen-sized element/section handles. */
+.board-element-text:not(.layered-template-element) > span { white-space:pre-wrap; overflow-wrap:anywhere; }
+.board .world :is(.section-resize,.board-element-resize).corner-grip {
+  width:calc(var(--touch-target) * var(--canvas-inverse-zoom,1));
+  height:calc(var(--touch-target) * var(--canvas-inverse-zoom,1));
+  transform:none;
+}
+.board .world :is(.section-resize,.board-element-resize).corner-nw { inset:calc(-22px * var(--canvas-inverse-zoom,1)) auto auto calc(-22px * var(--canvas-inverse-zoom,1));cursor:nwse-resize; }
+.board .world :is(.section-resize,.board-element-resize).corner-ne { inset:calc(-22px * var(--canvas-inverse-zoom,1)) calc(-22px * var(--canvas-inverse-zoom,1)) auto auto;cursor:nesw-resize; }
+.board .world :is(.section-resize,.board-element-resize).corner-sw { inset:auto auto calc(-22px * var(--canvas-inverse-zoom,1)) calc(-22px * var(--canvas-inverse-zoom,1));cursor:nesw-resize; }
+.board .world :is(.section-resize,.board-element-resize).corner-se { inset:auto calc(-22px * var(--canvas-inverse-zoom,1)) calc(-22px * var(--canvas-inverse-zoom,1)) auto;cursor:nwse-resize; }
+
+.board-element:not(.layered-template-element).board-element-text span { white-space: pre-wrap; }
+
+/* Context controls never cover the global header or footer. */
+.app-shell > :is(.section-toolbar,.element-toolbar) {
+  inset-block:calc(var(--actual-topbar-bottom, 116px) + 8px) auto;
+  inset-inline:var(--edge-left) auto; max-width:calc(100% - var(--edge-left) - var(--edge-right));
+  display:flex; flex-wrap:wrap; width:max-content; box-sizing:border-box;
+}
+.app-shell > :is(.section-toolbar,.element-toolbar) :is(button,summary) { min-height:var(--touch-target); }
+.app-shell > .element-toolbar .board-toolbar-more > div { inset-block:calc(100% + 4px) auto; }
+.section-heading { top:calc(-58px * var(--canvas-inverse-zoom,1)); }
+.board-element:not(.layered-template-element):not(.visual-template-element).text-size-small span { font-size:calc(var(--text-sm) * var(--ordinary-text-scale,1)); }
+.board-element:not(.layered-template-element):not(.visual-template-element).text-size-medium span { font-size:calc(var(--text-lg) * var(--ordinary-text-scale,1)); }
+.board-element:not(.layered-template-element):not(.visual-template-element).text-size-large span { font-size:calc(var(--text-xl) * var(--ordinary-text-scale,1)); }
+
+/* At overview zoom, an inverse-scaled price block must not sit over artwork.
+   The total stays in the board details inspector; zoom in to see it on canvas. */
+/* Ordinary board totals scale with the frame and remain visible at mid zoom. */
+.app-shell > .section-toolbar { inset-inline:auto var(--edge-right); }
+
+.app-shell .item-menu[aria-label="Product actions"] { width:min(220px,calc(100vw - 24px)); padding:var(--space-1); gap:var(--space-0); }
+.app-shell .item-menu[aria-label="Product actions"] .board-select { display:block; margin-block:var(--space-1); }
+.app-shell .item-menu[aria-label="Product actions"] .board-select select { width:100%; min-width:0; }
+.app-shell .item-menu .compact-item-actions > div { position:static; min-width:0; max-width:100%; margin-block:var(--space-1); box-shadow:none; }
+.app-shell .item-menu .compact-item-actions .menu-advanced > div { position:static; min-width:0; max-width:100%; box-shadow:none; }
+@media (pointer:fine) {
+  .app-shell .item-menu[aria-label="Product actions"] :is(button,a,select,summary),
+  .app-shell .board-menu :is(button,summary) { min-height:32px; }
+  .app-shell .item-menu[aria-label="Product actions"] :is(button,a) { padding-block:4px; }
+}
+/* Compact share strip reserves a real layout lane, never overlays products. */
+.app-shell > .share-link-toast {
+  position:fixed; inset-block:calc(var(--actual-topbar-bottom,68px) + 6px) auto;
+  inset-inline:var(--edge-left) var(--edge-right); margin-inline:auto;
+  width:min(34rem,calc(100% - var(--edge-left) - var(--edge-right))); max-width:none;
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center;
+  gap:var(--space-1); padding:4px 6px; border-radius:var(--radius-medium);
+}
+.app-shell > .share-link-toast label { display:block; font-size:var(--text-xs); line-height:1.25; max-width:9rem; }
+.app-shell > .share-link-toast input { min-width:0; width:100%; background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-small); font-size:var(--text-xs); padding:3px 6px; }
+.app-shell > .share-link-toast button { width:auto; white-space:nowrap; padding-inline:6px; font-size:var(--text-xs); }
+.app-shell[data-share-open="true"] > .board { margin-block-start:var(--share-canvas-top,calc(var(--actual-topbar-bottom,68px) + 64px)); height:calc(100% - var(--share-canvas-top,calc(var(--actual-topbar-bottom,68px) + 64px))); }
+@media (pointer:fine) { .app-shell > .share-link-toast :is(input,button) { min-height:28px; } }
+@media (max-width:520px) {
+  .app-shell > .share-link-toast { grid-template-columns:minmax(0,1fr) auto auto; gap:var(--space-1); }
+  .app-shell > .share-link-toast label { grid-column:1/-1; max-width:none; }
+  .app-shell[data-layout-state="compact"] > .share-link-toast button { width:auto; }
+}
+@media (pointer:coarse) { .app-shell > .share-link-toast :is(input,button) { min-height:44px; } .app-shell > .share-link-toast input { font-size:var(--text-md); } }
+
+/* Board membership is previewed while dragging; only a release commits it. */
+.board .world .outfit-frame[data-drop-state="target"] {
+  outline:calc(3px * var(--canvas-inverse-zoom,1)) solid var(--color-accent);
+  outline-offset:calc(4px * var(--canvas-inverse-zoom,1));
+  background-color:color-mix(in srgb,var(--color-accent) 8%,var(--color-surface-raised));
+}
+.board .world .outfit-frame[data-drop-state="locked"] { outline:calc(3px * var(--canvas-inverse-zoom,1)) solid var(--color-danger); outline-offset:calc(4px * var(--canvas-inverse-zoom,1)); }
+.board-drop-badge {
+  position:absolute; z-index:8; bottom:calc(10px * var(--canvas-inverse-zoom,1)); left:50%;
+  transform:translateX(-50%) scale(var(--canvas-inverse-zoom,1)); transform-origin:center bottom;
+  background:var(--color-accent); color:var(--color-surface-raised); border-radius:var(--radius-pill);
+  font-size:var(--text-xs); font-weight:600; padding:6px 10px; white-space:nowrap; pointer-events:none;
+}
+.outfit-frame[data-drop-state="locked"] .board-drop-badge { background:var(--color-danger); }
+.board .world .sticker.is-dragging { z-index:12; }
+.add-destination { display:flex; align-items:center; gap:var(--space-2); font-size:var(--text-sm); min-width:0; }
+.add-destination select { flex:1; min-width:0; width:100%; min-height:var(--touch-target); padding-inline:var(--space-2); color:var(--color-text); background:var(--color-surface-raised); border:1px solid var(--color-border); border-radius:var(--radius-small); font-size:var(--text-sm); }
+
+/* Side grips resize one axis; corners maintain the existing behavior.
+   Hit areas stay screen-sized when the canvas is zoomed. */
+.board .world :is(.sticker-resize,.outfit-resize).corner-grip:is(.corner-n,.corner-s,.corner-e,.corner-w) {
+  --axis-hit:44px;
+  width:calc(var(--axis-hit) * var(--canvas-inverse-zoom,1));
+  height:calc(var(--axis-hit) * var(--canvas-inverse-zoom,1));
+  transform:none; opacity:.95; z-index:11; background:transparent; border:0;
+}
+@media(pointer:fine) {
+  .board .world :is(.sticker-resize,.outfit-resize).corner-grip:is(.corner-n,.corner-s,.corner-e,.corner-w) { --axis-hit:28px; }
+}
+.board .world :is(.sticker-resize,.outfit-resize).corner-n { inset:calc(var(--axis-hit) * -.5 * var(--canvas-inverse-zoom,1)) auto auto 50%; transform:translateX(-50%); cursor:ns-resize; }
+.board .world :is(.sticker-resize,.outfit-resize).corner-s { inset:auto auto calc(var(--axis-hit) * -.5 * var(--canvas-inverse-zoom,1)) 50%; transform:translateX(-50%); cursor:ns-resize; }
+.board .world :is(.sticker-resize,.outfit-resize).corner-w { inset:50% auto auto calc(var(--axis-hit) * -.5 * var(--canvas-inverse-zoom,1)); transform:translateY(-50%); cursor:ew-resize; }
+.board .world :is(.sticker-resize,.outfit-resize).corner-e { inset:50% calc(var(--axis-hit) * -.5 * var(--canvas-inverse-zoom,1)) auto auto; transform:translateY(-50%); cursor:ew-resize; }
+.board .world :is(.sticker-resize,.outfit-resize).corner-grip:is(.corner-n,.corner-s,.corner-e,.corner-w)::after {
+  inset:50% auto auto 50%; transform:translate(-50%,-50%); border:0; border-radius:var(--radius-pill); background:var(--color-sage);
+  width:calc(16px * var(--canvas-inverse-zoom,1)); height:calc(4px * var(--canvas-inverse-zoom,1));
+}
+.board .world :is(.sticker-resize,.outfit-resize).corner-grip:is(.corner-e,.corner-w)::after {
+  width:calc(4px * var(--canvas-inverse-zoom,1)); height:calc(16px * var(--canvas-inverse-zoom,1));
+}
+.board .world :is(.sticker-resize,.outfit-resize).corner-grip:is(.corner-n,.corner-s) { transform:translateX(-50%); }
+.board .world :is(.sticker-resize,.outfit-resize).corner-grip:is(.corner-e,.corner-w) { transform:translateY(-50%); }
+@media(pointer:coarse) {
+  .app-shell .item-menu[aria-label="Product actions"] :is(button,a,select,summary),
+  .app-shell .board-menu :is(button,summary) { min-height:44px !important; }
+}
+@media(pointer:fine) {
+  .app-shell[data-share-open="true"] > .share-link-toast input { font-size:var(--text-xs); }
+}
+/* Only the content is clipped; absolute resize handles stay outside the frame. */
+.sticker-content { display: contents; }
+.board .world .sticker.fixed-card-size { box-sizing:border-box; min-height:0; min-width:0; padding:0; border:0; overflow:visible; }
+.fixed-card-size .sticker-content, .parent-cropped-card .sticker-content { display:flow-root; position:relative; width:100%; min-width:0; overflow:hidden; }
+.fixed-card-size .sticker-content { height:100%; min-height:0; }
+.fixed-card-size .sticker-art { min-height:0; min-width:0; padding:0; overflow:hidden; }
+.fixed-card-size .product-image-shell { min-height:0; min-width:0; max-height:100%; max-width:100%; }
+.parent-cropped-card { pointer-events:none; }
+.parent-cropped-card .sticker-content, .parent-cropped-card .corner-grip { pointer-events:auto; }
+.board .world .outfit-frame { min-width:0; min-height:0; }
+.board .world [data-manual-frame="true"] .outfit-header { top:8px; left:8px; right:8px; max-width:calc(100% - 16px); }
+.board .world [data-manual-frame="true"] .outfit-label { min-height:0; overflow:hidden; }
+.board .world [data-manual-frame="true"] .outfit-label strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.board .world [data-compact-resize="true"] > :is(.sticker-resize,.outfit-resize).corner-e { right:calc(-58px * var(--canvas-inverse-zoom,1)); }
+.board .world [data-compact-resize="true"] > :is(.sticker-resize,.outfit-resize).corner-s { bottom:calc(-58px * var(--canvas-inverse-zoom,1)); }
+.board .world [data-compact-resize="true"] > :is(.sticker-resize,.outfit-resize).corner-se { right:calc(-86px * var(--canvas-inverse-zoom,1)); bottom:calc(-86px * var(--canvas-inverse-zoom,1)); }
+/* Never double-inverse-scale board handles at far zoom. */
+.board .world .outfit-resize.corner-grip:is(.corner-nw,.corner-ne,.corner-sw,.corner-se) { width:calc(44px * var(--canvas-inverse-zoom,1)); height:calc(44px * var(--canvas-inverse-zoom,1)); transform:none; z-index:10; }
+.board .world .outfit-resize.corner-nw { inset:calc(-22px * var(--canvas-inverse-zoom,1)) auto auto calc(-22px * var(--canvas-inverse-zoom,1)); }
+.board .world .outfit-resize.corner-ne { inset:calc(-22px * var(--canvas-inverse-zoom,1)) calc(-22px * var(--canvas-inverse-zoom,1)) auto auto; }
+.board .world .outfit-resize.corner-sw { inset:auto auto calc(-22px * var(--canvas-inverse-zoom,1)) calc(-22px * var(--canvas-inverse-zoom,1)); }
+.board .world .outfit-resize.corner-se { inset:auto calc(-22px * var(--canvas-inverse-zoom,1)) calc(-22px * var(--canvas-inverse-zoom,1)) auto; }
+.board .world [data-compact-resize="true"] > .outfit-resize.corner-se { right:calc(-86px * var(--canvas-inverse-zoom,1)); bottom:calc(-86px * var(--canvas-inverse-zoom,1)); }
+
+/* Inline title editing uses the board's available width rather than imposing its own minimum. */
+.board .world .outfit-name-edit { min-width:0; width:100%; max-width:100%; min-height:0; box-sizing:border-box; }
+.app-shell .item-menu .purchase-state-action { font-weight:600; color:var(--color-accent); }
+
+/* Responsive camera: preserve world geometry without rearranging saved boards. */
+.app-shell {height:100dvh; overscroll-behavior:none;}
+.board[data-reflowing="true"] .world {transition:transform 150ms cubic-bezier(.2,.7,.35,1);will-change:transform;}
+.board.is-panning .world {transition:none!important;}
+.sticker .locked-tag,.item-lock-trigger {display:none!important;}
+@media(max-width:1024px),(max-height:480px) {
+  .topbar .canvas-view-lock {display:none!important;}
+}
+@media(min-width:1025px) {
+  .topbar .canvas-view-lock {font-size:var(--text-xs);}
+}
+@media(max-height:480px) {
+  .app-shell > .board > .canvas-toolbar {max-height:29dvh;}
+}
+.app-shell :is(button,summary,a) {touch-action:manipulation;}
+.app-shell :is(.inspector,.add-modal,.template-gallery,.saved-collections-panel,.closet-drawer,.context-sheet-grip) {overscroll-behavior:contain;}
+.app-shell :is(.item-menu,.board-menu,.selection-menu) :is(button,summary):disabled {opacity:.45;cursor:not-allowed;}
+/* Actual triggering pointer determines presentation, not viewport size or primary input. */
+.app-shell[data-context-input="touch"] > :is(.item-menu,.board-menu,.selection-menu) {
+  position:fixed!important; inset-inline:max(8px,var(--safe-left)) max(8px,var(--safe-right))!important;
+  inset-block:auto calc(max(6px,var(--safe-bottom)) + var(--virtual-keyboard-inset))!important;
+  width:min(440px,calc(100% - max(8px,var(--safe-left)) - max(8px,var(--safe-right))))!important;
+  max-width:none!important;max-height:min(72dvh,calc(var(--visual-viewport-height,100dvh) - var(--safe-top) - var(--safe-bottom) - 14px))!important;
+  margin:0 auto!important;padding:6px 10px 10px!important;
+  transform:none!important;border-radius:18px 18px 12px 12px;overflow-y:auto;overflow-x:hidden;
+  touch-action:pan-y;overscroll-behavior:contain;background:var(--color-surface-raised);backdrop-filter:none;
+  box-shadow:var(--shadow-overlay);animation:context-sheet-enter 180ms cubic-bezier(.16,1,.3,1);
+  z-index:110;transform-origin:bottom center;
+}
+.app-shell[data-context-input="touch"] > :is(.item-menu,.board-menu,.selection-menu) :is(button,a,select,summary) {min-height:44px!important;font-size:16px!important;line-height:1.25;padding:8px 10px;}
+.app-shell[data-context-input="touch"] > :is(.item-menu,.board-menu,.selection-menu) .context-sheet-grip {
+  display:flex;position:sticky;top:-6px;z-index:2;justify-content:center;align-items:center;width:100%;height:44px;min-height:44px!important;
+  background:var(--color-surface-raised);border:0;touch-action:none;padding:8px;cursor:grab;
+}
+.context-sheet-grip > span {display:block;width:40px;height:5px;border-radius:8px;background:var(--color-border);}
+@keyframes context-sheet-enter {from{scale:.98;opacity:.65;}to{scale:1;opacity:1;}}
+/* Narrow fine-pointer windows still have a real cursor-anchored menu. */
+.app-shell[data-context-input="pointer"] > :is(.item-menu,.board-menu,.selection-menu) {
+  position:fixed!important;right:auto!important;bottom:auto!important;width:min(220px,calc(100vw - 24px))!important;
+  margin:0!important;transform:none!important;overflow:auto;touch-action:pan-y;
+}
+@media(any-pointer:coarse) {
+  .app-shell :is(input:not([type="checkbox"]):not([type="radio"]),textarea,select,[contenteditable="true"]) {font-size:16px!important;}
+  .app-shell :is(.item-menu,.board-menu,.selection-menu,.canvas-toolbar,.topbar,.inspector,.add-modal) :is(button,summary) {min-height:44px;}
+  .app-shell :is(.item-menu,.board-menu,.selection-menu,.topbar,.canvas-toolbar) button:active {background-color:var(--color-sage-soft);}
+  .app-shell .sticker,.app-shell .outfit-frame { -webkit-touch-callout:none; }
+  .app-shell .sticker :is(input,textarea,[contenteditable]),.app-shell .outfit-frame :is(input,textarea,[contenteditable]) {-webkit-touch-callout:default;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .board[data-reflowing="true"] .world {transition:none;}
+  .app-shell[data-context-input="touch"] > :is(.item-menu,.board-menu,.selection-menu) {animation:none;}
+}
+@media(max-width:1439px) { .topbar .canvas-view-lock {display:none!important;} }
+@media(min-width:1440px) { .topbar .canvas-view-lock {flex:0 0 auto;white-space:nowrap;} }

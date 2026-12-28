@@ -6,7 +6,7 @@ const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const css = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
 
 test('product link, product details, prices, and budget use suitable mobile input semantics', () => {
-  assert.match(app, /Product link<input autoFocus required type="url" inputMode="url" autoComplete="url"/);
+  assert.match(app, /Paste product link<input className="paste-link-field" required type="text" inputMode="url" autoComplete="url"/);
   assert.match(app, /Product link<input type="url" inputMode="url" autoComplete="url" aria-invalid=\{Boolean\(editProductUrlError\)\}/);
   assert.match(app, /input type="number" min="0" step="any" inputMode="decimal"/);
   assert.match(app, /Budget amount<input autoFocus required min="0\.01" step="0\.01" inputMode="decimal" type="number" aria-invalid=/);

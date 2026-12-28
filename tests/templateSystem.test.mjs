@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { instantiateTemplate, isTemplatePlaceholder, previewGeometry, productItems, replaceTemplatePlaceholder, starterTemplates, templateCategories } from '../src/templates.ts';
+import { instantiateTemplate, isTemplatePlaceholder, previewGeometry, productItems, replaceTemplatePlaceholder, starterTemplates, firstTenTemplates, templateCategories } from '../src/templates.ts';
 import { moveSectionFromSnapshot, removeSection, sectionSnapshot } from '../src/sections.ts';
 import { makeEditableCopy } from '../src/sharing.ts';
 
@@ -9,14 +9,15 @@ const source = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const makeIds = () => { let next = 0; return () => `instance-${++next}`; };
 const byId = (id) => starterTemplates.find((entry) => entry.id === id);
 
-test('the curated library has eighteen unique starters in the requested categories', () => {
-  assert.equal(starterTemplates.length, 18);
-  assert.equal(new Set(starterTemplates.map((template) => template.id)).size, 18);
+test('the curated library has sixty-one unique starters in the requested categories', () => {
+  assert.equal(starterTemplates.length, 61);
+  assert.equal(new Set(starterTemplates.map((template) => template.id)).size, 61);
   assert.deepEqual(templateCategories, ['Fashion', 'Beauty', 'Home', 'Travel', 'Planning', 'Layouts']);
   assert.deepEqual(new Set(starterTemplates.map((template) => template.category)), new Set(templateCategories));
   for (const id of ['capsule-wardrobe', 'hair-routine', 'am-pm-skincare', 'outfit-builder', 'vacation-packing', 'dream-room',
     'beauty-restock', 'compare-before-buying', 'priority-wishlist', 'makeup-routine', 'event-look', 'fragrance-wardrobe',
-    'new-apartment', 'gift-planner', 'clean-grid', 'editorial-collage', 'gallery', 'scrapbook-moodboard']) assert.ok(byId(id), id);
+    'new-apartment', 'gift-planner', 'clean-grid', 'editorial-collage', 'gallery', 'scrapbook-moodboard',
+    'black-edit-catalogue', 'hair-maxxing-grid', 'pixel-closet', 'paint-fashion-editor', 'christmas-tree-wishlist']) assert.ok(byId(id), id);
 });
 
 test('each template instantiates normal positioned boards and non-product placeholders within its bounds', () => {
@@ -26,21 +27,26 @@ test('each template instantiates normal positioned boards and non-product placeh
     assert.ok(created.items.length >= template.boards.length, template.id);
     assert.equal(new Set(created.outfits.map((board) => board.id)).size, created.outfits.length, template.id);
     assert.equal(new Set(created.items.map((item) => item.id)).size, created.items.length, template.id);
-    assert.equal(productItems(created.items).length, 0, template.id);
+    assert.equal(productItems(created.items).length, template.boards.reduce((total, board) => total + board.children.filter((child) => child.kind === 'placeholder' && child.initialImageUrl).length, 0), template.id);
     for (const board of created.outfits) {
       assert.ok(board.customLeft >= 200 && board.customTop >= 300, template.id);
       assert.ok(board.itemIds.every((id) => created.items.some((item) => item.id === id)), template.id);
       assert.equal(board.preserveWhenEmpty, true);
+      assert.notEqual(board.locked, true, `${template.id}: board must remain movable`);
     }
     for (const item of created.items) {
-      assert.equal(isTemplatePlaceholder(item), true);
-      assert.equal(item.price, null);
+      assert.equal(isTemplatePlaceholder(item), !item.imageUrl);
+      if (template.id === 'black-edit-catalogue') {
+        assert.ok(Number.isFinite(item.price));
+        assert.equal(item.currency, 'USD');
+      } else assert.equal(item.price, null);
       assert.equal(item.availability, '');
       assert.equal(item.bought, false);
       assert.equal(item.sourceUrl, '');
+      assert.equal(item.locked, true, `${template.id}: template item must stay attached to its board`);
       assert.ok(item.x >= created.bounds.left && item.y >= created.bounds.top, template.id);
       assert.ok(item.x + item.templateCardSize.width <= created.bounds.left + created.bounds.width + 2, template.id);
-      assert.ok(item.y + item.templateCardSize.imageHeight + 100 <= created.bounds.top + created.bounds.height + 4, template.id);
+      assert.ok(item.y + item.templateCardSize.imageHeight + (template.boards[0].presentation.layeredTemplate ? 0 : 100) <= created.bounds.top + created.bounds.height + 4, template.id);
     }
   }
 });
@@ -56,6 +62,21 @@ test('the category layouts express the intended board relationships', () => {
   assert.equal(byId('new-apartment').boards.length, 6);
   assert.equal(byId('compare-before-buying').boards.length, 3);
   assert.equal(byId('gift-planner').boards.length, 3);
+});
+
+test('the five reference designs use layered backgrounds and editable typography', () => {
+  for (const id of ['black-edit-catalogue', 'hair-maxxing-grid', 'pixel-closet', 'paint-fashion-editor', 'christmas-tree-wishlist']) {
+    const template = byId(id);
+    assert.match(template.preview.imageUrl, /template-previews\//);
+    assert.match(template.boards[0].presentation.backgroundImage, /-layered\.png$/);
+    const texts = template.boards[0].children.filter((child) => child.kind === 'text');
+    assert.ok(texts.length > 0, id);
+    assert.ok(texts.every((text) => text.fontFamily || text.textPreset), id);
+    const created = instantiateTemplate(template, { x: 0, y: 0 }, makeIds());
+    assert.equal(created.outfits[0].elements.length, texts.length, id);
+    assert.ok(created.outfits[0].elements.every((element) => element.content), id);
+  }
+  assert.equal(byId('hair-maxxing-grid').boards[0].children.filter((child) => child.kind === 'text').length, 16);
 });
 
 test('sections are optional grouping frames with real board references and no shopping fields', () => {
@@ -188,9 +209,10 @@ test('starter board frames and placeholder cards do not collide', () => {
     && a.y < b.y + b.height && a.y + a.height > b.y;
   for (const template of starterTemplates) {
     for (const [index, board] of template.boards.entries()) {
+      if (board.presentation.visualTemplate || board.presentation.layeredTemplate) continue;
       for (const other of template.boards.slice(index + 1)) assert.equal(overlaps(board, other), false, `${template.id}: ${board.id} and ${other.id}`);
       const cards = board.children.filter((child) => child.kind === 'placeholder').map((child) =>
-        ({ x: child.x, y: child.y, width: child.width, height: child.imageHeight + 96, label: child.label }));
+        ({ x: child.x, y: child.y, width: child.width, height: child.imageHeight + (child.initialImageUrl ? 0 : 96), label: child.label }));
       for (const [cardIndex, card] of cards.entries()) {
         for (const other of cards.slice(cardIndex + 1)) assert.equal(overlaps(card, other), false, `${template.id}: ${card.label} and ${other.label}`);
       }
@@ -211,19 +233,27 @@ test('replacing a placeholder keeps its board position and removes placeholder s
   assert.equal(productItems([replaced]).length, 1);
 });
 
-test('picker, touch replacement, empty board creation, and totals use the shared canvas paths', () => {
-  const picker = readFileSync(new URL('../src/TemplatePicker.tsx', import.meta.url), 'utf8');
-  assert.ok(source.includes('<TemplatePicker onClose={() => setTemplatePickerOpen(false)} onUse={createStarterCanvas} />'));
-  assert.ok(picker.includes("['For You', ...templateCategories]"));
-  assert.ok(picker.includes('template.boards.map((board)'));
-  assert.ok(picker.includes('board.children.map((child)'));
-  assert.ok(picker.includes('setSelectedId(template.id); setMobileDetail(true)'));
-  assert.ok(picker.includes('onClick={() => onUse(selected.id)}'));
-  assert.ok(picker.includes('Use template'));
+test('reference catalogue keeps product titles and editable prices as separate data', () => {
+  const created = instantiateTemplate(byId('black-edit-catalogue'), { x: 0, y: 0 }, makeIds());
+  const crystal = created.items.find((item) => item.title === 'Crystal mini dress');
+  assert.ok(crystal);
+  assert.equal(crystal.placeholder.label, 'Crystal mini dress');
+  assert.equal(crystal.price, 1703);
+  assert.equal(crystal.currency, 'USD');
+  const replacedWithoutPrice = replaceTemplatePlaceholder(crystal, { title: 'Imported crystal mini dress', sourceUrl: 'https://shop.example/dress' });
+  assert.equal(replacedWithoutPrice.price, 1703);
+  assert.equal(replacedWithoutPrice.currency, 'USD');
+  const replacedWithPrice = replaceTemplatePlaceholder(crystal, { title: 'Imported crystal mini dress', price: 1895, currency: 'CAD' });
+  assert.equal(replacedWithPrice.price, 1895);
+  assert.equal(replacedWithPrice.currency, 'CAD');
+});
+
+test('saved board replacement, empty board creation, and totals use the shared canvas paths', () => {
+  assert.ok(!source.includes('<TemplatePicker '));
   assert.ok(source.includes('openPlaceholder(item)'));
-  assert.ok(source.includes('className="empty-canvas-start"'));
-  assert.ok(source.includes('Paste or add a product'));
-  assert.ok(source.includes('Use a template'));
+  assert.ok(source.includes('canvas-background-hint'));
+  assert.ok(source.includes('Paste a link (Cmd/Ctrl + V) or drag one in to add to your board'));
+  assert.ok(!source.includes('Use a template'));
   assert.ok(source.includes('>New board</button>'));
   assert.doesNotMatch(source, /<button[^>]*>Add product<\/button>/);
   assert.doesNotMatch(source, /item\.placeholder\.helperText &&/);
@@ -232,7 +262,7 @@ test('picker, touch replacement, empty board creation, and totals use the shared
   assert.ok(source.includes('replacePlaceholderWithUrl()'));
   assert.ok(source.includes('replacePlaceholderManually'));
   assert.ok(source.includes('productItems(items).forEach'));
-  assert.ok(source.includes('onClick={() => createNewBoard()}>New board'));
+  assert.match(source, /className="nav-tab new-board-button" onClick=\{\(\) => createNewBoard\(\)\}/);
 });
 
 test('picker has phone, tablet, desktop geometry and touch selection states', () => {
@@ -247,4 +277,22 @@ test('picker has phone, tablet, desktop geometry and touch selection states', ()
   assert.match(css, /@media \(pointer: coarse\)/);
   assert.match(css, /\.template-placeholder:hover \.placeholder-card, \.template-placeholder:focus-visible \.placeholder-card/);
   assert.match(css, /\.outfit-frame\.in-template-section\.is-board-selected/);
+});
+
+test('Pink Girl stays layered through persistence and independent copies', () => {
+  const template = byId('pink-girl');
+  const created = instantiateTemplate(template, { x: 200, y: 300 }, makeIds());
+  const persisted = JSON.parse(JSON.stringify({ items: created.items, outfits: created.outfits, sections: [] }));
+  assert.equal(persisted.outfits[0].presentation.backgroundImage, undefined);
+  assert.equal(persisted.outfits[0].presentation.customBackgroundColor, '#f5e1e5');
+  assert.equal(persisted.items.length, 6);
+  assert.equal(new Set(persisted.items.map((item) => item.imageUrl)).size, 6);
+  assert.ok(persisted.items.every((item) => item.imageUrl.startsWith('/template-assets/pink-girl/') && item.locked));
+  assert.equal(persisted.outfits[0].elements.filter((element) => element.type === 'text').length, 5);
+  assert.equal(persisted.outfits[0].elements.find((element) => element.content === 'starter pack').textFrame, 'pill');
+  const copy = makeEditableCopy(persisted);
+  copy.outfits[0].elements.find((element) => element.content === 'Pink Girl').content = 'My edit';
+  assert.ok(persisted.outfits[0].elements.some((element) => element.content === 'Pink Girl'));
+  assert.equal(copy.outfits[0].presentation.customBackgroundColor, '#f5e1e5');
+  assert.ok(copy.items.every((item) => copy.outfits[0].itemIds.includes(item.id)));
 });

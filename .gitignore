@@ -16,14 +16,7 @@ dist/
 playwright-report/
 test-results/
 coverage/
-scratch/ux-runs/
-scratch/ux-before/
-scratch/*.png
-scratch/*.jpg
-scratch/*.jpeg
-scratch/*.webp
-scratch/*.json
-scratch/*.log
+scratch/
 
 # Application runtime data / caches
 data/
@@ -35,3 +28,7 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Python template preparation caches
+__pycache__/
+*.pyc

@@ -25,7 +25,7 @@ export const moveSectionFromSnapshot = (board: Board, sectionId: string, dx: num
       ? { ...section, x: snapshot.section.x + dx, y: snapshot.section.y + dy } : section),
     outfits: board.outfits.map((outfit) => {
       const original = outfitPositions.get(outfit.id);
-      return original ? { ...outfit, customLeft: (original.customLeft ?? 0) + dx, customTop: (original.customTop ?? 0) + dy } : outfit;
+      return original ? { ...outfit, customLeft: original.customLeft === undefined ? undefined : original.customLeft + dx, customTop: original.customTop === undefined ? undefined : original.customTop + dy } : outfit;
     }),
     items: board.items.map((item) => {
       const original = itemPositions.get(item.id);

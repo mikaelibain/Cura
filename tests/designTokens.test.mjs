@@ -42,11 +42,12 @@ test('semantic typography, spacing, radius, shadow, motion, and color families a
 
 test('component styles use type and radius tokens and contain no literal colors or mono/Georgia fonts', () => {
   const fontSizes = [...componentCss.matchAll(/font-size\s*:\s*([^;{}]+)/g)].map((match) => match[1].trim());
-  assert.ok(fontSizes.every((value) => value === '0'
+  assert.ok(fontSizes.every((value) => value === '0' || value === 'var(--template-label-size)'
     || /^var\(--text-[\w-]+\)(?:\s*!important)?$/i.test(value)
     || /^clamp\(var\(--text-[\w-]+\),\s*[\d.]+cqi,\s*var\(--text-[\w-]+\)\)$/i.test(value)));
   const radii = [...componentCss.matchAll(/border-radius\s*:\s*([^;{}]+)/g)].map((match) => match[1].trim());
-  assert.ok(radii.every((value) => value.split(/\s+/).every((part) => part === '0' || /^var\(--radius-(?:small|medium|pill|control|panel|dialog)\)$/.test(part))));
+  assert.ok(radii.every((value) => value.replace(/\s*!important$/, '').split(/\s+/).every((part) => part === '0' || /^var\(--radius-[\w-]+\)$/.test(part))));
+  for(const value of [...fontSizes,...radii]) for(const [,name] of value.matchAll(/var\(--((?:text|radius)-[\w-]+)\)/g)) assert.ok(css.includes('--'+name+':'), 'Undefined token '+name);
   assert.doesNotMatch(componentCss, /#[\da-f]{3,8}\b|rgba?\(/i);
   assert.doesNotMatch(css, /DM Mono|Georgia,\s*serif|font-family:\s*monospace|font-family:\s*['"]DM Sans/i);
   assert.match(componentCss, /input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\):not\(\[type="color"\]\), select, textarea \{ font-size: var\(--text-md\) !important/);

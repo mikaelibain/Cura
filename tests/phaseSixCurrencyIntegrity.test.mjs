@@ -28,24 +28,25 @@ test('there is no static or one-to-one exchange-rate fallback', () => {
   assert.match(currency, /if \(liveFrom && liveTo\)[\s\S]*return Number\.NaN/);
 });
 
-test('native item prices are the default and conversion is display-only', () => {
-  assert.match(app, /convertItemPrices: false/);
+test('conversion defaults on and original listing price and currency remain intact', () => {
+  assert.match(app, /convertItemPrices: true/);
   assert.match(app, /formatCurrency\(item\.price, itemCurrency, itemCurrency\)/);
   assert.match(app, /Display item prices in my preferred currency/);
-  assert.match(app, /products keep their original currency while board and canvas totals are shown in your preferred currency/);
+  assert.match(app, /Original listing prices and currencies are preserved/);
   assert.doesNotMatch(app, /updateItem\([^\n]*convertedPrice/);
-  assert.match(app, /item\.priceEstimated \? 'Est\. ' : ''/);
+  assert.match(app, /Est\. \$\{formatCurrency\(convertedPrice/);
 });
 
 test('preferred currency defaults to USD without replacing saved preferences', () => {
   assert.match(app, /preferredCurrency: 'USD'/);
-  assert.match(app, /return \{ \.\.\.defaultSettings, \.\.\.JSON\.parse\(saved\) \}/);
+  assert.match(app, /return \{ \.\.\.defaultSettings, \.\.\.preferences/);
+  assert.match(app, /conversionDefaultVersion === 1/);
 });
 
-test('missing rates are excluded and produce an honest unavailable state', () => {
-  assert.match(app, /if \(!\[convertedTotal, convertedLow, convertedHigh\]\.every\(Number\.isFinite\)\) \{ conversionMissing = true; return; \}/);
-  assert.match(app, /conversionMissing \? 'Currency conversion unavailable'/);
-  assert.match(app, /summary\.conversionMissing \? summary\.value/);
+test('missing rates preserve native currency amounts and do not replace known totals', () => {
+  assert.match(app, /summary\.nativeSubtotals/);
+  assert.match(app, /Original currencies shown/);
+  assert.doesNotMatch(app, /'Rates unavailable' : totalSummary/);
 });
 
 test('validated rates are cached on the server and client for reloads', () => {
@@ -60,6 +61,6 @@ test('board, canvas, spent, and budget calculations use the preferred currency s
   assert.match(app, /priceSummary\(board\.items, userSettings\.preferredCurrency, exchangeRates\)/);
   assert.match(app, /priceSummary\(itemsForBoard, userSettings\.preferredCurrency, exchangeRates\)/);
   assert.match(app, /spentSummary\(itemsForBoard, userSettings\.preferredCurrency, exchangeRates\)/);
-  assert.match(app, /convertKnownCurrencyAmount\(outfit\.budget, budgetCurrency, userSettings\.preferredCurrency, exchangeRates\)/);
+  assert.match(app, /priceSummary\(itemsForBoard, budgetCurrency, exchangeRates\)/);
   assert.match(app, /Number\.isFinite\(convertedBudget\)/);
 });

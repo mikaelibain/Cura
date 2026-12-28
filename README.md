@@ -111,7 +111,7 @@ server/resolver/      Resolver providers and supporting services
 tests/                Automated Node tests
 docs/                 Product, UI, accessibility and architecture documentation
 docs/images/          Selected screenshots from the source archive
-scratch/*.mjs         Developer QA / browser-check scripts
+scripts/qa/           Developer QA / browser-check scripts
 ```
 
 See `docs/PRODUCT_RESOLUTION.md` for the resolver workflow and `docs/TEMPLATES.md` for template behavior. Reports in `docs/` describe checks performed during earlier development; they are **historical records, not a fresh certification** of this uploaded snapshot.

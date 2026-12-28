@@ -7,7 +7,7 @@ const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 
 test('total, spent, and budget remain distinct concepts', () => {
   assert.match(app, /const totalSummary = useMemo\(\(\) => priceSummary/);
-  assert.match(app, /const canvasSpentSummary = useMemo\(\(\) => spentSummary/);
+  assert.match(app, /const closetTotal = useMemo\(\(\) => spentSummary/);
   assert.match(app, /budgetCurrency\?: string/);
   assert.doesNotMatch(app, /boardTotal|canvasTotal/);
 });
@@ -25,8 +25,9 @@ test('future purchase price overrides current price only for spent', () => {
   assert.match(app, /price: item\.purchasePrice!/);
 });
 
-test('canvas and board trackers present total and spent together', () => {
-  assert.match(app, /trackerAmount\(totalSummary, userSettings\.preferredCurrency\)[\s\S]*trackerAmount\(canvasSpentSummary, userSettings\.preferredCurrency\)[\s\S]*spent/);
+test('canvas header shows total, purchases drawer shows spent, and board trackers retain both', () => {
+  assert.match(app, /className="board-total"[\s\S]*?totalSummary\.value[\s\S]*?<span>total<\/span>/);
+  assert.match(app, /(?:Estimated spent|Spent)[\s\S]*?closetTotal\.value/);
   assert.match(app, /trackerAmount\(total, userSettings\.preferredCurrency\)[\s\S]*trackerAmount\(spent, userSettings\.preferredCurrency\)[\s\S]*spent/);
 });
 
@@ -47,15 +48,15 @@ test('unboarded products remain included in the canvas tracker', () => {
 });
 
 test('missing prices are omitted from arithmetic and reported as incomplete', () => {
-  assert.match(app, /itemsWithVerifiedPrices\(relevantItems\)/);
+  assert.match(app, /summarizeProductCosts\(\[\.\.\.unique\.values\(\)\], preferredCurrency, rates\)/);
   assert.deepEqual(itemsWithVerifiedPrices([
     { price: 12, priceEstimated: false },
     { price: null, priceEstimated: false },
     { price: 8, priceEstimated: true },
   ]), [{ price: 12, priceEstimated: false }]);
   assert.match(app, /totalSummary\.missing > 0/);
-  assert.match(app, /canvasSpentSummary\.missing > 0/);
-  assert.match(app, /purchased \$\{canvasSpentSummary\.missing === 1 \? 'price' : 'prices'\} missing/);
+  assert.match(app, /closetTotal\.missing > 0/);
+  assert.match(app, /\$\{closetTotal\.missing\} price missing/);
 });
 
 test('price edits continue to update derived totals without stored aggregate values', () => {
@@ -78,6 +79,6 @@ test('dedicated budget interaction supports amount, currency, save, edit, and re
 });
 
 test('price state continues to persist as product and board data, not stale totals', () => {
-  assert.match(app, /window\.localStorage\.setItem\(storageKey, JSON\.stringify\(board\)\)/);
+  assert.match(app, /window\.localStorage\.setItem\(storageKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
   assert.doesNotMatch(app, /localStorage\.setItem\([^\n]*(boardTotal|canvasTotal)/);
 });

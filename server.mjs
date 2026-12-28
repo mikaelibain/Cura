@@ -12,6 +12,7 @@ import { FirecrawlProvider } from './server/resolver/providers/firecrawl.mjs';
 import { createExactPageResolver } from './server/resolver/exactPage.mjs';
 import { ProductImageResolver } from './server/resolver/images.mjs';
 import { SearchRotation } from './server/resolver/rotation.mjs';
+import { handlePublicShare } from './src/publicShare.mjs';
 
 const app = express();
 const port = Number(process.env.PORT ?? 8787);
@@ -25,6 +26,26 @@ const browserHeaders = {
 };
 
 app.use(express.json({ limit: '4mb' }));
+
+// The local Express developer server uses an ephemeral adapter. The published
+// Worker uses its persistent R2 binding; this does not affect saved editor data.
+const localShares=new Map();
+const localShareBucket={
+  async put(key,body,options){localShares.set(key,{body,customMetadata:options.customMetadata});},
+  async get(key){const value=localShares.get(key);return value?{...value,text:async()=>value.body}:null;},
+  async head(key){return localShares.get(key)??null;},
+  async delete(key){localShares.delete(key);},
+};
+app.use(async (request,response,next)=>{
+  if(request.path!=='/api/shares'&&!request.path.startsWith('/api/shares/'))return next();
+  const headers=new Headers();for(const [k,v] of Object.entries(request.headers)){if(typeof v==='string')headers.set(k,v);}
+  let origin=`${request.protocol}://${request.get('host')}`;
+  // Vite's local reverse proxy may substitute its own Host header. Accept only
+  // the explicitly loopback developer origin, not arbitrary external origins.
+  try{const from=new URL(request.get('origin')??'');if(['localhost','127.0.0.1','[::1]'].includes(from.hostname)&&from.protocol==='http:')origin=from.origin;}catch{}
+  const result=await handlePublicShare(new Request(new URL(request.originalUrl,origin),{method:request.method,headers,...(['GET','HEAD'].includes(request.method)?{}:{body:JSON.stringify(request.body??{})})}),localShareBucket);
+  response.status(result.status);for(const [k,v] of result.headers)response.set(k,v);response.send(await result.text());
+});
 
 let exchangeRateCache = null;
 let exchangeRateCacheExpiresAt = 0;

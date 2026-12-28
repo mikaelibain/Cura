@@ -1,0 +1,2006 @@
+{
+  "generatedAt": "2026-11-23T00:38:00.681Z",
+  "summary": {
+    "templates": 61,
+    "boards": 100,
+    "children": 1093,
+    "high": 0,
+    "medium": 64,
+    "affectedTemplates": 17
+  },
+  "rows": [
+    {
+      "templateId": "t23-beauty-under-the-tree",
+      "templateName": "Beauty Under the Tree",
+      "tag": "T23",
+      "boardId": "t23-board",
+      "dimensions": {
+        "width": 735,
+        "height": 917.51677852349
+      },
+      "children": 10,
+      "text": 2,
+      "products": 7,
+      "issues": []
+    },
+    {
+      "templateId": "t24-christmas-gift-ideas",
+      "templateName": "Christmas Gift Ideas",
+      "tag": "T24",
+      "boardId": "t24-board",
+      "dimensions": {
+        "width": 735,
+        "height": 1305.36
+      },
+      "children": 15,
+      "text": 8,
+      "products": 7,
+      "issues": []
+    },
+    {
+      "templateId": "t25-choose-your-cart",
+      "templateName": "Choose Your Cart",
+      "tag": "T25",
+      "boardId": "t25-board",
+      "dimensions": {
+        "width": 735,
+        "height": 913.828125
+      },
+      "children": 21,
+      "text": 9,
+      "products": 6,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t25-basket",
+            "t25-title"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t25-basket",
+            "t25-intro"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t25-basket",
+            "t25-subline"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t25-basket",
+            "t25-label-0"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t25-basket",
+            "t25-label-1"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t25-basket",
+            "t25-label-2"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t25-basket",
+            "t25-label-3"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t25-basket",
+            "t25-label-4"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t25-basket",
+            "t25-brand"
+          ],
+          "ratio": 1
+        }
+      ]
+    },
+    {
+      "templateId": "t26-corporate-gift-guide",
+      "templateName": "Corporate Gift Guide",
+      "tag": "T26",
+      "boardId": "t26-board",
+      "dimensions": {
+        "width": 735,
+        "height": 979.4341801385681
+      },
+      "children": 26,
+      "text": 16,
+      "products": 10,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t26-product-1",
+            "t26-title"
+          ],
+          "ratio": 0.3016889924286542
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t26-product-4",
+            "t26-number-6"
+          ],
+          "ratio": 0.3750000000000004
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t26-product-9",
+            "t26-number-8"
+          ],
+          "ratio": 0.5416666666666677
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t26-product-10",
+            "t26-number-9"
+          ],
+          "ratio": 0.3333333333333345
+        }
+      ]
+    },
+    {
+      "templateId": "t27-elegant-vision--black",
+      "templateName": "Elegant Vision · Black",
+      "tag": "T27",
+      "boardId": "t27-board",
+      "dimensions": {
+        "width": 735,
+        "height": 917.51677852349
+      },
+      "children": 17,
+      "text": 10,
+      "products": 6,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t27-rules",
+            "t27-brand"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t27-rules",
+            "t27-category"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t27-rules",
+            "t27-title"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t27-rules",
+            "t27-label-0"
+          ],
+          "ratio": 1.0000000000000002
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t27-rules",
+            "t27-label-1"
+          ],
+          "ratio": 1.0000000000000002
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t27-rules",
+            "t27-label-2"
+          ],
+          "ratio": 1.0000000000000004
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t27-rules",
+            "t27-label-3"
+          ],
+          "ratio": 1.0000000000000002
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t27-rules",
+            "t27-label-4"
+          ],
+          "ratio": 1.0000000000000002
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t27-rules",
+            "t27-label-5"
+          ],
+          "ratio": 1.0000000000000002
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t27-rules",
+            "t27-footer"
+          ],
+          "ratio": 1.0000000000000002
+        }
+      ]
+    },
+    {
+      "templateId": "t28-the-monochrome-wardrobe",
+      "templateName": "The Monochrome Wardrobe",
+      "tag": "T28",
+      "boardId": "t28-board",
+      "dimensions": {
+        "width": 735,
+        "height": 979.4341801385681
+      },
+      "children": 18,
+      "text": 9,
+      "products": 9,
+      "issues": []
+    },
+    {
+      "templateId": "t29-holiday-gift-guide",
+      "templateName": "Holiday Gift Guide",
+      "tag": "T29",
+      "boardId": "t29-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.1610738255033
+      },
+      "children": 21,
+      "text": 11,
+      "products": 9,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-grid",
+            "t29-title"
+          ],
+          "ratio": 1.0000000000000002
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-grid",
+            "t29-legend"
+          ],
+          "ratio": 1.0000000000000002
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-grid",
+            "t29-number-0"
+          ],
+          "ratio": 1.0000000000000002
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-grid",
+            "t29-number-1"
+          ],
+          "ratio": 0.9999999999999996
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-grid",
+            "t29-number-2"
+          ],
+          "ratio": 0.9999999999999996
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-grid",
+            "t29-number-3"
+          ],
+          "ratio": 1.0000000000000002
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-grid",
+            "t29-number-4"
+          ],
+          "ratio": 0.9999999999999996
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-grid",
+            "t29-number-5"
+          ],
+          "ratio": 0.9999999999999996
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-grid",
+            "t29-number-6"
+          ],
+          "ratio": 1.0000000000000002
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-grid",
+            "t29-number-7"
+          ],
+          "ratio": 0.9999999999999996
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-grid",
+            "t29-number-8"
+          ],
+          "ratio": 0.9999999999999996
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-product-3",
+            "t29-number-2"
+          ],
+          "ratio": 0.9230769230769236
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t29-product-9",
+            "t29-number-8"
+          ],
+          "ratio": 0.5993589743589726
+        }
+      ]
+    },
+    {
+      "templateId": "t30-her-weekend--her-outfit",
+      "templateName": "Her Weekend · Her Outfit",
+      "tag": "T30",
+      "boardId": "t30-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.1610738255033
+      },
+      "children": 11,
+      "text": 3,
+      "products": 7,
+      "issues": []
+    },
+    {
+      "templateId": "t31-curated-objects",
+      "templateName": "Curated Objects",
+      "tag": "T31",
+      "boardId": "t31-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.1610738255033
+      },
+      "children": 28,
+      "text": 17,
+      "products": 11,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t31-product-2",
+            "t31-ribbon-middle"
+          ],
+          "ratio": 0.3849372384937241
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t31-product-3",
+            "t31-ribbon-middle"
+          ],
+          "ratio": 0.4853556485355652
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t31-product-11",
+            "t31-label-10"
+          ],
+          "ratio": 0.9391564679563106
+        }
+      ]
+    },
+    {
+      "templateId": "t32-whats-in-our-bag",
+      "templateName": "What’s in Our Bag?",
+      "tag": "T32",
+      "boardId": "t32-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.1610738255033
+      },
+      "children": 15,
+      "text": 8,
+      "products": 7,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t32-product-5",
+            "t32-label-4"
+          ],
+          "ratio": 0.47468232754517475
+        }
+      ]
+    },
+    {
+      "templateId": "t48-glowing-this-fall",
+      "templateName": "Glowing This Fall",
+      "tag": "T48",
+      "boardId": "t48-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.1610738255033
+      },
+      "children": 14,
+      "text": 2,
+      "products": 12,
+      "issues": []
+    },
+    {
+      "templateId": "t33-weekend-plans",
+      "templateName": "Weekend Plans",
+      "tag": "T33",
+      "boardId": "t33-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.1610738255033
+      },
+      "children": 22,
+      "text": 12,
+      "products": 7,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t33-arrow-2",
+            "t33-notebook-label"
+          ],
+          "ratio": 0.5333333333333338
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t33-arrow-1",
+            "t33-water-label"
+          ],
+          "ratio": 0.3333333333333325
+        }
+      ]
+    },
+    {
+      "templateId": "t34-spring-bag-essentials",
+      "templateName": "Spring Bag Essentials",
+      "tag": "T34",
+      "boardId": "t34-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.1610738255033
+      },
+      "children": 32,
+      "text": 17,
+      "products": 15,
+      "issues": []
+    },
+    {
+      "templateId": "t35-the-beauty-edit",
+      "templateName": "The Beauty Edit",
+      "tag": "T35",
+      "boardId": "t35-board",
+      "dimensions": {
+        "width": 735,
+        "height": 1039.5
+      },
+      "children": 16,
+      "text": 12,
+      "products": 4,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t35-product-3",
+            "t35-number-2"
+          ],
+          "ratio": 1
+        }
+      ]
+    },
+    {
+      "templateId": "t36-the-clean-girl-minimalist",
+      "templateName": "The Clean Girl Minimalist",
+      "tag": "T36",
+      "boardId": "t36-board",
+      "dimensions": {
+        "width": 735,
+        "height": 979.4341801385681
+      },
+      "children": 26,
+      "text": 16,
+      "products": 10,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t36-product-4",
+            "t36-number-3"
+          ],
+          "ratio": 1.0000000000000007
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t36-product-7",
+            "t36-number-6"
+          ],
+          "ratio": 0.9999999999999996
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t36-product-8",
+            "t36-number-7"
+          ],
+          "ratio": 0.598958333333337
+        }
+      ]
+    },
+    {
+      "templateId": "t37-the-content-creator",
+      "templateName": "The Content Creator",
+      "tag": "T37",
+      "boardId": "t37-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.1610738255033
+      },
+      "children": 15,
+      "text": 4,
+      "products": 11,
+      "issues": []
+    },
+    {
+      "templateId": "t38-gift-guides--the-cool-girl",
+      "templateName": "Gift Guides · The Cool Girl",
+      "tag": "T38",
+      "boardId": "t38-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.1610738255033
+      },
+      "children": 18,
+      "text": 6,
+      "products": 11,
+      "issues": []
+    },
+    {
+      "templateId": "t1-self-care-wishlist",
+      "templateName": "Self Care Wishlist",
+      "tag": "T1",
+      "boardId": "t1-board",
+      "dimensions": {
+        "width": 735,
+        "height": 1244.958
+      },
+      "children": 19,
+      "text": 1,
+      "products": 18,
+      "issues": []
+    },
+    {
+      "templateId": "t2-body-care-routine",
+      "templateName": "Body Care Routine",
+      "tag": "T2",
+      "boardId": "t2-board",
+      "dimensions": {
+        "width": 735,
+        "height": 1306.6666666666667
+      },
+      "children": 45,
+      "text": 13,
+      "products": 26,
+      "issues": []
+    },
+    {
+      "templateId": "t3-type-4-haircare",
+      "templateName": "My Type 4 Haircare",
+      "tag": "T3",
+      "boardId": "t3-board",
+      "dimensions": {
+        "width": 735,
+        "height": 917.517
+      },
+      "children": 35,
+      "text": 13,
+      "products": 22,
+      "issues": []
+    },
+    {
+      "templateId": "t4-beauty-investments",
+      "templateName": "Beauty Investments",
+      "tag": "T4",
+      "boardId": "t4-board",
+      "dimensions": {
+        "width": 735,
+        "height": 917.517
+      },
+      "children": 23,
+      "text": 12,
+      "products": 9,
+      "issues": []
+    },
+    {
+      "templateId": "t5-korean-skincare",
+      "templateName": "Korean Skincare · My 10-Step Edit",
+      "tag": "T5",
+      "boardId": "t5-board",
+      "dimensions": {
+        "width": 735,
+        "height": 917.517
+      },
+      "children": 31,
+      "text": 12,
+      "products": 19,
+      "issues": []
+    },
+    {
+      "templateId": "t6-christmas-wishlist",
+      "templateName": "My Christmas Wishlist",
+      "tag": "T6",
+      "boardId": "t6-board",
+      "dimensions": {
+        "width": 735,
+        "height": 917.517
+      },
+      "children": 50,
+      "text": 26,
+      "products": 24,
+      "issues": []
+    },
+    {
+      "templateId": "t7-beauty-maxxing",
+      "templateName": "Beauty Maxxing",
+      "tag": "T7",
+      "boardId": "t7-board",
+      "dimensions": {
+        "width": 735,
+        "height": 1338.892
+      },
+      "children": 39,
+      "text": 21,
+      "products": 18,
+      "issues": []
+    },
+    {
+      "templateId": "t8-coffee-girl",
+      "templateName": "Coffee Girl",
+      "tag": "T8",
+      "boardId": "t8-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.161
+      },
+      "children": 14,
+      "text": 8,
+      "products": 6,
+      "issues": []
+    },
+    {
+      "templateId": "t9-autumn-moodboard",
+      "templateName": "My Autumn Moodboard",
+      "tag": "T9",
+      "boardId": "t9-board",
+      "dimensions": {
+        "width": 735,
+        "height": 1102.5
+      },
+      "children": 15,
+      "text": 5,
+      "products": 9,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t9-title",
+            "t9-grid"
+          ],
+          "ratio": 0.999999999999999
+        }
+      ]
+    },
+    {
+      "templateId": "t10-amazon-glow",
+      "templateName": "Amazon Glow Essentials",
+      "tag": "T10",
+      "boardId": "t10-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.161
+      },
+      "children": 9,
+      "text": 2,
+      "products": 7,
+      "issues": []
+    },
+    {
+      "templateId": "t11-holiday-beauty-edit",
+      "templateName": "Holiday Beauty Edit",
+      "tag": "T11",
+      "boardId": "t11-board",
+      "dimensions": {
+        "width": 735,
+        "height": 1039.5
+      },
+      "children": 12,
+      "text": 2,
+      "products": 10,
+      "issues": []
+    },
+    {
+      "templateId": "t12-christmas-basket",
+      "templateName": "Christmas Basket",
+      "tag": "T12",
+      "boardId": "t12-board",
+      "dimensions": {
+        "width": 735,
+        "height": 1102.5
+      },
+      "children": 13,
+      "text": 3,
+      "products": 9,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t12-basket",
+            "t12-eyebrow"
+          ],
+          "ratio": 0.9999999999999999
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t12-basket",
+            "t12-title"
+          ],
+          "ratio": 1
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t12-basket",
+            "t12-footer"
+          ],
+          "ratio": 0.9999999999999986
+        }
+      ]
+    },
+    {
+      "templateId": "t15-corporate-girl-boss",
+      "templateName": "The Corporate Girl Boss",
+      "tag": "T15",
+      "boardId": "t15-board",
+      "dimensions": {
+        "width": 735,
+        "height": 979.4341801385681
+      },
+      "children": 26,
+      "text": 16,
+      "products": 10,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t15-product-1",
+            "t15-number-5"
+          ],
+          "ratio": 0.3750000000000004
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t15-product-3",
+            "t15-number-2"
+          ],
+          "ratio": 0.5416666666666677
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t15-product-7",
+            "t15-title"
+          ],
+          "ratio": 0.3016889924286542
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t15-product-10",
+            "t15-number-9"
+          ],
+          "ratio": 0.3333333333333345
+        }
+      ]
+    },
+    {
+      "templateId": "t16-bow-bag-edit",
+      "templateName": "The Bow Bag Edit",
+      "tag": "T16",
+      "boardId": "t16-board",
+      "dimensions": {
+        "width": 735,
+        "height": 917.51677852349
+      },
+      "children": 24,
+      "text": 12,
+      "products": 12,
+      "issues": []
+    },
+    {
+      "templateId": "t17-whats-in-my-bag",
+      "templateName": "What’s in My Bag",
+      "tag": "T17",
+      "boardId": "t17-board",
+      "dimensions": {
+        "width": 735,
+        "height": 1102.5
+      },
+      "children": 35,
+      "text": 12,
+      "products": 12,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t17-arrow-5",
+            "t17-label-6"
+          ],
+          "ratio": 0.30165208940719035
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t17-arrow-1",
+            "t17-label-7"
+          ],
+          "ratio": 0.8571428571428581
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t17-product-10",
+            "t17-title"
+          ],
+          "ratio": 0.9999999999999993
+        }
+      ]
+    },
+    {
+      "templateId": "t18-summer-essentials",
+      "templateName": "My Summer Essentials",
+      "tag": "T18",
+      "boardId": "t18-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.1610738255033
+      },
+      "children": 23,
+      "text": 11,
+      "products": 9,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t18-circle",
+            "t18-title"
+          ],
+          "ratio": 1.0000000000000004
+        }
+      ]
+    },
+    {
+      "templateId": "t19-cosy-september",
+      "templateName": "A Guide to Cosy September",
+      "tag": "T19",
+      "boardId": "t19-board",
+      "dimensions": {
+        "width": 735,
+        "height": 919.1610738255033
+      },
+      "children": 12,
+      "text": 7,
+      "products": 5,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "t19-product-4",
+            "t19-number-3"
+          ],
+          "ratio": 0.4736842105263191
+        }
+      ]
+    },
+    {
+      "templateId": "t20-maintenance-day",
+      "templateName": "Maintenance Day at Home",
+      "tag": "T20",
+      "boardId": "t20-board",
+      "dimensions": {
+        "width": 735,
+        "height": 917.51677852349
+      },
+      "children": 34,
+      "text": 14,
+      "products": 18,
+      "issues": []
+    },
+    {
+      "templateId": "t21-for-the-host",
+      "templateName": "For the Host",
+      "tag": "T21",
+      "boardId": "t21-board",
+      "dimensions": {
+        "width": 735,
+        "height": 943.3333333333334
+      },
+      "children": 27,
+      "text": 15,
+      "products": 12,
+      "issues": []
+    },
+    {
+      "templateId": "t22-little-luxuries",
+      "templateName": "Little Luxuries",
+      "tag": "T22",
+      "boardId": "t22-board",
+      "dimensions": {
+        "width": 735,
+        "height": 1385.3636363636363
+      },
+      "children": 19,
+      "text": 0,
+      "products": 19,
+      "issues": []
+    },
+    {
+      "templateId": "pink-girl",
+      "templateName": "Pink Girl",
+      "tag": "pink",
+      "boardId": "pink-girl-board",
+      "dimensions": {
+        "width": 735,
+        "height": 920
+      },
+      "children": 17,
+      "text": 11,
+      "products": 6,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "pink-product-1",
+            "pink-number-1"
+          ],
+          "ratio": 0.5581395348837209
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "pink-product-4",
+            "pink-number-4"
+          ],
+          "ratio": 0.9767441860465116
+        }
+      ]
+    },
+    {
+      "templateId": "capsule-wardrobe",
+      "templateName": "Capsule Wardrobe",
+      "tag": "capsule",
+      "boardId": "tops",
+      "dimensions": {
+        "width": 510,
+        "height": 720
+      },
+      "children": 4,
+      "text": 0,
+      "products": 4,
+      "issues": []
+    },
+    {
+      "templateId": "capsule-wardrobe",
+      "templateName": "Capsule Wardrobe",
+      "tag": "capsule",
+      "boardId": "bottoms",
+      "dimensions": {
+        "width": 510,
+        "height": 720
+      },
+      "children": 3,
+      "text": 0,
+      "products": 3,
+      "issues": []
+    },
+    {
+      "templateId": "capsule-wardrobe",
+      "templateName": "Capsule Wardrobe",
+      "tag": "capsule",
+      "boardId": "layers",
+      "dimensions": {
+        "width": 510,
+        "height": 720
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "capsule-wardrobe",
+      "templateName": "Capsule Wardrobe",
+      "tag": "capsule",
+      "boardId": "shoes",
+      "dimensions": {
+        "width": 510,
+        "height": 650
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "capsule-wardrobe",
+      "templateName": "Capsule Wardrobe",
+      "tag": "capsule",
+      "boardId": "accessories",
+      "dimensions": {
+        "width": 510,
+        "height": 650
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "hair-routine",
+      "templateName": "Hair Routine",
+      "tag": "hair",
+      "boardId": "pre-wash",
+      "dimensions": {
+        "width": 470,
+        "height": 760
+      },
+      "children": 3,
+      "text": 1,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "hair-routine",
+      "templateName": "Hair Routine",
+      "tag": "hair",
+      "boardId": "cleanse",
+      "dimensions": {
+        "width": 470,
+        "height": 760
+      },
+      "children": 3,
+      "text": 0,
+      "products": 3,
+      "issues": []
+    },
+    {
+      "templateId": "hair-routine",
+      "templateName": "Hair Routine",
+      "tag": "hair",
+      "boardId": "condition",
+      "dimensions": {
+        "width": 470,
+        "height": 760
+      },
+      "children": 3,
+      "text": 0,
+      "products": 3,
+      "issues": []
+    },
+    {
+      "templateId": "hair-routine",
+      "templateName": "Hair Routine",
+      "tag": "hair",
+      "boardId": "post-wash",
+      "dimensions": {
+        "width": 470,
+        "height": 760
+      },
+      "children": 3,
+      "text": 0,
+      "products": 3,
+      "issues": []
+    },
+    {
+      "templateId": "hair-routine",
+      "templateName": "Hair Routine",
+      "tag": "hair",
+      "boardId": "finish",
+      "dimensions": {
+        "width": 470,
+        "height": 760
+      },
+      "children": 4,
+      "text": 0,
+      "products": 4,
+      "issues": []
+    },
+    {
+      "templateId": "am-pm-skincare",
+      "templateName": "AM / PM Skincare",
+      "tag": "skincare",
+      "boardId": "am",
+      "dimensions": {
+        "width": 590,
+        "height": 760
+      },
+      "children": 4,
+      "text": 1,
+      "products": 3,
+      "issues": []
+    },
+    {
+      "templateId": "am-pm-skincare",
+      "templateName": "AM / PM Skincare",
+      "tag": "skincare",
+      "boardId": "pm",
+      "dimensions": {
+        "width": 590,
+        "height": 760
+      },
+      "children": 4,
+      "text": 1,
+      "products": 3,
+      "issues": []
+    },
+    {
+      "templateId": "am-pm-skincare",
+      "templateName": "AM / PM Skincare",
+      "tag": "skincare",
+      "boardId": "occasional",
+      "dimensions": {
+        "width": 840,
+        "height": 390
+      },
+      "children": 3,
+      "text": 1,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "outfit-builder",
+      "templateName": "Outfit Builder",
+      "tag": "outfit",
+      "boardId": "look",
+      "dimensions": {
+        "width": 1150,
+        "height": 1120
+      },
+      "children": 8,
+      "text": 1,
+      "products": 7,
+      "issues": []
+    },
+    {
+      "templateId": "vacation-packing",
+      "templateName": "Vacation Packing",
+      "tag": "packing",
+      "boardId": "airport",
+      "dimensions": {
+        "width": 500,
+        "height": 700
+      },
+      "children": 4,
+      "text": 1,
+      "products": 3,
+      "issues": []
+    },
+    {
+      "templateId": "vacation-packing",
+      "templateName": "Vacation Packing",
+      "tag": "packing",
+      "boardId": "day",
+      "dimensions": {
+        "width": 500,
+        "height": 540
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "vacation-packing",
+      "templateName": "Vacation Packing",
+      "tag": "packing",
+      "boardId": "night",
+      "dimensions": {
+        "width": 500,
+        "height": 540
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "vacation-packing",
+      "templateName": "Vacation Packing",
+      "tag": "packing",
+      "boardId": "activity",
+      "dimensions": {
+        "width": 500,
+        "height": 540
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "vacation-packing",
+      "templateName": "Vacation Packing",
+      "tag": "packing",
+      "boardId": "toiletries",
+      "dimensions": {
+        "width": 500,
+        "height": 540
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "vacation-packing",
+      "templateName": "Vacation Packing",
+      "tag": "packing",
+      "boardId": "accessories",
+      "dimensions": {
+        "width": 500,
+        "height": 540
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "dream-room",
+      "templateName": "Dream Room",
+      "tag": "room",
+      "boardId": "room",
+      "dimensions": {
+        "width": 1240,
+        "height": 1080
+      },
+      "children": 8,
+      "text": 1,
+      "products": 7,
+      "issues": []
+    },
+    {
+      "templateId": "beauty-restock",
+      "templateName": "Beauty Restock",
+      "tag": "restock",
+      "boardId": "low",
+      "dimensions": {
+        "width": 580,
+        "height": 520
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "beauty-restock",
+      "templateName": "Beauty Restock",
+      "tag": "restock",
+      "boardId": "repurchase",
+      "dimensions": {
+        "width": 580,
+        "height": 520
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "beauty-restock",
+      "templateName": "Beauty Restock",
+      "tag": "restock",
+      "boardId": "try",
+      "dimensions": {
+        "width": 580,
+        "height": 520
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "beauty-restock",
+      "templateName": "Beauty Restock",
+      "tag": "restock",
+      "boardId": "skip",
+      "dimensions": {
+        "width": 580,
+        "height": 520
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "compare-before-buying",
+      "templateName": "Compare Before Buying",
+      "tag": "comparison",
+      "boardId": "candidate-a",
+      "dimensions": {
+        "width": 365,
+        "height": 810
+      },
+      "children": 4,
+      "text": 3,
+      "products": 1,
+      "issues": []
+    },
+    {
+      "templateId": "compare-before-buying",
+      "templateName": "Compare Before Buying",
+      "tag": "comparison",
+      "boardId": "candidate-b",
+      "dimensions": {
+        "width": 365,
+        "height": 810
+      },
+      "children": 4,
+      "text": 3,
+      "products": 1,
+      "issues": []
+    },
+    {
+      "templateId": "compare-before-buying",
+      "templateName": "Compare Before Buying",
+      "tag": "comparison",
+      "boardId": "candidate-c",
+      "dimensions": {
+        "width": 365,
+        "height": 810
+      },
+      "children": 4,
+      "text": 3,
+      "products": 1,
+      "issues": []
+    },
+    {
+      "templateId": "priority-wishlist",
+      "templateName": "Priority Wishlist",
+      "tag": "wishlist",
+      "boardId": "must",
+      "dimensions": {
+        "width": 660,
+        "height": 1080
+      },
+      "children": 3,
+      "text": 1,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "priority-wishlist",
+      "templateName": "Priority Wishlist",
+      "tag": "wishlist",
+      "boardId": "want",
+      "dimensions": {
+        "width": 720,
+        "height": 500
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "priority-wishlist",
+      "templateName": "Priority Wishlist",
+      "tag": "wishlist",
+      "boardId": "maybe",
+      "dimensions": {
+        "width": 340,
+        "height": 500
+      },
+      "children": 1,
+      "text": 0,
+      "products": 1,
+      "issues": []
+    },
+    {
+      "templateId": "priority-wishlist",
+      "templateName": "Priority Wishlist",
+      "tag": "wishlist",
+      "boardId": "sale",
+      "dimensions": {
+        "width": 340,
+        "height": 500
+      },
+      "children": 1,
+      "text": 0,
+      "products": 1,
+      "issues": []
+    },
+    {
+      "templateId": "makeup-routine",
+      "templateName": "Makeup Routine",
+      "tag": "makeup",
+      "boardId": "stage-0",
+      "dimensions": {
+        "width": 470,
+        "height": 530
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "makeup-routine",
+      "templateName": "Makeup Routine",
+      "tag": "makeup",
+      "boardId": "stage-1",
+      "dimensions": {
+        "width": 470,
+        "height": 530
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "makeup-routine",
+      "templateName": "Makeup Routine",
+      "tag": "makeup",
+      "boardId": "stage-2",
+      "dimensions": {
+        "width": 470,
+        "height": 530
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "makeup-routine",
+      "templateName": "Makeup Routine",
+      "tag": "makeup",
+      "boardId": "stage-3",
+      "dimensions": {
+        "width": 470,
+        "height": 530
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "makeup-routine",
+      "templateName": "Makeup Routine",
+      "tag": "makeup",
+      "boardId": "stage-4",
+      "dimensions": {
+        "width": 470,
+        "height": 530
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "makeup-routine",
+      "templateName": "Makeup Routine",
+      "tag": "makeup",
+      "boardId": "stage-5",
+      "dimensions": {
+        "width": 470,
+        "height": 530
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "event-look",
+      "templateName": "Event Look",
+      "tag": "event",
+      "boardId": "event",
+      "dimensions": {
+        "width": 1220,
+        "height": 1040
+      },
+      "children": 7,
+      "text": 1,
+      "products": 6,
+      "issues": []
+    },
+    {
+      "templateId": "fragrance-wardrobe",
+      "templateName": "Fragrance Wardrobe",
+      "tag": "fragrance",
+      "boardId": "scent-0",
+      "dimensions": {
+        "width": 440,
+        "height": 570
+      },
+      "children": 1,
+      "text": 0,
+      "products": 1,
+      "issues": []
+    },
+    {
+      "templateId": "fragrance-wardrobe",
+      "templateName": "Fragrance Wardrobe",
+      "tag": "fragrance",
+      "boardId": "scent-1",
+      "dimensions": {
+        "width": 440,
+        "height": 570
+      },
+      "children": 1,
+      "text": 0,
+      "products": 1,
+      "issues": []
+    },
+    {
+      "templateId": "fragrance-wardrobe",
+      "templateName": "Fragrance Wardrobe",
+      "tag": "fragrance",
+      "boardId": "scent-2",
+      "dimensions": {
+        "width": 440,
+        "height": 570
+      },
+      "children": 1,
+      "text": 0,
+      "products": 1,
+      "issues": []
+    },
+    {
+      "templateId": "fragrance-wardrobe",
+      "templateName": "Fragrance Wardrobe",
+      "tag": "fragrance",
+      "boardId": "scent-3",
+      "dimensions": {
+        "width": 440,
+        "height": 570
+      },
+      "children": 1,
+      "text": 0,
+      "products": 1,
+      "issues": []
+    },
+    {
+      "templateId": "fragrance-wardrobe",
+      "templateName": "Fragrance Wardrobe",
+      "tag": "fragrance",
+      "boardId": "scent-4",
+      "dimensions": {
+        "width": 440,
+        "height": 570
+      },
+      "children": 1,
+      "text": 0,
+      "products": 1,
+      "issues": []
+    },
+    {
+      "templateId": "new-apartment",
+      "templateName": "New Apartment",
+      "tag": "apartment",
+      "boardId": "room-0",
+      "dimensions": {
+        "width": 720,
+        "height": 460
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "new-apartment",
+      "templateName": "New Apartment",
+      "tag": "apartment",
+      "boardId": "room-1",
+      "dimensions": {
+        "width": 720,
+        "height": 460
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "new-apartment",
+      "templateName": "New Apartment",
+      "tag": "apartment",
+      "boardId": "room-2",
+      "dimensions": {
+        "width": 720,
+        "height": 460
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "new-apartment",
+      "templateName": "New Apartment",
+      "tag": "apartment",
+      "boardId": "room-3",
+      "dimensions": {
+        "width": 720,
+        "height": 460
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "new-apartment",
+      "templateName": "New Apartment",
+      "tag": "apartment",
+      "boardId": "room-4",
+      "dimensions": {
+        "width": 720,
+        "height": 460
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "new-apartment",
+      "templateName": "New Apartment",
+      "tag": "apartment",
+      "boardId": "room-5",
+      "dimensions": {
+        "width": 720,
+        "height": 460
+      },
+      "children": 2,
+      "text": 0,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "gift-planner",
+      "templateName": "Gift Planner",
+      "tag": "gifts",
+      "boardId": "recipient-1",
+      "dimensions": {
+        "width": 440,
+        "height": 550
+      },
+      "children": 3,
+      "text": 1,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "gift-planner",
+      "templateName": "Gift Planner",
+      "tag": "gifts",
+      "boardId": "recipient-2",
+      "dimensions": {
+        "width": 440,
+        "height": 550
+      },
+      "children": 3,
+      "text": 1,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "gift-planner",
+      "templateName": "Gift Planner",
+      "tag": "gifts",
+      "boardId": "recipient-3",
+      "dimensions": {
+        "width": 440,
+        "height": 550
+      },
+      "children": 3,
+      "text": 1,
+      "products": 2,
+      "issues": []
+    },
+    {
+      "templateId": "clean-grid",
+      "templateName": "Clean Grid",
+      "tag": "grid",
+      "boardId": "grid",
+      "dimensions": {
+        "width": 940,
+        "height": 700
+      },
+      "children": 5,
+      "text": 1,
+      "products": 4,
+      "issues": []
+    },
+    {
+      "templateId": "editorial-collage",
+      "templateName": "Editorial Collage",
+      "tag": "collage",
+      "boardId": "editorial",
+      "dimensions": {
+        "width": 1190,
+        "height": 990
+      },
+      "children": 6,
+      "text": 1,
+      "products": 5,
+      "issues": []
+    },
+    {
+      "templateId": "gallery",
+      "templateName": "Gallery",
+      "tag": "gallery",
+      "boardId": "gallery",
+      "dimensions": {
+        "width": 1120,
+        "height": 850
+      },
+      "children": 4,
+      "text": 1,
+      "products": 3,
+      "issues": []
+    },
+    {
+      "templateId": "scrapbook-moodboard",
+      "templateName": "Scrapbook / Moodboard",
+      "tag": "moodboard",
+      "boardId": "mood",
+      "dimensions": {
+        "width": 1210,
+        "height": 1040
+      },
+      "children": 7,
+      "text": 1,
+      "products": 6,
+      "issues": []
+    },
+    {
+      "templateId": "black-edit-catalogue",
+      "templateName": "Black Edit Catalogue",
+      "tag": "fashion",
+      "boardId": "catalogue",
+      "dimensions": {
+        "width": 1120,
+        "height": 1360
+      },
+      "children": 15,
+      "text": 9,
+      "products": 6,
+      "issues": []
+    },
+    {
+      "templateId": "hair-maxxing-grid",
+      "templateName": "Natural Hair Essentials",
+      "tag": "hair",
+      "boardId": "essentials",
+      "dimensions": {
+        "width": 1080,
+        "height": 1500
+      },
+      "children": 31,
+      "text": 16,
+      "products": 15,
+      "issues": []
+    },
+    {
+      "templateId": "pixel-closet",
+      "templateName": "Pixel Closet",
+      "tag": "y2k",
+      "boardId": "closet",
+      "dimensions": {
+        "width": 1260,
+        "height": 1220
+      },
+      "children": 17,
+      "text": 8,
+      "products": 9,
+      "issues": [
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "sunglasses",
+            "sunglasses-label"
+          ],
+          "ratio": 0.9047619047619048
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "jewelry",
+            "jewelry-label"
+          ],
+          "ratio": 0.9047619047619048
+        },
+        {
+          "severity": "medium",
+          "type": "text-object-overlap-review",
+          "children": [
+            "hats",
+            "hats-label"
+          ],
+          "ratio": 0.9047619047619048
+        }
+      ]
+    },
+    {
+      "templateId": "paint-fashion-editor",
+      "templateName": "Paint Fashion Editor",
+      "tag": "retro",
+      "boardId": "paint",
+      "dimensions": {
+        "width": 1120,
+        "height": 1360
+      },
+      "children": 11,
+      "text": 4,
+      "products": 7,
+      "issues": []
+    },
+    {
+      "templateId": "christmas-tree-wishlist",
+      "templateName": "Christmas Tree Wishlist",
+      "tag": "christmas",
+      "boardId": "tree",
+      "dimensions": {
+        "width": 1080,
+        "height": 1460
+      },
+      "children": 8,
+      "text": 1,
+      "products": 7,
+      "issues": []
+    }
+  ]
+}

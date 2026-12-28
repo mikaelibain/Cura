@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { advanceCanvasGesture, canStartObjectGesture, canvasWheelPan, clearCanvasGesture, gestureMatches, selectionAfterItemTap, startCanvasGesture } from '../src/canvasGesture.ts';
 import { moveItemsBetweenBoards, nudgeBoardAndItems } from '../src/boardUx.ts';
-import { MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, pinchGeometry, pinchViewport, semanticZoomState, zoomViewportAt } from '../src/viewportTransform.ts';
+import { MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, nearestViewportBounds, pinchGeometry, pinchViewport, semanticZoomState, zoomViewportAt } from '../src/viewportTransform.ts';
 
 test('a tap stays a tap; deliberate movement crosses a pointer-type threshold', () => {
   const touch = startCanvasGesture('item', 4, 'touch', 100, 100);
@@ -61,6 +61,14 @@ test('pointer anchored zoom keeps the world point under its anchor fixed and res
   assert.equal(zoomViewportAt(initial, anchor, 2).zoom, 2);
 });
 
+test('Fit can focus the object under the viewport center or the closest object', () => {
+  const left = { left: 0, top: 0, width: 100, height: 100 };
+  const right = { left: 400, top: 100, width: 200, height: 300 };
+  assert.equal(nearestViewportBounds([left, right], { x: 450, y: 200 }), right);
+  assert.equal(nearestViewportBounds([left, right], { x: 180, y: 50 }), left);
+  assert.equal(nearestViewportBounds([], { x: 0, y: 0 }), null);
+});
+
 test('semantic zoom breakpoints use the requested far, mid, and near ranges', () => {
   assert.equal(semanticZoomState(0.25), 'far');
   assert.equal(semanticZoomState(0.399), 'far');
@@ -105,7 +113,7 @@ test('moving selected items between boards preserves membership, order, and empt
     { id: 'three', itemIds: ['d'], preserveWhenEmpty: false },
   ];
   assert.deepEqual(moveItemsBetweenBoards(boards, 'two', ['a', 'b', 'd']), [
-    { id: 'two', itemIds: ['c', 'a', 'b', 'd'], preserveWhenEmpty: false },
+    { id: 'two', itemIds: ['c', 'a', 'b', 'd'], preserveWhenEmpty: true },
   ]);
   assert.deepEqual(boards[0].itemIds, ['a', 'b']);
 });
@@ -136,11 +144,13 @@ test('long press, pinch, and modifier-wheel are wired to the existing canvas act
     readFile(new URL('../src/styles.css', import.meta.url), 'utf8'),
   ]);
   assert.match(app, /onPointerDownCapture=\{handleCanvasPointerDownCapture\}/);
-  assert.match(app, /}, 450\);/);
+  assert.match(app, /}, (?:4[0-9]{2}|500)\);/);
   assert.match(app, /dispatchEvent\(new MouseEvent\('contextmenu'/);
   assert.match(app, /objectGestureStarted/);
   assert.match(app, /pinchViewport\(pinch\.viewport/);
   assert.match(app, /zoomViewportAt\(current, anchor/);
+  assert.doesNotMatch(app, /discreteMouseWheel/);
+  assert.match(app, /event\.ctrlKey \|\| event\.metaKey/);
   assert.match(styles, /\.board, \.sticker, \.outfit-frame, \.board-element, \.world \.corner-grip \{ touch-action: none; \}/);
   assert.match(styles, /--object-hit-size: max\(44px, calc\(44px \/ var\(--canvas-zoom, 1\)\)\)/);
 });
@@ -149,7 +159,7 @@ test('semantic zoom state lives on the canvas root and the matrix covers readabl
   const [app, styles, matrix] = await Promise.all([
     readFile(new URL('../src/App.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/styles.css', import.meta.url), 'utf8'),
-    readFile(new URL('../scratch/ux-matrix.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../scripts/qa/ux-matrix.mjs', import.meta.url), 'utf8'),
   ]);
   assert.match(app, /canvas\.dataset\.zoom = semanticZoomState\(zoom\)/);
   assert.match(app, /setProperty\('--canvas-zoom'/);

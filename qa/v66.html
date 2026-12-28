@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Cura v66 browser QA</title><style>
+body{font:13px system-ui;background:#e8ede8;color:#24362d;margin:8px}header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}button,select{min-height:30px;padding:3px 9px}main{display:flex;align-items:flex-start;gap:10px}iframe{display:block;border:1px solid #8fa393;flex:none}pre{margin:0;min-width:300px;max-width:580px;white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:10px;font-size:12px;max-height:80vh;overflow:auto}
+</style></head><body><header><strong>Cura v66 · isolated browser QA</strong><button id="run">Run acceptance checks</button><select id="size" aria-label="Viewport"><option value="390,844">iPhone 12 — 390 × 844</option></select><span id="status">Ready</span></header><main><iframe id="frame" title="Owner test fixture" width="390" height="844" src="/qa/fixture.html?v66"></iframe><pre id="results">Ready</pre></main>
+<script>
+const f=document.querySelector('#frame'),report=document.querySelector('#results'),status=document.querySelector('#status'),sel=document.querySelector('#size');
+const sizes=[[320,568],[375,667],[390,844],[430,932],[844,390],[768,1024],[820,1180],[1024,768],[1280,720],[1440,900],[1920,1080],[2560,1080],[500,800]];
+for(const [w,h] of sizes)if(w!==390){const o=document.createElement('option');o.value=w+','+h;o.textContent=w+' × '+h;sel.append(o);}
+const size=(w,h)=>{f.width=w;f.height=h;sel.value=w+','+h;};sel.onchange=()=>size(...sel.value.split(',').map(Number));
+const wait=ms=>new Promise(r=>setTimeout(r,ms)),doc=()=>f.contentDocument,win=()=>f.contentWindow,q=s=>doc().querySelector(s),all=s=>[...doc().querySelectorAll(s)],rect=e=>e.getBoundingClientRect();
+let checks=[];const check=(name,pass,detail)=>{checks.push({name,pass:Boolean(pass),detail});report.textContent=JSON.stringify({passed:checks.filter(c=>c.pass).length,failed:checks.filter(c=>!c.pass).length,checks},null,2);};const saved=()=>JSON.stringify(win().qaFixture.current(),(k,v)=>['lastChecked','fxSnapshot'].includes(k)?undefined:v);
+const shown=e=>e&&rect(e).width>0&&rect(e).height>0&&win().getComputedStyle(e).display!=='none';
+const fits=e=>shown(e)&&rect(e).x>=-1&&rect(e).y>=-1&&rect(e).right<=win().innerWidth+1&&rect(e).bottom<=win().innerHeight+1;
+const click=(s,t)=>{let b=all(s).find(e=>e.textContent.trim()===t);if(!b)throw Error('Missing '+t);b.click();};
+const fitBoard=async id=>{q('[data-outfit-id="'+id+'"] .outfit-label').click();q('.canvas-toolbar [aria-label="Fit canvas"]').click();await wait(220);};
+const key=(element,k,extra={})=>element.dispatchEvent(new (win().KeyboardEvent)('keydown',{key:k,bubbles:true,cancelable:true,...extra}));
+document.querySelector('#run').onclick=async function(){this.disabled=true;checks=[];status.textContent='Running';try{
+ await wait(600);const baseline=saved();
+ for(const [w,h] of sizes){size(w,h);await wait(350);
+  const toolbar=q('.canvas-toolbar'),header=q('.topbar'),nav=q('.responsive-canvas-navigator');
+  check(w+'×'+h+' shell bounds',fits(header)&&fits(toolbar)&&!nav&&doc().documentElement.scrollWidth<=win().innerWidth+1,{header:Math.round(rect(header).height),toolbar:Math.round(rect(toolbar).height)});
+  check(w+'×'+h+' layout persisted',saved()===baseline);
+  q('.canvas-more summary').click();await wait(100);check(w+'×'+h+' secondary menu bounds',fits(q('.canvas-more-menu')),rect(q('.canvas-more-menu')).toJSON());q('.canvas-more summary').click();
+  check(w+'×'+h+' no jump bar',!nav);
+ }
+ size(390,844);await wait(600);await fitBoard('frame-2');check('Fit selected distant board',fits(q('[data-outfit-id="frame-2"]')));await fitBoard('frame-1');
+ const board=q('[data-outfit-id="frame-1"]');const br=rect(board);board.dispatchEvent(new (win().MouseEvent)('click',{bubbles:true,clientX:br.x+10,clientY:br.y+50}));await wait(100);
+ const title=q('[data-outfit-id="frame-1"] .outfit-label');const before=win().qaFixture.current();
+ key(title||board,'ArrowLeft',{altKey:true});await wait(600);const resized=win().qaFixture.current();
+ check('Keyboard parent resize includes locked child',resized.outfits[0].customWidth!==before.outfits[0].customWidth&&resized.items[1].x!==before.items[1].x&&resized.items[1].locked===true,{before:before.outfits[0].customWidth,after:resized.outfits[0].customWidth});
+ // Share only this isolated fixture. The actual developer endpoint stores the
+ // sanitized snapshot; a fresh iframe renders without any owner state.
+ click('.topbar button','Share');await wait(120);check('Share dialog fits iPhone 12',fits(q('.cura-share-panel')));
+ click('.cura-share-panel button','Create share link');await wait(750);
+ const link=q('input[aria-label="Read-only share link"]');check('Share creation works',Boolean(link),q('.cura-share-panel [role="status"]')?.textContent);
+ if(link){const id=new URL(link.value).searchParams.get('share');const r=await fetch('/api/shares/'+id),data=await r.json();
+  check('Hidden names, totals, prices, bought state and notes absent from public payload',r.ok&&!data.total&&data.items.every(i=>!('name'in i)&&!('price'in i)&&!('bought'in i)&&!('notes'in i))&&data.boards.every(b=>!('total'in b)));
+  const guest=document.createElement('iframe');guest.title='Public shared fixture';guest.width=390;guest.height=844;guest.src=link.value;document.querySelector('main').insertBefore(guest,report);await wait(1000);const gd=guest.contentDocument;
+  check('Public intro shown before canvas',Boolean(gd.querySelector('.shared-intro'))&&!gd.querySelector('.shared-world'));
+  gd.querySelector('.shared-intro button')?.click();await wait(350);check('Public viewer has no editor UI or hidden labels',Boolean(gd.querySelector('.shared-world'))&&!gd.querySelector('.app-shell,.sticker-resize,.outfit-resize,.shared-card-label,.shared-bought'));
+ }
+ click('.cura-share-panel header button','×');check('No fixture runtime errors',win().qaFixture.errors.length===0,win().qaFixture.errors);
+ }catch(e){check('Harness execution',false,String(e));}finally{this.disabled=false;status.textContent='Complete';}
+};
+</script></body></html>

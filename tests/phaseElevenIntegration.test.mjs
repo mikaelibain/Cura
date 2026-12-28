@@ -32,11 +32,11 @@ test('free account supports 30 monthly imports and four explicit five-import rew
   let state = freshQuotaState('free', new Date('2026-09-20'));
   for (let index = 1; index <= 30; index += 1) state = recordSuccessfulImport(state, url(index), new Date('2026-09-20'));
   assert.equal(quotaStatus(state, url(31), new Date('2026-09-20')).allowed, false);
-  for (let reward = 0; reward < 4; reward += 1) state = grantRewardedImports(state);
+  for (let reward = 0; reward < 4; reward += 1) state = grantRewardedImports(state, new Date('2026-09-20'));
   assert.equal(state.rewardGrants, 4);
   for (let index = 31; index <= 50; index += 1) state = recordSuccessfulImport(state, url(index), new Date('2026-09-20'));
   assert.equal(quotaStatus(state, url(51), new Date('2026-09-20')).allowed, false);
-  assert.equal(grantRewardedImports(state).rewardGrants, 4);
+  assert.equal(grantRewardedImports(state, new Date('2026-09-20')).rewardGrants, 4);
 });
 
 test('free warnings include 25 of 30 and one remaining at 29', () => {

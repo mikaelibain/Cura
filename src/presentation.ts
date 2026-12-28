@@ -8,6 +8,8 @@ export type ItemPresentation = {
   imageFit?: ImageFit;
   labelPlacement?: LabelPlacement;
   textAlign?: 'left' | 'center';
+  showName?: boolean;
+  showPrice?: boolean;
   showBrand?: boolean;
   showSource?: boolean;
   showAvailability?: boolean;
@@ -30,6 +32,9 @@ export type BoardPresentation = {
   backgroundImageFit?: 'cover' | 'contain';
   backgroundImagePosition?: 'center' | 'top' | 'bottom';
   headingPreset?: 'sans' | 'soft' | 'technical' | 'elegant' | 'serif';
+  visualTemplate?: boolean;
+  layeredTemplate?: boolean;
+  hasAuthoredTitle?: boolean;
 };
 
 export type BoardStyleOverrides = {
@@ -87,9 +92,9 @@ export const boardTemplates: { id: BoardTemplateId; name: string; description: s
   { id: 'skincare', name: 'Skincare Board', description: 'Restrained routine steps with clinical clarity.', width: 780, height: 650, presentation: { templateId: 'skincare', layoutPreset: 'routine-steps', backgroundPreset: 'white', patternPreset: 'grid', headingPreset: 'technical', defaultItemPresentation: { preset: 'technical', shape: 'rounded' } } },
   { id: 'mixed', name: 'Mixed Haul', description: 'A forgiving masonry layout for products with different proportions.', width: 820, height: 700, presentation: { templateId: 'mixed', layoutPreset: 'masonry', backgroundPreset: 'sage', patternPreset: 'none', headingPreset: 'sans', defaultItemPresentation: { preset: 'minimal' } } },
   { id: 'wishlist', name: 'Wishlist', description: 'Compact, friendly and quick to scan.', width: 720, height: 560, presentation: { templateId: 'wishlist', layoutPreset: 'grid', backgroundPreset: 'lavender', patternPreset: 'dots', headingPreset: 'soft', defaultItemPresentation: { preset: 'compact' } } },
-  { id: 'collage', name: 'Collage Board', description: 'A flexible composition with varied image sizes.', width: 820, height: 720, presentation: { templateId: 'collage', layoutPreset: 'collage', backgroundPreset: 'cream', patternPreset: 'paper', headingPreset: 'sans', defaultItemPresentation: { preset: 'playful', labelPlacement: 'overlay' } } },
-  { id: 'moodboard', name: 'Moodboard', description: 'Image-led, spacious and designed for decorations.', width: 850, height: 760, presentation: { templateId: 'moodboard', layoutPreset: 'collage', backgroundPreset: 'yellow', patternPreset: 'none', headingPreset: 'elegant', defaultItemPresentation: { preset: 'minimal', labelPlacement: 'overlay', showBrand: false } } },
-  { id: 'reveal', name: 'Hover Reveal', description: 'Product imagery first; details appear on hover, focus or tap.', width: 800, height: 650, presentation: { templateId: 'reveal', layoutPreset: 'masonry', backgroundPreset: 'charcoal', patternPreset: 'none', headingPreset: 'sans', defaultItemPresentation: { preset: 'modern', labelPlacement: 'overlay', showBrand: true, showAvailability: true } } },
+  { id: 'collage', name: 'Collage Board', description: 'A flexible composition with varied image sizes.', width: 820, height: 720, presentation: { templateId: 'collage', layoutPreset: 'collage', backgroundPreset: 'cream', patternPreset: 'paper', headingPreset: 'sans', defaultItemPresentation: { preset: 'playful' } } },
+  { id: 'moodboard', name: 'Moodboard', description: 'Image-led, spacious and designed for decorations.', width: 850, height: 760, presentation: { templateId: 'moodboard', layoutPreset: 'collage', backgroundPreset: 'yellow', patternPreset: 'none', headingPreset: 'elegant', defaultItemPresentation: { preset: 'minimal', showBrand: false } } },
+  { id: 'reveal', name: 'Hover Reveal', description: 'Product imagery first, with product details below each image.', width: 800, height: 650, presentation: { templateId: 'reveal', layoutPreset: 'masonry', backgroundPreset: 'charcoal', patternPreset: 'none', headingPreset: 'sans', defaultItemPresentation: { preset: 'modern', showBrand: true, showAvailability: true } } },
   { id: 'capsule', name: 'Capsule Wardrobe', description: 'Category groups arranged like a coordinated wardrobe.', width: 780, height: 720, presentation: { templateId: 'capsule', layoutPreset: 'capsule', backgroundPreset: 'cream', patternPreset: 'none', headingPreset: 'elegant', defaultItemPresentation: { preset: 'elegant' } } },
 ];
 
@@ -97,15 +102,18 @@ export const resolveItemPresentation = (board?: BoardPresentation, item?: ItemPr
   preset: (item?.preset ?? board?.defaultItemPresentation?.preset) === 'editorial' ? 'modern' : item?.preset ?? board?.defaultItemPresentation?.preset ?? 'compact',
   shape: item?.shape ?? board?.defaultItemPresentation?.shape ?? 'none',
   imageFit: item?.imageFit ?? board?.defaultItemPresentation?.imageFit ?? 'contain',
-  labelPlacement: item?.labelPlacement ?? board?.defaultItemPresentation?.labelPlacement ?? 'below',
+  // Keep legacy saved overrides readable, but never overlay product labels.
+  labelPlacement: 'below',
   textAlign: item?.textAlign ?? board?.defaultItemPresentation?.textAlign ?? 'center',
+  showName: item?.showName ?? board?.defaultItemPresentation?.showName ?? true,
+  showPrice: item?.showPrice ?? board?.defaultItemPresentation?.showPrice ?? true,
   showBrand: item?.showBrand ?? board?.defaultItemPresentation?.showBrand ?? false,
   showSource: item?.showSource ?? board?.defaultItemPresentation?.showSource ?? false,
   showAvailability: item?.showAvailability ?? board?.defaultItemPresentation?.showAvailability ?? true,
   titleSize: item?.titleSize ?? board?.defaultItemPresentation?.titleSize ?? 'regular',
   priceSize: item?.priceSize ?? board?.defaultItemPresentation?.priceSize ?? 'regular',
   textColor: item?.textColor ?? board?.defaultItemPresentation?.textColor ?? '',
-  routinePhase: item?.routinePhase ?? 'none',
+  routinePhase: 'none',
 });
 
 export const productCategory = (title: string): string => {

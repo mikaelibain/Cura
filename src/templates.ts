@@ -1,3 +1,7 @@
+import thirdBatchData from './thirdBatchTemplates.json' with { type: 'json' };
+import nextTenData from './nextTenTemplates.json' with { type: 'json' };
+import firstTenData from './firstTenTemplates.json' with { type: 'json' };
+import { normalizeLayeredTemplates } from './templateLayout.mjs';
 import type { BoardElement, Item, Outfit } from './App';
 import type { BoardPresentation, BoardStyleOverrides } from './presentation';
 import type { CanvasSection, SectionStyle } from './sections';
@@ -5,20 +9,25 @@ import type { CanvasSection, SectionStyle } from './sections';
 export type TemplatePlaceholder = {
   id: string; kind: 'placeholder'; x: number; y: number; width: number; imageHeight: number;
   label: string; helperText?: string; category?: string; treatment?: 'product' | 'hero' | 'compact';
+  initialPrice?: number; initialCurrency?: string; initialImageUrl?: string;
 };
 export type TemplateText = {
   id: string; kind: 'text'; x: number; y: number; width: number; height: number; content: string;
   textPreset?: BoardElement['textPreset']; textSize?: BoardElement['textSize']; textAlign?: BoardElement['textAlign']; color?: string;
+  rotation?: number; zIndex?: number; textFrame?: BoardElement['textFrame']; textFrameFill?: string; textCurve?: 'arch'; fontFamily?: string; fontSize?: number; fontWeight?: number; fontStyle?: BoardElement['fontStyle']; letterSpacing?: number; lineHeight?: number;
+};
+export type TemplateDecoration = {
+  id: string; kind: 'decoration'; x: number; y: number; width: number; height: number; imageUrl: string; rotation?: number;
 };
 export type TemplateBoard = {
   id: string; x: number; y: number; width: number; height: number; title: string;
   presentation: BoardPresentation; styleOverrides?: BoardStyleOverrides; budget?: { amount: number; currency: string };
-  children: (TemplatePlaceholder | TemplateText)[];
+  children: (TemplatePlaceholder | TemplateText | TemplateDecoration)[];
 };
 export type TemplateCategory = 'Fashion' | 'Beauty' | 'Home' | 'Travel' | 'Planning' | 'Layouts';
 export type CanvasTemplate = {
   id: string; name: string; description: string; category: TemplateCategory; tags: string[];
-  preview: { accent: string }; bounds: { width: number; height: number }; boards: TemplateBoard[];
+  preview: { accent: string; imageUrl?: string }; bounds: { width: number; height: number }; boards: TemplateBoard[];
   sections?: TemplateSection[];
 };
 export type TemplateSection = Pick<CanvasSection, 'id' | 'title' | 'subtitle' | 'x' | 'y' | 'width' | 'height' | 'style' | 'boardIds' | 'padding'> & {
@@ -27,11 +36,15 @@ export type TemplateSection = Pick<CanvasSection, 'id' | 'title' | 'subtitle' | 
 
 export const templateCategories: TemplateCategory[] = ['Fashion', 'Beauty', 'Home', 'Travel', 'Planning', 'Layouts'];
 
-const p = (id: string, label: string, x: number, y: number, width = 180, imageHeight = 165, helperText = ''): TemplatePlaceholder =>
-  ({ id, kind: 'placeholder', label, x, y, width, imageHeight, helperText });
+const p = (id: string, label: string, x: number, y: number, width = 180, imageHeight = 165, helperText = '',
+  initialPrice?: number, initialCurrency?: string): TemplatePlaceholder =>
+  ({ id, kind: 'placeholder', label, x, y, width, imageHeight, helperText, initialPrice, initialCurrency });
 const note = (id: string, content: string, x: number, y: number, width: number, height = 36,
   textPreset: TemplateText['textPreset'] = 'clean', textSize: TemplateText['textSize'] = 'medium'): TemplateText =>
   ({ id, kind: 'text', content, x, y, width, height, textPreset, textSize });
+const styledNote = (id: string, content: string, x: number, y: number, width: number, height: number,
+  style: Partial<Pick<TemplateText, 'textPreset' | 'textSize' | 'textAlign' | 'color' | 'textFrame' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'fontStyle' | 'letterSpacing' | 'lineHeight'>>): TemplateText =>
+  ({ id, kind: 'text', content, x, y, width, height, ...style });
 const slots = (labels: string[], columns = 2, x = 38, y = 140, width = 180, imageHeight = 165, gapX = 22, gapY = 275) =>
   labels.map((label, index) => p(`slot-${index + 1}`, label, x + (index % columns) * (width + gapX), y + Math.floor(index / columns) * gapY, width, imageHeight));
 
@@ -46,7 +59,7 @@ const looks = {
   paper: { templateId: 'default', layoutPreset: 'freeform', backgroundPreset: 'paper', patternPreset: 'none', headingPreset: 'sans', defaultItemPresentation: { preset: 'clean' } },
   collage: { templateId: 'collage', layoutPreset: 'freeform', backgroundPreset: 'cream', patternPreset: 'paper', headingPreset: 'elegant', defaultItemPresentation: { preset: 'playful' } },
   yellow: { templateId: 'moodboard', layoutPreset: 'freeform', backgroundPreset: 'yellow', patternPreset: 'none', headingPreset: 'elegant', defaultItemPresentation: { preset: 'minimal' } },
-  gallery: { templateId: 'moodboard', layoutPreset: 'freeform', backgroundPreset: 'white', patternPreset: 'none', headingPreset: 'elegant', defaultItemPresentation: { preset: 'minimal', labelPlacement: 'overlay', showBrand: false, showAvailability: false } },
+  gallery: { templateId: 'moodboard', layoutPreset: 'freeform', backgroundPreset: 'white', patternPreset: 'none', headingPreset: 'elegant', defaultItemPresentation: { preset: 'minimal', showBrand: false, showAvailability: false } },
 } satisfies Record<string, BoardPresentation>;
 type Look = keyof typeof looks;
 const b = (id: string, title: string, x: number, y: number, width: number, height: number, look: Look,
@@ -84,7 +97,51 @@ const tpl = (id: string, name: string, category: TemplateCategory, description: 
       height: Math.max(height + 130, ...sections.map((section) => section.y + section.height + 20)) }, boards, sections };
 };
 
+const exactVisualTemplate = (template: CanvasTemplate, imageUrl: string, showName = false, showPrice = false, layeredImageUrl = imageUrl): CanvasTemplate => ({
+  ...template,
+  preview: { ...template.preview, imageUrl },
+  boards: template.boards.map((board) => ({
+    ...board,
+    presentation: { ...board.presentation, backgroundImage: layeredImageUrl, backgroundImageFit: 'contain', backgroundImagePosition: 'center', visualTemplate: true,
+      defaultItemPresentation: { ...board.presentation.defaultItemPresentation, showName, showPrice } },
+    styleOverrides: { ...board.styleOverrides, borderStyle: 'none', corners: 'square' },
+  })),
+});
+
+export const thirdBatchTemplates = thirdBatchData as CanvasTemplate[];
+
+export const nextTenTemplates = nextTenData as CanvasTemplate[];
+
+export const firstTenTemplates = firstTenData as CanvasTemplate[];
+
 export const starterTemplates: CanvasTemplate[] = [
+  ...thirdBatchTemplates,
+  ...firstTenTemplates,
+  ...nextTenTemplates,
+  {
+    id: 'pink-girl', name: 'Pink Girl', category: 'Beauty',
+    description: 'A blush starter pack with six separate product images and editable typography. Reconstructed preview imagery; approximate font match.',
+    tags: ['pink', 'beauty', 'starter pack'], preview: { accent: '#e8b3c1' }, bounds: { width: 735, height: 920 },
+    boards: [{ id: 'pink-girl-board', title: 'Pink Girl', x: 0, y: 0, width: 735, height: 920,
+      presentation: { templateId: 'beauty', layoutPreset: 'freeform', backgroundPreset: 'blush', customBackgroundColor: '#f5e1e5', patternPreset: 'none', layeredTemplate: true, hasAuthoredTitle: true,
+        defaultItemPresentation: { preset: 'minimal', imageFit: 'contain', showName: false, showPrice: false, showBrand: false, showSource: false, showAvailability: false } },
+      styleOverrides: { borderStyle: 'none', corners: 'square' },
+      children: [
+        styledNote('starter', 'starter pack', 280, 65, 180, 41, { fontFamily: 'Arial, sans-serif', fontSize: 21, letterSpacing: -1, textAlign: 'center', textFrame: 'pill', lineHeight: 1.1, color: '#1b1b19' }),
+        styledNote('pink-title', 'Pink Girl', 196, 139, 350, 108, { fontFamily: 'CuraPinkSerif, "Times New Roman", serif', fontSize: 100, fontStyle: 'italic', letterSpacing: -6, lineHeight: 1.1, textAlign: 'center', color: '#1b1b19' }),
+        ...[
+          ['BRUSH SHAMPOO', 123, 302, 163, 166], ['EPILATOR PINK', 336, 292, 105, 190],
+          ['JADE ROLLER & GUA SHA', 510, 282, 132, 185], ['GUA SHA NOSE', 80, 510, 163, 219],
+          ['ICE FACE ROLLER', 301, 531, 158, 181], ['EYELASH SERUM', 475, 579, 153, 137],
+        ].map(([label, x, y, width, height], index) => ({ ...p(`pink-product-${index + 1}`, String(label), Number(x), Number(y), Number(width), Number(height)), initialImageUrl: `/template-assets/pink-girl/product-${index + 1}.svg` })),
+        ...[[104, 304], [299, 447], [477, 429], [201, 582], [354, 723], [533, 733]].map(([x, y], index) => styledNote(`pink-number-${index + 1}`, `(${String(index + 1).padStart(2, '0')})`, x, y, 43, 26, { fontFamily: 'Arial, sans-serif', fontSize: 17, lineHeight: 1.1, color: '#1b1b19' })),
+        styledNote('pink-legend-one', '(01) BRUSH SHAMPOO/ (02) EPILATOR PINK/ (03) JADE ROLLER & GUA SHA /', 124, 802, 490, 18, { fontFamily: 'Arial, sans-serif', fontSize: 12.5, letterSpacing: -.35, lineHeight: 1.1, textAlign: 'center', color: '#1b1b19' }),
+        styledNote('pink-legend-two', '(04) GUA SHA NOSE/ (05) ICE FACE ROLLER/ (06) EYELASH SERUM', 143, 820, 450, 18, { fontFamily: 'Arial, sans-serif', fontSize: 12.5, letterSpacing: -.35, lineHeight: 1.1, textAlign: 'center', color: '#1b1b19' }),
+        styledNote('pink-brand', 'GLAMERS BEAUTY', 220, 850, 300, 30, { fontFamily: 'Arial, sans-serif', fontSize: 23, fontWeight: 700, letterSpacing: 1, lineHeight: 1.1, textAlign: 'center', color: '#1b1b19' }),
+      ],
+    }],
+  },
+
   tpl('capsule-wardrobe', 'Capsule Wardrobe', 'Fashion', 'A balanced wardrobe across five editable groups.', '#9b907b', 1590, 1480, [
     b('tops', 'Tops', 0, 0, 510, 720, 'fashion', slots(['Tee', 'Tank', 'Blouse', 'Knit'], 2, 46, 148, 180, 170)),
     b('bottoms', 'Bottoms', 540, 0, 510, 720, 'paper', slots(['Jeans', 'Trouser', 'Skirt'], 2, 46, 148, 180, 170)),
@@ -223,6 +280,69 @@ export const starterTemplates: CanvasTemplate[] = [
       p('detail-two', 'Add a color note', 745, 235, 235, 235), p('detail-three', 'Add another image', 495, 580, 285, 205),
       p('detail-four', 'Add a detail', 865, 590, 220, 175), p('last', 'Add inspiration', 90, 745, 265, 155)]),
   ], ['moodboard', 'scrapbook']),
+
+  exactVisualTemplate(tpl('black-edit-catalogue', 'Black Edit Catalogue', 'Fashion', 'A polished six-look luxury catalogue with editable prices.', '#15194a', 1120, 1400, [
+    b('catalogue', 'BLACK', 0, 0, 1120, 1360, 'gallery', [
+      styledNote('brand', 'Elegant Vision  |  Fashion & Beauty', 48, 34, 760, 34, { fontFamily: 'Didot, "Bodoni 72", "Bodoni MT", Georgia, serif', fontSize: 17, color: '#171c45' }),
+      styledNote('collection', 'Black', 390, 104, 340, 58, { fontFamily: 'Didot, "Bodoni 72", "Bodoni MT", Georgia, serif', fontSize: 34, fontStyle: 'italic', textAlign: 'center', color: '#171c45' }),
+      ...[
+        ['Floral lace dress', 4490], ['Printed black dress', 495], ['Embellished playsuit', 3025],
+        ['Rose lace dress', 1181], ['Asymmetric lace dress', 467], ['Crystal mini dress', 1703],
+      ].map(([label, price], index) => p(`slot-${index + 1}`, String(label), 55 + (index % 3) * 352,
+        185 + Math.floor(index / 3) * 535, 300, 360, '', Number(price), 'USD')),
+      ...[4490, 495, 3025, 1181, 467, 1703].map((price, index) => styledNote(`price-${index + 1}`, `$${price.toLocaleString()}`, 55 + (index % 3) * 352, 635 + Math.floor(index / 3) * 530, 300, 48, { fontFamily: 'Didot, "Bodoni 72", "Bodoni MT", Georgia, serif', fontSize: 28, fontStyle: 'italic', textAlign: 'center', color: '#171c45' })),
+      styledNote('footer', 'Where your vision becomes your elegance', 250, 1300, 620, 36, { fontFamily: 'Didot, "Bodoni 72", "Bodoni MT", Georgia, serif', fontSize: 18, fontStyle: 'italic', textAlign: 'center', color: '#171c45' }),
+    ]),
+  ], ['fashion', 'catalogue', 'editorial']), '/template-previews/black-edit.png', false, false, '/template-previews/black-edit-layered.png'),
+
+  exactVisualTemplate(tpl('hair-maxxing-grid', 'Natural Hair Essentials', 'Beauty', 'A precise 3 × 5 product grid with rounded editorial cards.', '#9b7b68', 1080, 1540, [
+    b('essentials', 'NATURAL HAIR MAXXING ESSENTIALS', 0, 0, 1080, 1500, 'blush', [
+      styledNote('title', 'NATURAL HAIR MAXXING ESSENTIALS', 40, 28, 1000, 58, { fontFamily: '"Avenir Next", Avenir, Montserrat, Arial, sans-serif', fontSize: 32, fontWeight: 400, letterSpacing: 1.8, textAlign: 'center', color: '#715a4d' }),
+      ...slots(['Red light therapy helmet', 'Deep conditioning heat cap', 'Detangling spray', 'Scalp & hair serum', 'Detangling brushes', 'Restoring hair & edge drops', 'Deep conditioning mask', 'Leave-in repair mask', 'Curl cream', 'Blowout styling tool', 'Scalp microneedling tool', 'Tortoise comb set', 'Reverse-air hair dryer', 'Shower filter', 'Silicon mix treatment'], 3, 38, 118, 310, 190, 36, 262),
+      ...['RED LIGHT THERAPY HELMET', 'DEEP CONDITIONING HEAT CAP', 'CÉCRED DETANGLING SPRAY', 'KÉRASTASE GENESIS\nSCALP & HAIR SERUM', 'DENMAN DETANGLING & CURL\nDEFINING BRUSHES', 'RESTORING HAIR & EDGE DROPS', 'BRIOGEO DEEP CONDITIONING MASK', 'K18 LEAVE-IN REPAIR HAIR MASK', 'FENTY HAIR CURL CREAM', 'BLOWOUT STYLING TOOL', 'SCALP MICRONEEDLING TOOL', 'PATTERN TORTOISE COMB SET', 'REVLON REVERSE-AIR HAIR DRYER', 'SHOWER FILTER', 'SILICON MIX TREATMENT'].map((label, index) => styledNote(`label-${index + 1}`, label, 38 + (index % 3) * 346, 326 + Math.floor(index / 3) * 262, 310, 48, { fontFamily: '"DIN Condensed", "Bahnschrift Condensed", "Arial Narrow", Arial, sans-serif', fontSize: 13, fontWeight: 700, lineHeight: 1.08, textAlign: 'center', color: '#151515' })),
+    ]),
+  ], ['hair', 'beauty', 'grid']), '/template-previews/hair-grid.png', false, false, '/template-previews/hair-grid-layered.png'),
+
+  exactVisualTemplate(tpl('pixel-closet', 'Pixel Closet', 'Fashion', 'A playful Y2K closet interface with editable outfit categories.', '#111111', 1260, 1260, [
+    b('closet', "FULL SUN'S CLOSET", 0, 0, 1260, 1220, 'gallery', [
+      styledNote('window-title', "×  Full Sun's Closet", 38, 24, 730, 52, { fontFamily: '"MS Gothic", "Lucida Console", "Courier New", monospace', fontSize: 34, color: '#111111' }),
+      styledNote('outfit-label', 'Outfit', 480, 108, 430, 35, { fontFamily: '"MS Gothic", "Lucida Console", "Courier New", monospace', fontSize: 18, textAlign: 'center', color: '#111111' }),
+      p('model', 'Model / hero look', 55, 150, 330, 760),
+      p('outerwear', 'Outerwear rack', 455, 170, 510, 210), p('tops', 'Tops rack', 455, 440, 510, 210),
+      p('bottoms', 'Bottoms rack', 455, 710, 510, 210),
+      p('sunglasses', 'Sunglasses', 1010, 210, 190, 160), p('jewelry', 'Jewelry', 1010, 430, 190, 145),
+      p('hats', 'Hats', 1010, 630, 190, 220), p('bags', 'Bags', 420, 970, 360, 180), p('shoes', 'Shoes', 825, 970, 375, 180),
+      styledNote('sunglasses-label', 'Sunglasses', 1005, 278, 210, 30, { fontFamily: '"MS Gothic", "Lucida Console", "Courier New", monospace', fontSize: 16, textAlign: 'center', color: '#111111' }),
+      styledNote('jewelry-label', 'Jewelry', 1005, 485, 210, 30, { fontFamily: '"MS Gothic", "Lucida Console", "Courier New", monospace', fontSize: 16, textAlign: 'center', color: '#111111' }),
+      styledNote('hats-label', 'Hats', 1005, 690, 210, 30, { fontFamily: '"MS Gothic", "Lucida Console", "Courier New", monospace', fontSize: 16, textAlign: 'center', color: '#111111' }),
+      styledNote('bags-label', 'Bags', 430, 930, 350, 30, { fontFamily: '"MS Gothic", "Lucida Console", "Courier New", monospace', fontSize: 16, textAlign: 'center', color: '#111111' }),
+      styledNote('shoes-label', 'Shoes', 825, 930, 375, 30, { fontFamily: '"MS Gothic", "Lucida Console", "Courier New", monospace', fontSize: 16, textAlign: 'center', color: '#111111' }),
+      styledNote('buttons', 'Cancel\n\nOK', 75, 1045, 260, 105, { fontFamily: '"MS Gothic", "Lucida Console", "Courier New", monospace', fontSize: 16, textAlign: 'center', lineHeight: 2.6, color: '#111111' }),
+    ]),
+  ], ['y2k', 'closet', 'outfit']), '/template-previews/pixel-closet.png', false, false, '/template-previews/pixel-closet-layered.png'),
+
+  exactVisualTemplate(tpl('paint-fashion-editor', 'Paint Fashion Editor', 'Fashion', 'A colorful retro paint-window outfit builder.', '#f2cf55', 1120, 1400, [
+    b('paint', 'UNTITLED - PAINT', 0, 0, 1120, 1360, 'yellow', [
+      styledNote('window-title', 'untitled - Paint', 28, 14, 500, 48, { fontFamily: 'Courier New, monospace', fontSize: 28, color: '#ffffff' }),
+      styledNote('menu', 'File   Edit   View   Image   Help', 25, 76, 900, 42, { fontFamily: 'Courier New, monospace', fontSize: 25, fontWeight: 700, color: '#111111' }),
+      note('tools', '↖   □\n＋   T\n☆   ▥\n✎   ◯\n▱   ／\n□   ◯', 20, 150, 190, 610, 'clean', 'large'),
+      p('model', 'Styled model', 235, 155, 365, 850),
+      p('jacket', 'Jacket', 625, 180, 210, 205), p('skirt', 'Skirt', 860, 180, 210, 205),
+      p('sunglasses', 'Sunglasses', 625, 420, 210, 205), p('top', 'Top', 860, 420, 210, 205),
+      p('shoes', 'Shoes', 625, 660, 210, 205), p('bag', 'Bag', 860, 660, 210, 205),
+      note('swatches', '■ □ ■ □ ■ □ ■ □    ■ □ ■ □ ■ □ ■ □', 235, 1200, 800, 72, 'clean', 'large'),
+    ]),
+  ], ['retro', 'paint', 'outfit']), '/template-previews/paint-editor.png', false, false, '/template-previews/paint-editor-layered.png'),
+
+  exactVisualTemplate(tpl('christmas-tree-wishlist', 'Christmas Tree Wishlist', 'Planning', 'Products become ornaments in a minimalist festive collage.', '#7d7d7d', 1080, 1500, [
+    b('tree', 'ALL I WANT FOR CHRISTMAS IS…', 0, 0, 1080, 1460, 'editorial', [
+      styledNote('heading', 'All I want for Christmas is...', 150, 58, 780, 58, { fontFamily: '"Arial Rounded MT Bold", "Avenir Next", Arial, sans-serif', fontSize: 30, fontWeight: 700, textAlign: 'center', color: '#ffffff' }),
+      p('garland', 'Pearl garland', 380, 260, 260, 120), p('champagne', 'Champagne', 645, 300, 150, 240),
+      p('shoes', 'Ballet flats', 255, 470, 245, 190), p('scrunchie', 'Scrunchie', 475, 650, 150, 150),
+      p('manicure', 'Manicure', 645, 660, 280, 190), p('cupcake', 'Cupcake', 245, 850, 210, 185),
+      p('lip', 'Lip gloss', 450, 945, 170, 210),
+    ]),
+  ], ['christmas', 'wishlist', 'collage']), '/template-previews/christmas-tree.png', false, false, '/template-previews/christmas-tree-layered.png'),
 ];
 
 export const previewGeometry = (template: CanvasTemplate) => template.boards.map((board) => ({
@@ -244,18 +364,24 @@ export const instantiateTemplate = (template: CanvasTemplate, origin: { x: numbe
     const itemIds: string[] = [];
     const elements: BoardElement[] = [];
     for (const child of source.children) {
+      if (child.kind === 'decoration') {
+        elements.push({ id: makeId(), type: 'image', x: child.x, y: child.y, width: child.width, height: child.height, imageUrl: child.imageUrl, rotation: child.rotation, locked: true });
+        continue;
+      }
       if (child.kind === 'text') {
         elements.push({ id: makeId(), type: 'text', x: child.x, y: child.y, width: child.width, height: child.height,
-          content: child.content, textPreset: child.textPreset, textSize: child.textSize, textAlign: child.textAlign, color: child.color });
+          content: child.content, textPreset: child.textPreset, textSize: child.textSize, textAlign: child.textAlign, color: child.color,
+          fontFamily: child.fontFamily, fontSize: child.fontSize, fontWeight: child.fontWeight, fontStyle: child.fontStyle,
+          letterSpacing: child.letterSpacing, lineHeight: child.lineHeight, textFrame: child.textFrame, textFrameFill: child.textFrameFill, textCurve: child.textCurve, rotation: child.rotation, zIndex: child.zIndex, locked: true });
         continue;
       }
       const itemId = makeId();
       itemIds.push(itemId);
-      items.push({ id: itemId, title: child.label, brand: '', sourceUrl: '', imageUrl: '', price: null, currency: '', color: '', size: '',
-        colorOptions: [], sizeOptions: [], availability: '', notes: '', unsure: false, bought: false,
+      items.push({ id: itemId, title: child.label, brand: '', sourceUrl: '', imageUrl: child.initialImageUrl ?? '', ...(child.initialImageUrl ? { fieldSources: { imageUrl: 'template_preview_reconstruction' } } : {}), price: child.initialPrice ?? null, currency: child.initialCurrency ?? '', color: '', size: '',
+        colorOptions: [], sizeOptions: [], availability: '', notes: '', unsure: false, bought: false, locked: true,
         x: origin.x + source.x + child.x, y: origin.y + source.y + child.y, createdAt,
         templateCardSize: { width: child.width, imageHeight: child.imageHeight },
-        placeholder: { label: child.label, helperText: child.helperText, category: child.category, treatment: child.treatment },
+        ...(child.initialImageUrl ? {} : { placeholder: { label: child.label, helperText: child.helperText, category: child.category, treatment: child.treatment } }),
       });
     }
     return { id: boardId, name: source.title, itemIds, budget: source.budget?.amount ?? null,
@@ -269,24 +395,18 @@ export const instantiateTemplate = (template: CanvasTemplate, origin: { x: numbe
     for (const child of source.children ?? []) {
       const itemId = makeId();
       itemIds.push(itemId);
-      items.push({ id: itemId, title: child.label, brand: '', sourceUrl: '', imageUrl: '', price: null, currency: '', color: '', size: '',
+      items.push({ id: itemId, title: child.label, brand: '', sourceUrl: '', imageUrl: child.initialImageUrl ?? '', ...(child.initialImageUrl ? { fieldSources: { imageUrl: 'template_preview_reconstruction' } } : {}), price: child.initialPrice ?? null, currency: child.initialCurrency ?? '', color: '', size: '',
         colorOptions: [], sizeOptions: [], availability: '', notes: '', unsure: false, bought: false,
         x: origin.x + source.x + child.x, y: origin.y + source.y + child.y, createdAt,
         templateCardSize: { width: child.width, imageHeight: child.imageHeight },
-        placeholder: { label: child.label, helperText: child.helperText, category: child.category, treatment: child.treatment },
+        ...(child.initialImageUrl ? {} : { placeholder: { label: child.label, helperText: child.helperText, category: child.category, treatment: child.treatment } }),
       });
     }
     return { id: makeId(), title: source.title, subtitle: source.subtitle,
       x: origin.x + source.x, y: origin.y + source.y, width: source.width, height: source.height, padding: source.padding,
       style: source.style, boardIds: source.boardIds.flatMap((id) => boardIdBySource.get(id) ?? []), itemIds };
   });
-  return { items, outfits, sections, bounds: { left: origin.x, top: origin.y, width: template.bounds.width, height: template.bounds.height } };
+  return { ...normalizeLayeredTemplates({ items, outfits, sections }), sections, bounds: { left: origin.x, top: origin.y, width: template.bounds.width, height: template.bounds.height } };
 };
 
-export const isTemplatePlaceholder = (item: Pick<Item, 'placeholder'>) => Boolean(item.placeholder);
-export const productItems = (items: Item[]) => items.filter((item) => !isTemplatePlaceholder(item));
-export const replaceTemplatePlaceholder = (item: Item, fields: Partial<Item>): Item => {
-  const { placeholder: _placeholder, ...normalItem } = item;
-  return { ...normalItem, price: null, availability: '', availabilityVerified: false, bought: false,
-    ...fields, x: item.x, y: item.y, templateCardSize: item.templateCardSize };
-};
+export { isTemplatePlaceholder, productItems, replaceTemplatePlaceholder } from './templateProducts.ts';

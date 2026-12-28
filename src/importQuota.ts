@@ -69,8 +69,8 @@ export const recordSuccessfulImport = (input: ImportQuotaState, url: string, dat
 
 export const registerFreeAccount = (state: ImportQuotaState): ImportQuotaState => ({ ...normalizeQuotaState(state), tier: 'free' });
 
-export const grantRewardedImports = (input: ImportQuotaState): ImportQuotaState => {
-  const state = normalizeQuotaState(input);
+export const grantRewardedImports = (input: ImportQuotaState, now = new Date()): ImportQuotaState => {
+  const state = normalizeQuotaState(input, now);
   if (state.tier !== 'free' || state.rewardGrants >= 4) return state;
   return { ...state, rewardGrants: state.rewardGrants + 1 };
 };

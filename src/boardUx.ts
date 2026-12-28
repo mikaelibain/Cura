@@ -19,10 +19,10 @@ export const moveItemsBetweenBoards = <T extends { id: string; itemIds: string[]
   const moving = new Set(itemIds);
   return outfits.flatMap((outfit) => {
     if (outfit.id === destinationId) {
-      return [{ ...outfit, itemIds: [...new Set([...outfit.itemIds, ...itemIds])], preserveWhenEmpty: false }];
+      return [{ ...outfit, itemIds: [...new Set([...outfit.itemIds, ...itemIds])], preserveWhenEmpty: outfit.preserveWhenEmpty }];
     }
     const remainingIds = outfit.itemIds.filter((id) => !moving.has(id));
-    return outfit.itemIds.some((id) => moving.has(id)) && remainingIds.length === 0
+    return outfit.itemIds.some((id) => moving.has(id)) && remainingIds.length === 0 && !outfit.preserveWhenEmpty
       ? []
       : [{ ...outfit, itemIds: remainingIds }];
   });

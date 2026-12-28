@@ -35,7 +35,7 @@ export const deleteBoardsAndContents = (board: Board, boardIds: string[]): Board
     outfits: board.outfits.flatMap((outfit) => {
       if (removedBoards.has(outfit.id)) return [];
       const itemIds = outfit.itemIds.filter((id) => !removedItems.has(id));
-      return itemIds.length || outfit.preserveWhenEmpty ? [{ ...outfit, itemIds }] : [];
+      return [{ ...outfit, itemIds }];
     }),
     sections: board.sections?.map((section) => ({
       ...section,

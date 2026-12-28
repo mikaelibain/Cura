@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>Cura fixture (isolated)</title></head><body>
+<div id="root"></div>
+<script>
+// ONLY this document's Storage API is replaced; the user's actual saved data is never read or written.
+const item = (id,title,x,y,locked=false)=>({id,title,brand:'Fixture',sourceUrl:'',imageUrl:'',price:12.5,currency:'USD',color:'',size:'',colorOptions:[],sizeOptions:[],availability:'',notes:'',unsure:false,x,y,createdAt:'2026-12-19T00:00:00Z',locked,scale:0.8});
+const fixture = {items:[item('product-1','Long product name for responsive wrapping and label layout',120,225),item('product-2','Locked product',365,225,true)],outfits:[{id:'frame-1',name:'Test board',itemIds:['product-1','product-2'],budget:75,budgetCurrency:'USD',customLeft:80,customTop:160,customWidth:620,customHeight:640,preserveWhenEmpty:true,elements:[{id:'text-1',type:'text',x:35,y:40,width:235,height:65,content:'Editable text',fontSize:22,textAlign:'center',textFrame:'rectangle',textScale:1,locked:false},{id:'text-2',type:'text',x:300,y:40,width:180,height:65,content:'Locked text',fontSize:22,textAlign:'center',locked:true}]}],canvasSize:{width:1800,height:1400},sections:[{id:'section-1',title:'Test section',subtitle:'Section subtitle',x:30,y:55,width:755,height:825,style:'paper',boardIds:['frame-1'],itemIds:[]}]};
+if (new URLSearchParams(location.search).has('resize')) {
+  Object.assign(fixture.sections[0],{x:30,y:165,width:755,height:425});
+  Object.assign(fixture.outfits[0],{customLeft:80,customTop:230,customWidth:620,customHeight:300});
+  Object.assign(fixture.items[0],{x:120,y:330,scale:.4});
+  Object.assign(fixture.items[1],{x:235,y:330,scale:.35});
+  Object.assign(fixture.outfits[0].elements[0],{x:330,y:100,zIndex:5});
+  Object.assign(fixture.outfits[0].elements[1],{x:330,y:180,zIndex:5});
+}
+if(new URLSearchParams(location.search).has('responsive64')){
+ fixture.outfits.push({id:'frame-2',name:'Locked distant board',itemIds:['product-3'],locked:true,budget:100,budgetCurrency:'USD',customLeft:1050,customTop:160,customWidth:600,customHeight:620,preserveWhenEmpty:true});
+ fixture.items.push(item('product-3','Distant product',1100,260),item('product-4','Standalone product',1220,920));
+ fixture.sections=[];
+}
+if(new URLSearchParams(location.search).has('v66')){
+ fixture.sections=[];
+ fixture.items.forEach(i=>{i.sourceUrl='https://example.com/products/'+i.id;i.cardSize={width:190,height:240,imageHeight:180};i.notes='Private fixture note';});
+ fixture.items[1].bought=true;
+ fixture.outfits.push({id:'frame-2',name:'Distant empty board',itemIds:[],customLeft:1030,customTop:200,customWidth:440,customHeight:420,preserveWhenEmpty:true});
+}
+if(new URLSearchParams(location.search).has('labels68')){
+ fixture.items[0].title='Long product name for responsive wrapping across three natural lines without premature title truncation';
+ fixture.items[0].presentation={labelPlacement:'overlay',routinePhase:'AM',titleSize:'regular'};
+ fixture.items[1].title='Form Micro Crop | Soft Matcha';
+ fixture.items[1].presentation={labelPlacement:'overlay',routinePhase:'PM'};
+ fixture.items.forEach(i=>i.y=300);
+ fixture.outfits[0].elements=[];
+}
+const map=new Map([['cura-link-only-board-v3',JSON.stringify(fixture)],['cura-exchange-rates-v1',JSON.stringify({savedAt:Date.now(),rates:{USD:1,CAD:1.35,GBP:.76,EUR:.9}})]]);
+Object.defineProperties(Storage.prototype,{getItem:{value:function(k){return map.get(String(k))??null},configurable:true},setItem:{value:function(k,v){map.set(String(k),String(v))},configurable:true},removeItem:{value:function(k){map.delete(String(k))},configurable:true},clear:{value:function(){map.clear()},configurable:true}});
+window.qaFixture = { original: fixture, current:()=>JSON.parse(map.get('cura-link-only-board-v3')||'null'),errors:[] };
+window.addEventListener('error',e=>window.qaFixture.errors.push(e.message));window.addEventListener('unhandledrejection',e=>window.qaFixture.errors.push(String(e.reason)));
+const fetchOrig=window.fetch;window.fetch=(input,init)=>String(input).includes('/api/exchange-rates')?Promise.resolve(new Response(JSON.stringify({base:'USD',rates:{USD:1,CAD:1.35,GBP:.76,EUR:.9}}),{headers:{'Content-Type':'application/json'}})):String(input).includes('/api/shares')?fetchOrig(input,init):String(input).includes('/api/')?Promise.resolve(new Response(JSON.stringify({error:'QA fixture: external lookup disabled'}),{status:503,headers:{'Content-Type':'application/json'}})):fetchOrig(input,init);
+</script>
+<script type="module" src="/src/main.tsx"></script>
+</body></html>

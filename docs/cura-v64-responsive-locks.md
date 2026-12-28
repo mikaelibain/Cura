@@ -1,0 +1,12 @@
+# Cura v64 — responsive viewport and lock interaction
+
+## Implementation
+- The persisted freeform world remains authoritative. A normalized in-memory snapshot expresses product rectangles relative to their parent boards and independent rectangles relative to the finite canvas. Camera projection fits the visible workspace without moving or resizing saved objects. A compact destination selector reaches every board, standalone product and section; nearby tablet boards can share a view if legible.
+- ResizeObserver, resize, orientationchange, focusout and visualViewport resize converge on a frame-coalesced camera update; keyboard-induced visual viewport shrink is ignored while editing. Reflow animation is short and disabled under reduced motion or pointer interaction.
+- Fine-pointer context menus are cursor-anchored. Touch holds are 465ms with the existing movement threshold; protected objects retain selection and context actions. Touch actions are bottom sheets with a drag-to-dismiss handle and safe-area/keyboard constraints. Haptics are best effort where vibration is supported.
+- Explicit delete, copy/duplicate, purchase tracking and lock state toggles remain intentional actions. The edit reducer rejects accidental changes to protected object metadata and geometry. Background import metadata can still resolve. Lock icons are removed from the canvas. Settings and the canvas toolbar provide canvas-wide locking, with a separate top-bar action on wide displays.
+
+## Verification
+Production build succeeded; 434 Node tests passed. Isolated live Chromium iframe QA: 29/29 assertions passed across 1920×1080, 1280×800, 768×1024, 390×844, 844×390, 320×568, 2560×1440, and return to 390×844. The fixture verified saved geometry stability, viewport controls, distant board navigation, absence of visible lock markers, cursor-menu unlock, simulated touch hold and movement cancellation, persisted unlock, and no fixture errors. The test is available in the local development app at /qa/responsive-v64.html; it isolates storage and does not modify the user's real data.
+
+This is a Chromium responsive simulation, not a real iPhone/iPad Safari or iOS WebView test. Physical notch clearance, keyboard behavior, actual touch and haptics, trackpad pinch and sustained 60fps are device acceptance tests. Camera pan/pinch use rAF and GPU-friendly transforms, but no device frame-rate claim is made.

@@ -22,6 +22,6 @@ Semantic roles include surface, raised and muted surfaces, text, secondary and m
 
 ## Audit
 
-`node scratch/design-token-audit.mjs` reports the CSS token counts and WCAG contrast ratios for semantic text/surface and family foreground/background pairs. The baseline counts were 34 unique font-size values, 36 border-radius values, and 456 unique hex/RGB literal color values. After migration, component styles use six type roles, three radius roles, and no literal color values; the token palette retains 33 unique hex values.
+`node scripts/qa/design-token-audit.mjs` reports the CSS token counts and WCAG contrast ratios for semantic text/surface and family foreground/background pairs. The baseline counts were 34 unique font-size values, 36 border-radius values, and 456 unique hex/RGB literal color values. After migration, component styles use six type roles, three radius roles, and no literal color values; the token palette retains 33 unique hex values.
 
 Primary text contrast ranges from 4.53:1 to 13.33:1 across the three surface tokens. The semantic action and template tint pairs are checked by `tests/designTokens.test.mjs` and meet 4.5:1.

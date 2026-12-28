@@ -26,10 +26,10 @@ test('board bounds grow with right, bottom, diagonal and resized content without
 
 test('detach feedback, free-canvas removal, board transfer, cancellation and contextual removal are wired', () => {
   assert.match(app, /Remove from board/);
-  assert.match(app, /removeItemsFromBoards\(movedIds\)/);
-  assert.match(app, /moveSelectedToBoard\(destination\.id, movedIds\)/);
+  assert.match(app, /removeItemsFromBoards\(movedIds,proposed\)/);
+  assert.match(app, /moveSelectedToBoard\(destination\.id,movedIds,proposed\)/);
   assert.match(app, /const cancelItemDrag/);
-  assert.match(app, /x: original\.x, y: original\.y/);
+  assert.match(app, /const cancelItemDrag[\s\S]*?clearDragPreview\(\)/);
   assert.match(app, /onPointerCancel=\{cancelItemDrag\}/);
   assert.match(app, />Remove from board</);
 });
@@ -72,7 +72,7 @@ test('copy board and editable copy preserve board style presentation', () => {
 });
 
 test('board style and geometry remain part of the existing persisted board payload', () => {
-  assert.match(app, /localStorage\.setItem\(storageKey, JSON\.stringify\(board\)\)/);
+  assert.match(app, /localStorage\.setItem\(storageKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
   assert.match(app, /outfit-price/);
   assert.match(app, /Budget:/);
 });

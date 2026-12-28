@@ -1,26 +1,43 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { itemsWithVerifiedPrices } from './commercePricing.mjs';
+import { initialHistory, changeHistory } from './boardHistory';
+import { blockCanvasShortcut, finishTitleEdit, type TitleEdit } from './canvas/keyboard';
+import { clampPosition, clampDelta, contains, findPlacement, resizeUniform, resizeFrame, rotatedBounds, union, fitContentFrame, placeBoardCard, boardAtPoint, findOpenPlacement, outsideBoardPositions, resizeProductEdge, resizeHandles, isCorner, type ResizeHandle, type Rect } from './canvas/geometry';
+import { pasteCopies } from './canvas/clipboard';
+import { duplicateBoardLayout,findBoardSpace } from './canvas/boardDuplicate';
+import { visitorBoardSnapshot } from './devView.mjs';
+import { fitFramedText } from './textFit';
+import { displayProductTitle } from './canvas/productTitle';
+import { productLabelUnit } from './canvas/productTypography';
+import { normalizeLayeredTemplates } from './templateLayout.mjs';
+import { useEffect, useLayoutEffect, useReducer, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { snapshotRates, priceRate, summarizeProductCosts, type RateSnapshot } from './priceSnapshot';
 import { defaultCropForPiece, makePieceSearchImage, makeSearchImage } from './imageProcessing';
 import type { ImageCrop } from './imageProcessing';
-import { convertCurrencyAmount, convertSize, formatCurrency } from './sizeConversion';
+import { convertSize, formatCurrency } from './sizeConversion';
 import { boardTemplates, closetCategories, closetCategoryFor, imageShapes, itemStyles, layoutPresets, productCategory, resolveBoardStyle, resolveItemPresentation } from './presentation';
 import type { BoardPresentation, BoardStyleOverrides, BoardTemplateId, ItemPresentation, LayoutPreset } from './presentation';
-import { hasDetachIntent, moveItemsBetweenBoards, nudgeBoardAndItems } from './boardUx';
+import { moveItemsBetweenBoards } from './boardUx';
 import { bulkBoardDeleteLabel, deleteBoardsAndContents, dissolveBoardsPreservingItems, toggleBoardSelection } from './boardSelection';
 import { advanceCanvasGesture, CANVAS_TOUCH_DRAG_THRESHOLD, canStartObjectGesture, canvasWheelPan, clearCanvasGesture, gestureMatches, selectionAfterItemTap, startCanvasGesture } from './canvasGesture';
 import type { CanvasGesture, CanvasGestureKind } from './canvasGesture';
-import { MAX_CANVAS_ZOOM, pinchGeometry, pinchViewport, semanticZoomState, zoomViewportAt } from './viewportTransform';
+import { captureResponsiveLayout, projectResponsiveLayout, responsiveCamera, compactCanvas, COMPACT_FIT_ZOOM } from './canvas/responsiveLayout';
+import type { LayoutTarget, ResponsiveLayout } from './canvas/responsiveLayout';
+import { respectCanvasLocks } from './canvas/lockProtection';
+import { captureBoardMove, applyBoardMove, type BoardMoveSnapshot } from './canvas/boardMove';
+import { captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardResize, boardHeaderLayout, fitBoardHeader, type BoardHeaderLayout, type BoardResizeSnapshot } from './canvas/boardResize';
+import { SharePanel, defaultSharePrivacy, visibility, SHARE_COPY_KEY, type SharePrivacy } from './ShareView';
+import { sanitizeShareSnapshot, type PublicShareSnapshot } from './publicShare.mjs';
+import { MAX_CANVAS_ZOOM, nearestViewportBounds, clampCameraToPage, fitCameraToRect, revealCameraRect, pinchGeometry, pinchViewport, semanticZoomState, zoomViewportAt } from './viewportTransform';
 import { canvasSelectionAnnouncement, emptyCanvasSelection, marqueeCanvasSelection, normalizeCanvasSelection } from './canvasSelection';
 import type { CanvasSelection, ItemSelectionBounds } from './canvasSelection';
-import { canvasActivationIntent } from './canvasActivation';
+import { canvasActivationIntent, shouldOpenProductLink, opensOnPrimaryTouch } from './canvasActivation';
 import { copyBoardToCanvas, copyItemsToCanvas, createSharedCollection, makeEditableCopy, saveCollectionReference, sharedIntentFor } from './sharing';
 import type { SavedCollectionReference, SharedCollection, SharedIntent } from './sharing';
 import { normalizeBrandDisplay, normalizeRetailerDisplay, retailerFromProductUrl } from './commerceRegistry';
 import { hasValidProductPrice } from './pricePresentation';
-import { canonicalImportKey, freshQuotaState, grantRewardedImports, normalizeQuotaState, quotaStatus, recordSuccessfulImport, registerFreeAccount } from './importQuota';
+import { canonicalImportKey, freshQuotaState, normalizeQuotaState, quotaStatus, recordSuccessfulImport, registerFreeAccount } from './importQuota';
 import type { ImportQuotaState } from './importQuota';
-import { instantiateTemplate, isTemplatePlaceholder, productItems, replaceTemplatePlaceholder, starterTemplates } from './templates';
-import { TemplatePicker } from './TemplatePicker';
+import type { CanvasTemplate } from './templates';
+import { isTemplatePlaceholder, productItems, replaceTemplatePlaceholder } from './templateProducts';
 import { moveSectionFromSnapshot, removeSection, sectionSnapshot } from './sections';
 import type { CanvasSection, SectionStyle } from './sections';
 
@@ -56,6 +73,7 @@ export type Item = {
   sizeManual?: boolean;
   priceReference?: string;
   currency: string;
+  fxSnapshot?: RateSnapshot;
   color: string;
   size: string;
   colorOptions: string[];
@@ -63,7 +81,9 @@ export type Item = {
   availability: Availability;
   availabilityVerified?: boolean;
   scale?: number;
+  templateMarker?: { content: string; x: number; y: number; width: number; height: number; fontSize: number };
   templateCardSize?: { width: number; imageHeight: number };
+  cardSize?: { width: number; imageHeight: number; height?: number };
   placeholder?: { label: string; helperText?: string; category?: string; treatment?: 'product' | 'hero' | 'compact' };
   locked?: boolean;
   bought?: boolean;
@@ -96,6 +116,17 @@ export type BoardElement = {
   textPreset?: 'clean' | 'soft' | 'bold' | 'technical' | 'elegant';
   textSize?: 'small' | 'medium' | 'large';
   textAlign?: 'left' | 'center' | 'right';
+  textScale?: number;
+  textFrame?: 'pill' | 'rectangle' | 'bubble';
+  textFrameFill?: string;
+  textCurve?: 'arch';
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: number;
+  fontStyle?: 'normal' | 'italic';
+  letterSpacing?: number;
+  lineHeight?: number;
+  locked?: boolean;
 };
 
 export type Outfit = {
@@ -107,17 +138,23 @@ export type Outfit = {
   color?: string;
   customWidth?: number;
   customHeight?: number;
+  headerLayout?: BoardHeaderLayout;
   customLeft?: number;
   customTop?: number;
   presentation?: BoardPresentation;
   styleOverrides?: BoardStyleOverrides;
   elements?: BoardElement[];
   preserveWhenEmpty?: boolean;
+  fitGroupedContents?: boolean;
+  clipContents?: boolean;
+  locked?: boolean;
 };
 
 export type Board = {
   items: Item[];
   outfits: Outfit[];
+  canvasSize?: { width: number; height: number };
+  locked?: boolean;
   sections?: CanvasSection[];
   collectionId?: string;
   ownerId?: string;
@@ -145,7 +182,10 @@ type UserSettings = {
   preferredCurrency: string;
   measurementSystem: string;
   skipBulkDeleteConfirmation: boolean;
+  skipBoardDeleteConfirmation: boolean;
+  skipExternalLinkConfirmation: boolean;
   convertItemPrices: boolean;
+  conversionDefaultVersion?: number;
   sizePreferences: SizePreferences;
   preferredSize?: string;
   sizeRegion?: SizeSystem;
@@ -166,31 +206,37 @@ type DragState = {
   sourceOutfitId?: string;
   sourceBounds?: { left: number; top: number; width: number; height: number };
   members: { id: string; x: number; y: number }[];
+  bounds: Rect | null;
+  nodes: HTMLElement[];
+  frames: {id:string;locked?:boolean;rect:Rect}[];
+  zoom: number;
+  pending?: {x:number;y:number;clientX:number;clientY:number};
 };
-type ResizeState = { id: string; startX: number; startY: number; scale: number };
-type OutfitResizeState = { id: string; startX: number; startY: number; left: number; top: number; width: number; height: number; original: Pick<Outfit, 'customLeft' | 'customTop' | 'customWidth' | 'customHeight'> };
+type ResizeState = { id: string; startX: number; startY: number; scale: number; corner: ResizeHandle; x: number; y: number; width: number; height: number; artHeight: number; cardSize?: Item['cardSize']; parentFrame?: Rect; zoom: number };
+type OutfitResizeState = { id: string; startX: number; startY: number; zoom: number; corner: ResizeHandle; snapshot: BoardResizeSnapshot;
+  next: Rect; preview: Map<HTMLElement,string>; frame: HTMLElement | null; cards: Map<string,HTMLElement>; elements: Map<string,HTMLElement> };
 type LayoutSizes = Record<string, number>;
-type OutfitDragState = { id: string; start: PointerPosition; frameLeft?: number; frameTop?: number; members: { id: string; x: number; y: number }[] };
+type OutfitDragState = { id: string; start: PointerPosition; zoom: number; snapshot: BoardMoveSnapshot };
 type BoardElementTarget = { outfitId: string; elementId: string };
 type BoardElementDragState = { outfitId: string; elementId: string; start: PointerPosition; x: number; y: number };
-type BoardElementResizeState = { outfitId: string; elementId: string; start: PointerPosition; width: number; height: number };
-type SelectionState = { start: PointerPosition; current: PointerPosition; base: CanvasSelection; additive: boolean };
+type BoardElementResizeState = { outfitId: string; elementId: string; start: PointerPosition; width: number; height: number; x: number; y: number; corner:'nw'|'ne'|'sw'|'se'; textScale?: number; proportional?: boolean; parentHeight?: number; parentWidth?: number; bounds:Rect };
+type SelectionState = { start: PointerPosition; current: PointerPosition; base: CanvasSelection; additive: boolean; itemsOnly?: boolean };
 type CanvasMode = 'pan' | 'select';
 type VisualMatch = { title: string; link: string; source: string; thumbnail: string; price: string; currency?: string; priceEstimated?: boolean; priceStatus?: 'checking' | 'ready' | 'unavailable' };
 type MatchPicker = { itemId: string; status: 'loading' | 'ready' | 'error'; matches: VisualMatch[]; message: string };
 type ImageIntentPicker = { itemId: string; pieces: string[] };
 type PieceSearchReview = { sourceItemId: string; sourceImageUrl: string; searchImageUrl?: string; pieces: string[]; index: number; createdIds: string[]; status: 'loading' | 'ready' | 'error'; matches: VisualMatch[]; message: string; matchKind?: 'original' | 'alternatives'; crop?: ImageCrop; adjustingCrop?: boolean };
-type QuickAdd = { x: number; y: number; position: PointerPosition };
+type QuickAdd = { x: number; y: number; position: PointerPosition; boardId?: string; scale?: number };
 type SelectionMenu = { x: number; y: number };
 type ItemMenu = { id: string; x: number; y: number };
 type BoardMenu = { id: string; x: number; y: number };
 type ImagePicker = { itemId: string; imageUrls: string[]; status: 'ready' | 'loading' | 'error'; message: string };
 type DeletionRequest = { itemIds: string[]; outfitId?: string; boardIds?: string[] };
-type DetachIntent = { sourceOutfitId: string; itemIds: string[]; sourceBounds: { left: number; top: number; width: number; height: number } };
+type DropPreview = {targetId:string|null; itemId:string; itemIds:string[]; removing:boolean};
 type QuotaPrompt = { reason: 'signup-required' | 'monthly-limit'; pendingUrl: string };
 
 // v3 intentionally starts with a clean board and removes every earlier board store.
-const storageKey = 'cura-link-only-board-v3';
+export const storageKey = 'cura-link-only-board-v3';
 const retiredStorageKeys = ['thread-shopping-canvas-v1', 'thread-shopping-canvas-v2', 'thread-shopping-canvas-v3', 'cura-link-only-board-v1', 'cura-link-only-board-v2'];
 const userSettingsKey = 'thread-shopping-canvas-user-settings';
 const exchangeRateCacheKey = 'cura-exchange-rates-v1';
@@ -228,7 +274,9 @@ const regionalShoeSizes: Record<SizeSystem, string[]> = {
   AU: ['4', '4.5', '5', '5.5', '6', '6.5', '7', '7.5', '8', '8.5', '9', '9.5', '10', '11', '12', '13', '14'],
 };
 
-const emptyBoard: Board = { items: [], outfits: [] };
+const DEFAULT_CANVAS_SIZE = { width: 1800, height: 1400 };
+const MAX_CANVAS_SIZE = { width: 6000, height: 4800 };
+const emptyBoard: Board = { items: [], outfits: [], canvasSize: DEFAULT_CANVAS_SIZE };
 
 const defaultSettings: UserSettings = {
   height: '',
@@ -241,7 +289,10 @@ const defaultSettings: UserSettings = {
   preferredCurrency: 'USD',
   measurementSystem: 'imperial',
   skipBulkDeleteConfirmation: false,
-  convertItemPrices: false,
+  skipBoardDeleteConfirmation: false,
+  skipExternalLinkConfirmation: false,
+  convertItemPrices: true,
+  conversionDefaultVersion: 1,
   sizePreferences: {},
 };
 
@@ -258,17 +309,24 @@ const blankDraft = {
   notes: '',
 };
 
-const loadBoard = (): Board => {
-  retiredStorageKeys.forEach((key) => window.localStorage.removeItem(key));
+let failedBoardRecovery = false;
+const loadBoard = (savedTemplates: CanvasTemplate[]): Board => {
+  // Retain retired storage keys as recovery evidence; migration must not destroy them.
   const saved = window.localStorage.getItem(storageKey);
   if (!saved) return emptyBoard;
+  try { if (!window.localStorage.getItem(storageKey + ':v54-backup')) window.localStorage.setItem(storageKey + ':v54-backup', saved); } catch { /* Existing saved state is left intact. */ }
 
   try {
     const parsed = JSON.parse(saved);
-    if (Array.isArray(parsed.items) && Array.isArray(parsed.outfits)) return {
+    if (Array.isArray(parsed.items) && Array.isArray(parsed.outfits)) {
+      const legacyWidth = Math.max(DEFAULT_CANVAS_SIZE.width, ...parsed.items.map((item: Item) => Math.max(0, item.x) + cardWidth * itemScale(item) + 360), ...(parsed.sections ?? []).map((section: CanvasSection) => section.x + section.width), ...parsed.outfits.map((outfit: Outfit) => (outfit.customLeft ?? 0) + (outfit.customWidth ?? 720) + 360));
+      const legacyHeight = Math.max(DEFAULT_CANVAS_SIZE.height, ...parsed.items.map((item: Item) => Math.max(0, item.y) + cardHeight * itemScale(item) + 320), ...(parsed.sections ?? []).map((section: CanvasSection) => section.y + section.height), ...parsed.outfits.map((outfit: Outfit) => (outfit.customTop ?? 0) + (outfit.customHeight ?? 640) + 320));
+      return normalizeLayeredTemplates({
       ...parsed,
+      canvasSize: { width: Math.max(parsed.canvasSize?.width ?? DEFAULT_CANVAS_SIZE.width, legacyWidth - 360), height: Math.max(parsed.canvasSize?.height ?? DEFAULT_CANVAS_SIZE.height, legacyHeight - 320) },
       items: parsed.items.map((item: Item) => ({
         ...item,
+        locked: item.locked ?? false,
         isLoading: false,
         title: !item.titleManual && /^(?:www\d*|shop|store|m|mobile) product$/i.test(item.title)
           ? (retailerFromProductUrl(item.sourceUrl) ? `${retailerFromProductUrl(item.sourceUrl)} product` : 'Product') : item.title,
@@ -276,11 +334,28 @@ const loadBoard = (): Board => {
         retailer: normalizeRetailerDisplay(/^(?:www\d*|shop|store|m|mobile)$/i.test(item.retailer ?? '')
           ? retailerFromProductUrl(item.sourceUrl) : item.retailer),
       })),
-    };
+      outfits: parsed.outfits.map((outfit: Outfit) => {
+        const referenceTemplate = outfit.presentation?.backgroundImage && savedTemplates.find((template) => template.preview.imageUrl === outfit.presentation?.backgroundImage);
+        const source = referenceTemplate ? referenceTemplate.boards[0] : undefined;
+        if (!source || source.presentation.backgroundImage === outfit.presentation?.backgroundImage) return outfit.presentation?.visualTemplate
+          ? { ...outfit, elements: (outfit.elements ?? []).map((element) => ({ ...element, locked: element.locked ?? true })) }
+          : outfit;
+        const elements: BoardElement[] = source.children.filter((child) => child.kind === 'text').map((child) => ({
+          id: crypto.randomUUID(), type: 'text', x: child.x, y: child.y, width: child.width, height: child.height,
+          content: child.content, textPreset: child.textPreset, textSize: child.textSize, textAlign: child.textAlign, color: child.color,
+          fontFamily: child.fontFamily, fontSize: child.fontSize, fontWeight: child.fontWeight, fontStyle: child.fontStyle,
+          letterSpacing: child.letterSpacing, lineHeight: child.lineHeight, locked: true,
+        }));
+        return { ...outfit, presentation: structuredClone(source.presentation), styleOverrides: source.styleOverrides ? structuredClone(source.styleOverrides) : outfit.styleOverrides, elements };
+      }),
+    });
+    }
   } catch {
-    // Standard silent fallback
+    // Recovery is explicit: keep original bytes and disable automatic writes.
+    failedBoardRecovery = true;
   }
 
+  failedBoardRecovery = true;
   return emptyBoard;
 };
 
@@ -319,7 +394,8 @@ const sharedCollectionFromLocation = (): SharedCollection<Board> | null => {
 };
 
 const mergeSavedUserSettings = (saved: string): UserSettings => {
-  return { ...defaultSettings, ...JSON.parse(saved) };
+  const preferences = JSON.parse(saved);
+  return { ...defaultSettings, ...preferences, ...(preferences.conversionDefaultVersion === 1 ? {} : { convertItemPrices: true, conversionDefaultVersion: 1 }) };
 };
 
 const loadUserSettings = (): UserSettings => {
@@ -377,30 +453,20 @@ const priceBand = (value: number | null, currency = 'USD', preferredCurrency = '
   return `${lowerFmt}–${upperFmt}`;
 };
 
-const convertKnownCurrencyAmount = (
-  amount: number,
-  fromCurrency: string,
-  toCurrency: string,
-  rates?: Record<string, number>,
-): number => {
-  // A known price never needs exchange-rate data when no currency conversion is required.
-  if (fromCurrency === toCurrency) return amount;
-  return convertCurrencyAmount(amount, fromCurrency, toCurrency, rates);
-};
-
 const itemPriceLabel = (item: Item, preferredCurrency: string, convertItemPrices = false, rates?: Record<string, number>): string => {
   if (!hasValidProductPrice(item.price, item.currency)) return item.isLoading ? 'Still looking…' : 'Price unavailable';
   const itemCurrency = item.currency || preferredCurrency;
   if (convertItemPrices && itemCurrency !== preferredCurrency) {
-    const convertedPrice = convertKnownCurrencyAmount(item.price, itemCurrency, preferredCurrency, rates);
-    if (!Number.isFinite(convertedPrice)) return 'Currency conversion unavailable';
+    const rate = priceRate(item, preferredCurrency, rates);
+    const convertedPrice = item.price * rate;
+    if (!Number.isFinite(convertedPrice)) return formatCurrency(item.price, itemCurrency, preferredCurrency) + ' (original)';
     if (item.priceEstimated && Number.isFinite(item.estimateLow) && Number.isFinite(item.estimateHigh)) {
-      const convertedLow = convertKnownCurrencyAmount(item.estimateLow!, itemCurrency, preferredCurrency, rates);
-      const convertedHigh = convertKnownCurrencyAmount(item.estimateHigh!, itemCurrency, preferredCurrency, rates);
-      if (![convertedLow, convertedHigh].every(Number.isFinite)) return 'Currency conversion unavailable';
+      const convertedLow = item.estimateLow! * rate;
+      const convertedHigh = item.estimateHigh! * rate;
+      if (![convertedLow, convertedHigh].every(Number.isFinite)) return `Est. ${formatCurrency(convertedPrice, preferredCurrency, preferredCurrency)}`;
       return `Est. ${formatCurrency(convertedLow, preferredCurrency, preferredCurrency)}–${formatCurrency(convertedHigh, preferredCurrency, preferredCurrency)}`;
     }
-    return `${item.priceEstimated ? 'Est. ' : ''}${formatCurrency(convertedPrice, preferredCurrency, preferredCurrency)}`;
+    return `Est. ${formatCurrency(convertedPrice, preferredCurrency, preferredCurrency)}`;
   }
   if (item.priceEstimated && Number.isFinite(item.estimateLow) && Number.isFinite(item.estimateHigh)) {
     return `Est. ${formatCurrency(item.estimateLow!, itemCurrency, itemCurrency)}–${formatCurrency(item.estimateHigh!, itemCurrency, itemCurrency)}`;
@@ -411,43 +477,15 @@ const itemPriceLabel = (item: Item, preferredCurrency: string, convertItemPrices
 };
 
 const priceSummary = (items: Item[], preferredCurrency: string, rates?: Record<string, number>) => {
-  let total = 0;
-  let low = 0;
-  let high = 0;
-  let estimated = false;
-  let banded = false;
-  let missing = 0;
-  let conversionMissing = false;
   const unique = new Map<string, Item>();
   productItems(items).forEach((item) => unique.set(item.sourceUrl.trim().toLowerCase() || `item:${item.id}`, item));
-  const relevantItems = [...unique.values()];
-  const verifiedPriceItems = itemsWithVerifiedPrices(relevantItems);
-  missing = relevantItems.length - verifiedPriceItems.length;
-  verifiedPriceItems.forEach((item) => {
-    const currency = item.currency || preferredCurrency;
-    const bounded = Boolean(item.priceEstimated) && Number.isFinite(item.estimateLow) && Number.isFinite(item.estimateHigh);
-    const legacyBand = Boolean(item.priceEstimated) && !bounded && !/reference/i.test(item.priceReference ?? '');
-    const convertedTotal = convertKnownCurrencyAmount(item.price, currency, preferredCurrency, rates);
-    const convertedLow = convertKnownCurrencyAmount(bounded ? item.estimateLow! : legacyBand ? Math.max(0, item.price * 0.82) : item.price, currency, preferredCurrency, rates);
-    const convertedHigh = convertKnownCurrencyAmount(bounded ? item.estimateHigh! : legacyBand ? item.price * 1.18 : item.price, currency, preferredCurrency, rates);
-    if (![convertedTotal, convertedLow, convertedHigh].every(Number.isFinite)) { conversionMissing = true; return; }
-    total += convertedTotal;
-    low += convertedLow;
-    high += convertedHigh;
-    estimated = estimated || Boolean(item.priceEstimated) || currency !== preferredCurrency;
-    banded = banded || bounded || legacyBand;
-  });
-  return {
-    value: conversionMissing ? 'Currency conversion unavailable' : relevantItems.length - missing > 0
-      ? banded
-        ? `${formatCurrency(Math.floor(low), preferredCurrency, preferredCurrency)}–${formatCurrency(Math.ceil(high), preferredCurrency, preferredCurrency)}`
-        : formatCurrency(total, preferredCurrency, preferredCurrency)
-      : missing ? 'Price unavailable' : formatCurrency(0, preferredCurrency, preferredCurrency),
-    estimated,
-    missing,
-    amount: total,
-    conversionMissing,
-  };
+  const summary = summarizeProductCosts([...unique.values()], preferredCurrency, rates);
+  const formatted = (amount: number, code: string) => `${formatCurrency(amount, code, code)} ${code}`;
+  const segments = [
+    ...(summary.convertedCount || !summary.missing && !summary.conversionMissing ? [formatted(summary.amount, preferredCurrency)] : []),
+    ...Object.entries(summary.nativeSubtotals).map(([code, amount]) => formatted(amount, code)),
+  ];
+  return { ...summary, value: segments.length ? `${summary.estimated ? 'Est. ' : ''}${segments.join(' + ')}` : 'Price unavailable' };
 };
 
 const spentSummary = (items: Item[], preferredCurrency: string, rates?: Record<string, number>) => priceSummary(
@@ -458,7 +496,7 @@ const spentSummary = (items: Item[], preferredCurrency: string, rates?: Record<s
   rates,
 );
 
-const trackerAmount = (summary: ReturnType<typeof priceSummary>, currency: string) => summary.conversionMissing ? summary.value : `${summary.value} ${currency}`;
+const trackerAmount = (summary: ReturnType<typeof priceSummary>, _currency: string) => summary.value;
 
 const visualMatchPrice = (match: VisualMatch, preferredCurrency: string): string => {
   if (match.priceStatus === 'checking') return 'Checking price…';
@@ -529,8 +567,8 @@ const brandPriceEstimate = (title: string, brand: string, sourceUrl: string): nu
 
 const normaliseProductUrl = (value: string): string => {
   const text = value.trim().replace(/^[[(<{]+/, '').replace(/[\])}>.,;]+$/, '');
-  if (/^https?:\/\//i.test(text)) return text;
-  return /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:[/?#].*)?$/i.test(text) ? `https://${text}` : '';
+  const candidate = /^https?:\/\//i.test(text) ? text : /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:[/?#].*)?$/i.test(text) ? `https://${text}` : '';
+  try { const parsed = new URL(candidate); return ['http:', 'https:'].includes(parsed.protocol) && parsed.hostname && !parsed.username && !parsed.password ? candidate : ''; } catch { return ''; }
 };
 
 const pastedUrls = (value: string): string[] => {
@@ -550,10 +588,15 @@ const cardProductTitle = (item: Item): string => {
 };
 
 const productLink = (value: string): string => normaliseProductUrl(value);
-const floatingPosition = (x: number, y: number, width: number, height: number) => ({
-  left: Math.max(12, Math.min(x, window.innerWidth - width - 12)),
-  top: Math.max(12, Math.min(y, window.innerHeight - height - 12)),
-});
+const floatingPosition = (x: number, y: number, width: number, height: number) => {
+  const v = window.visualViewport;
+  const l = v?.offsetLeft ?? 0, t = v?.offsetTop ?? 0;
+  const w = v?.width ?? window.innerWidth, h = v?.height ?? window.innerHeight;
+  const availableWidth = Math.max(0, w - 24), availableHeight = Math.max(0, h - 24);
+  const left=Math.max(l+12,Math.min(x,l+w-Math.min(width,availableWidth)-12));
+  const top=Math.max(t+12,Math.min(y,t+h-Math.min(height,availableHeight)-12));
+  return {left,top,maxWidth:Math.max(0,l+w-left-12),maxHeight:Math.max(0,t+h-top-12)};
+};
 const isDirectImageUrl = (value: string): boolean => /\.(?:png|jpe?g|webp|gif|avif|svg)(?:[?#]|$)/i.test(value);
 const displayedImage = (value: string): string => /^https?:\/\//i.test(value) ? `/api/image-proxy?url=${encodeURIComponent(value)}` : value;
 const productPlaceholder = (title: string): string => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="360" viewBox="0 0 320 360"><rect width="320" height="360" fill="#f5f0e9"/><rect x="20" y="20" width="280" height="320" rx="14" fill="#fffaf4" stroke="#ddd2c5"/><path d="M133 156l27-38 27 38m-27-38v97m-80 0h160" stroke="#b4a38f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><text x="160" y="258" text-anchor="middle" font-family="DM Sans,Arial,sans-serif" font-size="16" fill="#766b5e">Preview unavailable</text><text x="160" y="285" text-anchor="middle" font-family="DM Sans,Arial,sans-serif" font-size="12" fill="#9a8e80">Open product link for photos</text></svg>`)}`;
@@ -621,16 +664,10 @@ const alternativeSearches = (item: Item, preferredCurrency: string) => {
   };
 };
 
-const fileToDataUrl = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('The image file could not be read.'));
-    reader.readAsDataURL(file);
-  });
 
-const itemScale = (item: Item) => Math.min(2, Math.max(0.75, item.scale ?? 1));
+const itemScale = (item: Item) => Math.min(8, Math.max(Number.EPSILON, Number.isFinite(item.scale) ? item.scale! : 1));
 const itemCardWidth = (item: Item, outfit?: Outfit) => {
+  if (item.cardSize) return item.cardSize.width;
   if (item.templateCardSize) return item.templateCardSize.width;
   const preset = resolveItemPresentation(outfit?.presentation, item.presentation).preset;
   if (outfit?.presentation?.templateId === 'moodboard') return 276;
@@ -641,6 +678,7 @@ const itemCardWidth = (item: Item, outfit?: Outfit) => {
   return cardWidth;
 };
 const itemArtworkHeight = (item: Item, outfit?: Outfit) => {
+  if (item.cardSize) return item.cardSize.imageHeight;
   if (item.templateCardSize) return item.templateCardSize.imageHeight;
   const preset = resolveItemPresentation(outfit?.presentation, item.presentation).preset;
   if (outfit?.presentation?.templateId === 'moodboard') return 330;
@@ -653,10 +691,13 @@ const itemArtworkHeight = (item: Item, outfit?: Outfit) => {
   if (preset === 'editorial') return 272;
   return 244;
 };
-const itemHeight = (item: Item, heights: LayoutSizes, outfit?: Outfit) => heights[`item:${item.id}`] ?? Math.max(300, itemArtworkHeight(item, outfit) * itemScale(item) + 120);
+const itemHeight = (item: Item, heights: LayoutSizes, outfit?: Outfit) => item.cardSize?.height !== undefined ? item.cardSize.height * itemScale(item) : heights[`item:${item.id}`] ?? Math.max(48, itemArtworkHeight(item, outfit) * itemScale(item) + 120);
 
 const getOutfitBounds = (outfit: Outfit, items: Item[], heights: LayoutSizes = {}) => {
   const members = items.filter((item) => outfit.itemIds.includes(item.id));
+  if (outfit.customLeft !== undefined && outfit.customTop !== undefined && (outfit.presentation?.layeredTemplate || (outfit.customWidth !== undefined && outfit.customHeight !== undefined))) {
+    return { left: outfit.customLeft, top: outfit.customTop, width: outfit.customWidth ?? 735, height: outfit.customHeight ?? 920, members };
+  }
   const elementWidth = Math.max(0, ...(outfit.elements ?? []).map((element) => element.x + element.width + 28));
   const elementHeight = Math.max(0, ...(outfit.elements ?? []).map((element) => element.y + element.height + 48));
   if (!members.length) return outfit.customLeft === undefined || outfit.customTop === undefined ? null : {
@@ -678,6 +719,30 @@ const getOutfitBounds = (outfit: Outfit, items: Item[], heights: LayoutSizes = {
     members,
   };
 };
+
+function publicSnapshot(board:Board,p:SharePrivacy,heights:LayoutSizes={},currency='USD',convert=false,rates?:Record<string,number>):PublicShareSnapshot {
+  const parents=new Map(board.outfits.flatMap(o=>o.itemIds.map(id=>[id,o] as const)));
+  return sanitizeShareSnapshot({version:1,title:p.title,owner:p.owner,page:board.canvasSize??DEFAULT_CANVAS_SIZE,allowCopy:p.allowCopy,
+    ...(p.total?{total:priceSummary(board.items,currency,rates).value}:{}),
+    boards:board.outfits.flatMap(o=>{const b=getOutfitBounds(o,board.items,heights);if(!b)return [];const style=resolveBoardStyle(o.presentation,o.styleOverrides);return [{id:o.id,name:o.name,rect:{x:b.left,y:b.top,width:b.width,height:b.height},color:style.backgroundColor??o.presentation?.customBackgroundColor??({paper:'#f8f5ef',white:'#ffffff',blush:'#f5e3e4',cream:'#fff2db',grey:'#eeefed',charcoal:'#383838',sage:'#dce5d8',blue:'#dceaf4',lavender:'#eae3f4',yellow:'#fff5cc'}[o.presentation?.backgroundPreset??'paper']),border:style.borderColor??o.color,backgroundImage:o.presentation?.backgroundImage,...(visibility(p.allBoardPrices,p.boardPrices,o.id)?{total:priceSummary(b.members,currency,rates).value}:{}),elements:(o.elements??[]).map(e=>({id:e.id,type:e.type,rect:{x:e.x,y:e.y,width:e.width,height:e.height},rotation:e.rotation,z:e.zIndex,content:e.content,imageUrl:e.imageUrl,color:e.color,fill:e.textFrameFill,fontSize:e.fontSize??20*(e.textScale??1),fontWeight:e.fontWeight,align:e.textAlign,shape:e.shape}))}];}),
+    items:board.items.map(i=>{const o=parents.get(i.id),style=resolveItemPresentation(o?.presentation,i.presentation),scale=itemScale(i),showName=visibility(p.allNames,p.itemNames,i.id),showPrice=visibility(p.allItemPrices,p.itemPrices,i.id);return {id:i.id,parentId:o?.id,rect:{x:i.x,y:i.y,width:itemCardWidth(i,o)*scale,height:itemHeight(i,heights,o)},artHeight:itemArtworkHeight(i,o)*scale,imageUrl:i.imageUrl,link:productLink(i.sourceUrl),...(showName?{name:cardProductTitle(i)}:{}),...(showPrice&&!i.placeholder?{priceLabel:itemPriceLabel(i,currency,convert,rates),...(!i.priceEstimated&&hasValidProductPrice(i.price,i.currency)?{price:i.price,currency:i.currency}:{})}:{}),...(p.bought&&i.bought?{bought:true}:{}),placeholder:Boolean(i.placeholder),fit:style.imageFit,shape:style.shape,textColor:style.textColor};}),
+    sections:(board.sections??[]).map(s=>({id:s.id,title:s.title,rect:{x:s.x,y:s.y,width:s.width,height:s.height}}))});
+}
+
+export const legacyPublicSnapshot=(id:string):PublicShareSnapshot|null=>{const old=loadSharedCollections()[id];return old?publicSnapshot(old.canvas,defaultSharePrivacy(old.title)):null;};
+
+function appendPublicCopy(current:Board,snapshot:PublicShareSnapshot):Board|null {
+  if(!snapshot.allowCopy||current.locked)return null;
+  const group=union([...snapshot.boards.map(b=>b.rect),...snapshot.items.map(i=>i.rect),...snapshot.sections.map(s=>s.rect)]);if(!group)return null;
+  const occupied=[...current.items.map(i=>({x:i.x,y:i.y,width:itemCardWidth(i,current.outfits.find(o=>o.itemIds.includes(i.id)))*itemScale(i),height:itemHeight(i,{},current.outfits.find(o=>o.itemIds.includes(i.id)))})),...current.outfits.flatMap(o=>{const b=getOutfitBounds(o,current.items);return b?[{x:b.left,y:b.top,width:b.width,height:b.height}]:[];}),...(current.sections??[])];
+  let page={x:0,y:0,...(current.canvasSize??DEFAULT_CANVAS_SIZE)};let position=findOpenPlacement({x:24,y:24},group,page,occupied,24);
+  if(!position){page={x:0,y:0,...MAX_CANVAS_SIZE};position=findOpenPlacement({x:24,y:24},group,page,occupied,24);}if(!position)return null;
+  const dx=position.x-group.x,dy=position.y-group.y;const ids=new Map(snapshot.items.map(i=>[i.id,crypto.randomUUID()]));
+  const items:Item[]=snapshot.items.map(i=>({id:ids.get(i.id)!,title:i.name??'Product',brand:'',sourceUrl:i.link??'',imageUrl:i.imageUrl??'',price:i.price??null,currency:i.currency??'',color:'',size:'',colorOptions:[],sizeOptions:[],availability:'',notes:'',unsure:false,x:i.rect.x+dx,y:i.rect.y+dy,createdAt:new Date().toISOString(),cardSize:{width:i.rect.width,height:i.rect.height,imageHeight:i.artHeight},scale:1,locked:false,bought:false,presentation:{showName:Boolean(i.name),showPrice:i.price!==undefined,imageFit:i.fit},...(i.placeholder?{placeholder:{label:i.name??'Add product'}}:{})}));
+  const outfits:Outfit[]=snapshot.boards.map(b=>({id:crypto.randomUUID(),name:b.name,itemIds:snapshot.items.filter(i=>i.parentId===b.id).map(i=>ids.get(i.id)!),budget:null,customLeft:b.rect.x+dx,customTop:b.rect.y+dy,customWidth:b.rect.width,customHeight:b.rect.height,preserveWhenEmpty:true,styleOverrides:{backgroundColor:b.color,borderColor:b.border},presentation:{backgroundImage:b.backgroundImage,layoutPreset:'freeform'},elements:b.elements.map(e=>({id:crypto.randomUUID(),type:e.type as BoardElement['type'],x:e.rect.x,y:e.rect.y,width:e.rect.width,height:e.rect.height,rotation:e.rotation,zIndex:e.z,content:e.content,imageUrl:e.imageUrl,color:e.color,textFrameFill:e.fill,fontSize:e.fontSize,fontWeight:e.fontWeight,textAlign:e.align,shape:e.shape as BoardElement['shape'],locked:false}))}));
+  const sections:CanvasSection[]=snapshot.sections.map(s=>({id:crypto.randomUUID(),title:s.title,x:s.rect.x+dx,y:s.rect.y+dy,width:s.rect.width,height:s.rect.height,style:'outline',boardIds:outfits.filter((_,index)=>contains(s.rect,snapshot.boards[index].rect)).map(b=>b.id),itemIds:snapshot.items.filter(i=>!i.parentId&&contains(s.rect,i.rect)).map(i=>ids.get(i.id)!)}));
+  return {...current,items:[...current.items,...items],outfits:[...current.outfits,...outfits],sections:[...(current.sections??[]),...sections],canvasSize:{width:page.width,height:page.height}};
+}
 
 const positionForBoardItem = (outfit: Outfit, items: Item[], incoming: Item, heights: LayoutSizes): PointerPosition => {
   const members = items.filter((item) => outfit.itemIds.includes(item.id));
@@ -711,16 +776,34 @@ const positionForBoardItem = (outfit: Outfit, items: Item[], incoming: Item, hei
   return { x: baseX, y: Math.max(...members.map((item) => item.y + itemHeight(item, heights, outfit))) + 60 };
 };
 
-export const App = () => {
-  const [board, setBoard] = useState<Board>(loadBoard);
+export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) => {
+  const [initialBoards] = useState(() => { const creator = loadBoard(savedTemplates); return { creator, visitor: visitorBoardSnapshot(creator) }; });
+  const devToolsEnabled = import.meta.env.VITE_CURA_ROLE_PREVIEW === 'true';
+  const initialRole = devToolsEnabled ? 'visitor' : 'creator';
+  const [history, dispatchHistory] = useReducer(changeHistory, initialBoards[initialRole], initialHistory);
+  const board = history.board;
+  const historyGroup = useRef(0);
+  const commitBoard = (value: Board) => dispatchHistory({ type: 'reset', board: value });
+  const [devView, setDevView] = useState<'creator' | 'visitor' | 'customizing'>(initialRole);
+  const devViewRef = useRef<'creator' | 'visitor' | 'customizing'>(initialRole);
+  const creatorBoardRef = useRef<Board | null>(structuredClone(initialBoards.creator));
+  const visitorSnapshotRef = useRef<Board | null>(structuredClone(initialBoards.visitor));
+  const setBoard = (update: React.SetStateAction<Board>) => {
+    if (devViewRef.current !== 'visitor') dispatchHistory({ type: 'edit', update: current => respectCanvasLocks(current, typeof update === 'function' ? update(current) : update), group: historyGroup.current });
+  };
+  const setBoardSystem = (update: (b:Board)=>Board) => { if (devViewRef.current !== 'visitor') dispatchHistory({type:'system',update}); };
   const [userSettings, setUserSettings] = useState<UserSettings>(loadUserSettings);
   const [importQuota, setImportQuota] = useState<ImportQuotaState>(loadImportQuota);
   const [quotaPrompt, setQuotaPrompt] = useState<QuotaPrompt | null>(null);
-  const [viewport, setViewport] = useState<Viewport>({ x: 120, y: 64, zoom: 1 });
+  const [viewport, setViewport] = useState<Viewport>(() => compactCanvas(window.innerWidth, window.innerHeight) && window.matchMedia('(pointer: coarse)').matches ? { x: 24, y: 64, zoom: 1.35 } : { x: 120, y: 64, zoom: 1 });
   const viewportRef = useRef(viewport);
   const [canvasSelection, setCanvasSelection] = useState<CanvasSelection>(emptyCanvasSelection);
   const [canvasActionAnnouncement, setCanvasActionAnnouncement] = useState('');
   const selectedIds = canvasSelection.itemIds;
+  const responsiveLayoutRef = useRef<ResponsiveLayout>({ page: {x:0,y:0,...DEFAULT_CANVAS_SIZE}, targets: [] });
+  const responsiveSelectionRef = useRef<string|null>(null);
+  const [focusedLayoutId, setFocusedLayoutId] = useState('');
+  const reflowTimerRef = useRef<number>(0);
   const selectedBoardIds = canvasSelection.boardIds;
   const activeSectionId = canvasSelection.sectionIds[0] ?? null;
   const resolveSelectionUpdate = (current: string[], update: string[] | ((current: string[]) => string[])) => typeof update === 'function' ? update(current) : update;
@@ -737,11 +820,16 @@ export const App = () => {
     setCanvasActionAnnouncement('');
     window.setTimeout(() => setCanvasActionAnnouncement(message), 0);
   };
+  const showCanvasNotice=(message:string)=>{
+    announceCanvasAction(message);
+    setProcessingLabel(message);
+    window.setTimeout(()=>setProcessingLabel(current=>current===message?null:current),2800);
+  };
   const [itemDetailsOpenId, setItemDetailsOpenId] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<'details' | 'look'>('details');
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [replacingPlaceholderId, setReplacingPlaceholderId] = useState<string | null>(null);
-  const [placeholderDraft, setPlaceholderDraft] = useState({ url: '', title: '', brand: '', price: '', imageUrl: '' });
+  const [placeholderDraft, setPlaceholderDraft] = useState({ url: '', title: '', brand: '', price: '', currency: 'USD', imageUrl: '' });
   const [layoutChoice, setLayoutChoice] = useState<LayoutPreset>('freeform');
   const [activeOutfitId, setActiveOutfitId] = useState<string | null>(null);
   const [boardSelectionOpen, setBoardSelectionOpen] = useState(false);
@@ -750,9 +838,19 @@ export const App = () => {
   const [sectionMobileEditorId, setSectionMobileEditorId] = useState<string | null>(null);
   const [renamingOutfitId, setRenamingOutfitId] = useState<string | null>(null);
   const [outfitNameDraft, setOutfitNameDraft] = useState('');
+  const outfitTitleInputRef=useRef<HTMLInputElement>(null);
+  const titleEditRef=useRef<TitleEdit|null>(null);
+  useLayoutEffect(()=>{
+    if (renamingOutfitId) { outfitTitleInputRef.current?.focus({preventScroll:true}); outfitTitleInputRef.current?.select(); }
+    else titleEditRef.current=null;
+  },[renamingOutfitId]);
   const [selectedBoardElement, setSelectedBoardElement] = useState<BoardElementTarget | null>(null);
   const [boardElementInspectorOpen, setBoardElementInspectorOpen] = useState(false);
+  const [inlineTextEdit, setInlineTextEdit] = useState<{ outfitId: string; elementId: string; x: number; y: number } | null>(null);
+  const inlineTextOriginal = useRef<BoardElement | null>(null);
+  const [textMenu, setTextMenu] = useState<{ outfitId: string; elementId: string; x: number; y: number } | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  const [addDestinationId,setAddDestinationId]=useState('');
   const [isManual, setIsManual] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSizingOpen, setIsSizingOpen] = useState(false);
@@ -761,19 +859,27 @@ export const App = () => {
   const [savedCollections, setSavedCollections] = useState<SavedCollectionReference[]>(loadSavedCollectionReferences);
   const [isSavedCollectionsOpen, setIsSavedCollectionsOpen] = useState(false);
   const [lastShareLink, setLastShareLink] = useState('');
+  const [sharePanelOpen,setSharePanelOpen]=useState(false);
+  const shareStripRef=useRef<HTMLDivElement|null>(null);
   const [confirmClearBoard, setConfirmClearBoard] = useState(false);
   const [isClosetOpen, setIsClosetOpen] = useState(false);
   const [closetCategory, setClosetCategory] = useState<string>('All');
   const [draft, setDraft] = useState(blankDraft);
   const [processingLabel, setProcessingLabel] = useState<string | null>(null);
+  useEffect(()=>{if(new URLSearchParams(location.search).get('copy-share')!=='1')return;let snapshot:PublicShareSnapshot;try{const raw=sessionStorage.getItem(SHARE_COPY_KEY);if(!raw)return;snapshot=sanitizeShareSnapshot(JSON.parse(raw));}catch{return;}sessionStorage.removeItem(SHARE_COPY_KEY);window.history.replaceState(null,'',location.pathname);const next=appendPublicCopy(board,snapshot);if(next){setBoard(next);setProcessingLabel('Editable copy added to your canvas.');}else setProcessingLabel('Could not fit the copy. Your existing canvas was not changed.');},[]);
   const [alternativeItemId, setAlternativeItemId] = useState<string | null>(null);
   const [matchPicker, setMatchPicker] = useState<MatchPicker | null>(null);
   const [imageIntentPicker, setImageIntentPicker] = useState<ImageIntentPicker | null>(null);
   const [pieceSearchReview, setPieceSearchReview] = useState<PieceSearchReview | null>(null);
   const [quickAdd, setQuickAdd] = useState<QuickAdd | null>(null);
+  const [quickAddError, setQuickAddError] = useState('');
+  const [, refreshOverlayViewport] = useState(0);
+  useEffect(()=>{const refresh=()=>refreshOverlayViewport(n=>n+1);window.addEventListener('resize',refresh);window.visualViewport?.addEventListener('resize',refresh);window.visualViewport?.addEventListener('scroll',refresh);return()=>{window.removeEventListener('resize',refresh);window.visualViewport?.removeEventListener('resize',refresh);window.visualViewport?.removeEventListener('scroll',refresh);};},[]);
   const [selectionMenu, setSelectionMenu] = useState<SelectionMenu | null>(null);
   const [itemMenu, setItemMenu] = useState<ItemMenu | null>(null);
   const [boardMenu, setBoardMenu] = useState<BoardMenu | null>(null);
+  const [contextInput,setContextInput] = useState<'pointer'|'touch'>('pointer');
+  const sheetSwipeRef = useRef<{id:number;y:number}|null>(null);
   const [imagePicker, setImagePicker] = useState<ImagePicker | null>(null);
   const [selectionBox, setSelectionBox] = useState<SelectionState | null>(null);
   const [budgetEditorId, setBudgetEditorId] = useState<string | null>(null);
@@ -782,19 +888,43 @@ export const App = () => {
   const [budgetError, setBudgetError] = useState('');
   const [addUrlError, setAddUrlError] = useState('');
   const [editProductUrlError, setEditProductUrlError] = useState('');
-  const [showPrices, setShowPrices] = useState(true);
+  const showPrices = true;
   const [exchangeRates, setExchangeRates] = useState<Record<string, number>>(loadExchangeRateCache);
+  const rateMetaRef = useRef<string | undefined>((() => { try { const cache = JSON.parse(window.localStorage.getItem(exchangeRateCacheKey) ?? 'null'); return cache?.updatedAt ?? (cache?.savedAt ? new Date(cache.savedAt).toISOString() : undefined); } catch { return undefined; } })());
+  const rateRequestRef = useRef<Promise<void> | null>(null);
+  const rateFetchAtRef = useRef(0);
+  const refreshImportRates = () => {
+    if (rateRequestRef.current) return rateRequestRef.current;
+    if (Date.now() - rateFetchAtRef.current < 60 * 60_000) return Promise.resolve();
+    const pending = (async () => {
+      try {
+        const response = await fetch('/api/exchange-rates', { signal: AbortSignal.timeout(10_000) });
+        if (!response.ok) return;
+        const data = await response.json();
+        const snapshot = snapshotRates(data?.rates, data?.updatedAt);
+        if (!snapshot) return;
+        rateMetaRef.current = snapshot.asOf; rateFetchAtRef.current = Date.now();
+        setExchangeRates(snapshot.rates);
+        window.localStorage.setItem(exchangeRateCacheKey, JSON.stringify({ savedAt: Date.now(), rates: snapshot.rates, updatedAt: snapshot.asOf }));
+      } catch { /* Retain any cached rates and native currency totals. */ }
+      finally { rateRequestRef.current = null; }
+    })();
+    rateRequestRef.current = pending; return pending;
+  };
   const [deletionRequest, setDeletionRequest] = useState<DeletionRequest | null>(null);
-  const [detachIntent, setDetachIntent] = useState<DetachIntent | null>(null);
+  const [dropPreview,setDropPreview] = useState<DropPreview|null>(null);
+  const [externalDropTarget,setExternalDropTarget]=useState<string|null>(null);
   const [neverAskBulkDelete, setNeverAskBulkDelete] = useState(false);
+  const [editingMode, setEditingMode] = useState(initialRole === 'creator');
+  const [externalLinkItemId, setExternalLinkItemId] = useState<string | null>(null);
+  const [neverAskExternalLink, setNeverAskExternalLink] = useState(false);
   const [quickAddUrl, setQuickAddUrl] = useState('');
+  const [clipboard, setClipboard] = useState<{items:Item[];rects:Rect[];cut:boolean}|null>(null);
   const [isPanning, setIsPanning] = useState(false);
-  const [canvasMode, setCanvasMode] = useState<CanvasMode>(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? 'pan' : 'select');
+  const [canvasMode, setCanvasMode] = useState<CanvasMode>('select');
   const navigationMode = canvasMode === 'pan';
-  const multiSelectMode = canvasMode === 'select';
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
   const setNavigationMode = (enabled: boolean) => setCanvasMode(enabled ? 'pan' : 'select');
-  const setMultiSelectMode = (enabled: boolean) => setCanvasMode(enabled ? 'select' : 'pan');
-  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [layoutHeights, setLayoutHeights] = useState<LayoutSizes>({});
   const appShellRef = useRef<HTMLElement>(null);
   const lastOutsideSurfaceFocusRef = useRef<HTMLElement | null>(null);
@@ -802,8 +932,6 @@ export const App = () => {
   const lastAccessibleSurfaceVersionRef = useRef('');
   const boardRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
-  const workspaceMenuRef = useRef<HTMLDivElement>(null);
-  const detachIntentRef = useRef<DetachIntent | null>(null);
   const importQuotaRef = useRef(importQuota);
   const pendingImportKeysRef = useRef(new Set<string>());
   const panRef = useRef<PointerPosition | null>(null);
@@ -812,6 +940,8 @@ export const App = () => {
   const pinchGestureRef = useRef<PinchGesture | null>(null);
   const longPressRef = useRef<{ timer: number; target: HTMLElement; start: PointerPosition; pointerId: number } | null>(null);
   const longPressTriggeredRef = useRef(false);
+  const suppressGestureClickUntilRef=useRef(0);
+  const lastItemPointerTypeRef = useRef('mouse');
   const wheelPanRef = useRef({ x: 0, y: 0 });
   const wheelFrameRef = useRef<number | null>(null);
   const wheelCommitTimerRef = useRef<number | null>(null);
@@ -822,22 +952,28 @@ export const App = () => {
   const panFrameRef = useRef<number | null>(null);
   const selectionFrameRef = useRef<number | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const dragPreviewFrameRef=useRef<number|null>(null);
   const resizeRef = useRef<ResizeState | null>(null);
   const outfitResizeRef = useRef<OutfitResizeState | null>(null);
+  const boardResizeFrameRef=useRef<number|null>(null);
   const outfitDragRef = useRef<OutfitDragState | null>(null);
   const sectionDragRef = useRef<{ id: string; start: PointerPosition; snapshot: ReturnType<typeof sectionSnapshot> } | null>(null);
-  const sectionResizeRef = useRef<{ id: string; start: PointerPosition; width: number; height: number } | null>(null);
+  const sectionResizeRef = useRef<{ id:string; start:PointerPosition; rect:Rect; content:Rect|null; corner:'nw'|'ne'|'sw'|'se' } | null>(null);
   const sectionTapRef = useRef<{ id: string; at: number } | null>(null);
-  const outfitTapRef = useRef<{ id: string; at: number } | null>(null);
-  const itemTapRef = useRef<{ id: string; at: number } | null>(null);
+  const productTapRef = useRef<{ id: string; at: number } | null>(null);
+  const cameraAreaRef=useRef<Rect|null>(null);
   if (!panRef.current && !pinchGestureRef.current && wheelFrameRef.current === null && wheelCommitTimerRef.current === null) viewportRef.current = viewport;
   const writeWorldViewport = (next: Viewport) => {
-    viewportRef.current = next;
+    const page = board.canvasSize ?? DEFAULT_CANVAS_SIZE;
+    const bounds=cameraAreaRef.current?undefined:boardRef.current?.getBoundingClientRect();
+    const area=cameraAreaRef.current??(bounds?responsiveAreaRef.current(bounds):null);
+    const clamped = area ? clampCameraToPage(next, area, page) : next;
+    viewportRef.current = clamped;
     const world = worldRef.current;
     if (!world) return;
-    world.style.setProperty('--world-x', `${next.x}px`);
-    world.style.setProperty('--world-y', `${next.y}px`);
-    world.style.setProperty('--world-zoom', String(next.zoom));
+    world.style.setProperty('--world-x', `${clamped.x}px`);
+    world.style.setProperty('--world-y', `${clamped.y}px`);
+    world.style.setProperty('--world-zoom', String(clamped.zoom));
   };
   const flushPanFrame = () => {
     if (panFrameRef.current !== null) window.cancelAnimationFrame(panFrameRef.current);
@@ -859,7 +995,13 @@ export const App = () => {
       setViewport(viewportRef.current);
     }, 90);
   };
-  useLayoutEffect(() => { writeWorldViewport(viewport); }, [viewport]);
+  useLayoutEffect(() => {
+    const bounds=boardRef.current?.getBoundingClientRect();
+    if(bounds)cameraAreaRef.current=responsiveAreaRef.current(bounds);
+    writeWorldViewport(viewport);
+    const actual=viewportRef.current;
+    if(actual.x!==viewport.x||actual.y!==viewport.y) setViewport(actual);
+  }, [viewport, board.canvasSize?.width, board.canvasSize?.height]);
   const canvasStartTargetRef = useRef<EventTarget | null>(null);
   const suppressSectionClickRef = useRef(false);
   const sectionGestureMovedRef = useRef(false);
@@ -868,8 +1010,26 @@ export const App = () => {
   const selectionRef = useRef<SelectionState | null>(null);
   const cropDrawRef = useRef<PointerPosition | null>(null);
   const itemMovedRef = useRef(false);
+  const importAttemptsRef = useRef(new Map<string,string>());
+  const importControllersRef = useRef(new Map<string,AbortController>());
   const enrichmentAttempts = useRef(new Set<string>());
   const enrichmentActive = useRef(0);
+
+  useEffect(() => {
+    if (board.locked || dragRef.current || resizeRef.current || outfitResizeRef.current || !board.outfits.some(o => o.fitGroupedContents && !o.locked)) return;
+    const changes = new Map<string, Rect>();
+    for (const outfit of board.outfits) {
+      if (!outfit.fitGroupedContents || outfit.clipContents || outfit.locked || outfit.presentation?.layeredTemplate || outfit.presentation?.visualTemplate) continue;
+      const bounds = getOutfitBounds(outfit, board.items, layoutHeights);
+      if (!bounds || !bounds.members.length) continue;
+      const frame = {x:bounds.left,y:bounds.top,width:bounds.width,height:bounds.height};
+      const cards = bounds.members.map(item => ({x:item.x,y:item.y,width:itemCardWidth(item,outfit)*itemScale(item),height:itemHeight(item,layoutHeights,outfit)}));
+      if (cards.every(card => contains(frame,card))) continue;
+      const next = fitContentFrame(cards, pageRect(), {top:8,right:8,bottom:8,left:8},frame);
+      if (next) changes.set(outfit.id,next);
+    }
+    if (changes.size) setBoardSystem(current => ({...current,outfits:current.outfits.map(o => { const r=changes.get(o.id); return r?{...o,customLeft:r.x,customTop:r.y,customWidth:r.width,customHeight:r.height}:o; })}));
+  }, [board.items, board.outfits, layoutHeights]);
 
   useLayoutEffect(() => {
     const canvas = boardRef.current;
@@ -903,16 +1063,28 @@ export const App = () => {
       shell.dataset.hover = window.matchMedia('(hover: hover)').matches ? 'capable' : 'none';
       shell.dataset.orientation = window.matchMedia('(orientation: portrait)').matches ? 'portrait' : 'landscape';
     };
-    const observer = new ResizeObserver(updateLayoutState);
+    const updateChrome=()=>{const bar=shell.querySelector('.topbar'); if(bar)shell.style.setProperty('--actual-topbar-bottom',bar.getBoundingClientRect().bottom+'px');};
+    const observer = new ResizeObserver(()=>{updateLayoutState();updateChrome();});
+    const header=shell.querySelector('.topbar'); if(header)observer.observe(header);
+    updateChrome();
     const updateKeyboardInset = () => {
       const visual = window.visualViewport;
+      const layoutHeight = window.innerHeight;
+      const visualHeight = visual?.height ?? layoutHeight;
+      const visualTop = visual?.offsetTop ?? 0;
       const focusedField = document.activeElement instanceof HTMLElement
         && Boolean(document.activeElement.closest('input, textarea, select, [contenteditable="true"]'));
-      const inset = focusedField && visual ? Math.max(0, window.innerHeight - visual.height - visual.offsetTop) : 0;
+      const inset = focusedField && visual ? Math.max(0, layoutHeight - visualHeight - visualTop) : 0;
+      shell.style.setProperty('--layout-viewport-height', `${layoutHeight}px`);
+      shell.style.setProperty('--visual-viewport-height', `${visualHeight}px`);
+      shell.style.setProperty('--visual-viewport-top', `${visualTop}px`);
       shell.style.setProperty('--virtual-keyboard-inset', `${inset}px`);
       if (inset > 0 && focusedField && visual) requestAnimationFrame(() => {
         const field = document.activeElement;
         if (!(field instanceof HTMLElement)) return;
+        // The quick paste panel already tracks the keyboard with fixed positioning.
+        // scrollIntoView here moves the visual viewport and makes the canvas jump.
+        if (field.closest('.quick-add, .add-product-modal')) return;
         const top = visual.offsetTop;
         const bottom = top + visual.height;
         const rect = field.getBoundingClientRect();
@@ -921,6 +1093,7 @@ export const App = () => {
     };
     observer.observe(shell);
     window.addEventListener('resize', updateLayoutState);
+    window.addEventListener('resize', updateKeyboardInset);
     window.visualViewport?.addEventListener('resize', updateKeyboardInset);
     window.visualViewport?.addEventListener('scroll', updateKeyboardInset);
     document.addEventListener('focusin', updateKeyboardInset);
@@ -929,9 +1102,11 @@ export const App = () => {
     window.matchMedia('(hover: hover)').addEventListener('change', updateLayoutState);
     window.matchMedia('(orientation: portrait)').addEventListener('change', updateLayoutState);
     updateLayoutState();
+    updateKeyboardInset();
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', updateLayoutState);
+      window.removeEventListener('resize', updateKeyboardInset);
       window.visualViewport?.removeEventListener('resize', updateKeyboardInset);
       window.visualViewport?.removeEventListener('scroll', updateKeyboardInset);
       document.removeEventListener('focusin', updateKeyboardInset);
@@ -945,10 +1120,10 @@ export const App = () => {
   const accessibleSurfaceOpen = Boolean(
     isAdding || replacingPlaceholderId || isSettingsOpen || isSizingOpen || budgetEditorId
     || deletionRequest || sharedCollection || templatePickerOpen || isSavedCollectionsOpen
-    || isClosetOpen || imagePicker || imageIntentPicker || pieceSearchReview || matchPicker,
+    || isClosetOpen || imagePicker || imageIntentPicker || pieceSearchReview || matchPicker || sharePanelOpen,
   );
   const accessibleSurfaceVersion = [
-    isAdding && 'add', replacingPlaceholderId && `replace:${replacingPlaceholderId}`,
+    sharePanelOpen && 'share', isAdding && 'add', replacingPlaceholderId && `replace:${replacingPlaceholderId}`,
     isSettingsOpen && 'settings', isSizingOpen && 'sizing', budgetEditorId && `budget:${budgetEditorId}`,
     deletionRequest && 'delete', sharedCollection?.id && `shared:${sharedCollection.id}`,
     templatePickerOpen && 'templates', isSavedCollectionsOpen && 'saved', isClosetOpen && 'purchases',
@@ -958,7 +1133,7 @@ export const App = () => {
     matchPicker?.itemId && `matches:${matchPicker.itemId}`,
   ].filter(Boolean).join('|');
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const app = appShellRef.current;
     if (!app) return;
     const surfaceChanged = accessibleSurfaceVersion !== lastAccessibleSurfaceVersionRef.current;
@@ -971,63 +1146,45 @@ export const App = () => {
           lastOutsideSurfaceFocusRef.current = active;
         }
       }
-      requestAnimationFrame(() => {
-        const surface = Array.from(app.querySelectorAll<HTMLElement>('[aria-modal="true"], .saved-collections-panel, .template-gallery, .closet-drawer'))
+      const surface = Array.from(app.querySelectorAll<HTMLElement>('[aria-modal="true"], .saved-collections-panel, .template-gallery, .closet-drawer'))
           .filter((element) => { const rect = element.getBoundingClientRect(); const style = getComputedStyle(element); return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden'; })
           .at(-1);
-        if (!surface || surface.contains(document.activeElement)) return;
+      if (surface && !surface.contains(document.activeElement)) {
         const firstControl = surface.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
         (firstControl ?? surface).focus({ preventScroll: true });
-      });
+      }
     } else if (!accessibleSurfaceOpen && accessibleSurfaceWasOpenRef.current) {
       const target = lastOutsideSurfaceFocusRef.current;
-      const fallback = app.querySelector<HTMLButtonElement>('.workspace-menu-trigger');
+      const fallback = app.querySelector<HTMLButtonElement>('.settings-icon-button');
       lastOutsideSurfaceFocusRef.current = null;
-      requestAnimationFrame(() => {
-        const returnTarget = target?.isConnected ? target : fallback;
+      const returnTarget = target?.isConnected ? target : fallback;
       returnTarget?.focus({ preventScroll: true });
-      });
     }
     accessibleSurfaceWasOpenRef.current = accessibleSurfaceOpen;
     lastAccessibleSurfaceVersionRef.current = accessibleSurfaceVersion;
   }, [accessibleSurfaceOpen, accessibleSurfaceVersion]);
 
+  // Capture a dated rate snapshot for imports and legacy cards; subsequent rate refreshes do not change the value of saved cards.
+  useEffect(() => { void refreshImportRates(); }, []);
   useEffect(() => {
-    for (const item of board.items) {
-      if (enrichmentActive.current >= 2) break;
-      if (!item.sourceUrl || item.placeholder || item.isLoading || enrichmentAttempts.current.has(item.id)) continue;
-      const needsImage = !item.isUserImage && (!item.imageUrl || item.imageIsGuess);
-      const needsPrice = !item.priceManual && (!hasValidProductPrice(item.price, item.currency) || item.priceStale
-        || !item.lastChecked || Date.now() - Date.parse(item.lastChecked) > 24 * 60 * 60_000);
-      if (!needsImage && !needsPrice) continue;
-      enrichmentAttempts.current.add(item.id);
-      enrichmentActive.current += 1;
-      void hydrateItemFromUrl(item.id, item.sourceUrl, false, true).finally(() => { enrichmentActive.current -= 1; });
-    }
-  }, [board.items]);
-
-  useEffect(() => {
-    let active = true;
-    void fetch('/api/exchange-rates')
-      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Exchange rates unavailable')))
-      .then((data) => {
-        if (!active || !data?.rates || typeof data.rates !== 'object') return;
-        const rates: Record<string, number> = {};
-        Object.entries(data.rates).forEach(([code, value]) => {
-          if (typeof value === 'number' && Number.isFinite(value) && value > 0) rates[code] = value;
-        });
-        if (!rates.USD) return;
-        setExchangeRates(rates);
-        window.localStorage.setItem(exchangeRateCacheKey, JSON.stringify({ savedAt: Date.now(), rates }));
-      })
-      .catch(() => { /* Totals remain pending instead of using an unsafe 1:1 conversion. */ });
-    return () => { active = false; };
-  }, []);
+    if (!board.items.some(item => !item.placeholder && !item.fxSnapshot && hasValidProductPrice(item.price, item.currency))) return;
+    const snapshot = snapshotRates(exchangeRates, rateMetaRef.current);
+    if (!snapshot) return;
+    setBoardSystem(current => {
+      let changed = false;
+      const items = current.items.map(item => {
+        if (item.placeholder || item.fxSnapshot || !hasValidProductPrice(item.price, item.currency) || !snapshot.rates[item.currency]) return item;
+        changed = true; return { ...item, fxSnapshot: snapshot };
+      });
+      return changed ? { ...current, items } : current;
+    });
+  }, [board.items, exchangeRates]);
 
   // Observe unscaled DOM heights so wrapping text and font/image loads stay inside boards.
   const layoutIds = `${board.items.map((item) => item.id).join(',')}|${board.outfits.map((outfit) => outfit.id).join(',')}`;
   useLayoutEffect(() => {
     const observer = new ResizeObserver((entries) => {
+      if(outfitResizeRef.current)return; // previews must not feed back into model measurements
       setLayoutHeights((previous) => {
         const next = { ...previous };
         let changed = false;
@@ -1046,33 +1203,68 @@ export const App = () => {
     return () => observer.disconnect();
   }, [layoutIds]);
 
+  // A single frame-coalesced reflow path handles window resizing, split view and rotation.
+  // Keep the saved world and normalized parent-relative layout immutable.
+  const responsiveAreaRef = useRef<(canvas:DOMRect)=>Rect>(()=>({x:0,y:0,width:1,height:1}));
+  responsiveAreaRef.current = canvas => { const a=canvasFitArea(canvas,false);return {x:a.left-canvas.left,y:a.top-canvas.top,width:a.width,height:a.height}; };
   useLayoutEffect(() => {
-    const canvas = boardRef.current;
-    if (!canvas) return;
-    let previous = canvas.getBoundingClientRect();
-    const observer = new ResizeObserver(() => {
-      const next = canvas.getBoundingClientRect();
-      if (Math.abs(next.width - previous.width) < 1 && Math.abs(next.height - previous.height) < 1) return;
-      const focusedFormControl = document.activeElement instanceof HTMLElement
-        && Boolean(document.activeElement.closest('input, textarea, select, [contenteditable="true"]'));
-      if (focusedFormControl && next.height < previous.height) { previous = next; return; }
-      const frame = viewportRef.current;
-      const worldCenterX = (previous.width / 2 - frame.x) / frame.zoom;
-      const worldCenterY = (previous.height / 2 - frame.y) / frame.zoom;
-      previous = next;
-      setViewport((current) => ({
-        ...current,
-        x: next.width / 2 - worldCenterX * current.zoom,
-        y: next.height / 2 - worldCenterY * current.zoom,
-      }));
-    });
+    const canvas=boardRef.current;
+    if(!canvas)return;
+    let previous=responsiveAreaRef.current(canvas.getBoundingClientRect());cameraAreaRef.current=previous;
+    let token=0,settle=0;
+    const reflow=()=>{
+      token=0;
+      if (dragRef.current||resizeRef.current||outfitDragRef.current||outfitResizeRef.current||pinchGestureRef.current||panRef.current||sectionDragRef.current||sectionResizeRef.current||boardElementDragRef.current||boardElementResizeRef.current) {settle=window.setTimeout(schedule,100);return;}
+      const bounds=canvas.getBoundingClientRect(), area=responsiveAreaRef.current(bounds);
+      const field=document.activeElement instanceof HTMLElement&&Boolean(document.activeElement.closest('input, textarea, select, [contenteditable="true"]'));
+      const keyboard=field&&window.visualViewport&&window.innerHeight-window.visualViewport.height-window.visualViewport.offsetTop>100;
+      if(keyboard) return;
+      if(Math.abs(previous.width-area.width)<1&&Math.abs(previous.height-area.height)<1&&Math.abs(previous.x-area.x)<1&&Math.abs(previous.y-area.y)<1)return;
+      cameraAreaRef.current=area;
+      const result=responsiveCamera(responsiveLayoutRef.current,previous,area,viewportRef.current,responsiveSelectionRef.current,compactCanvas(window.innerWidth,window.innerHeight));
+      previous=area;
+      // Do not animate from geometry sized for a different viewport.
+      delete canvas.dataset.reflowing;
+      writeWorldViewport(result.view);
+      setViewport(result.view);
+      setFocusedLayoutId(result.targetId??'');
+    };
+    const schedule=()=>{if(!token)token=requestAnimationFrame(reflow);};
+    const rotate=()=>{schedule();clearTimeout(settle);settle=window.setTimeout(schedule,180);};
+    const observer=new ResizeObserver(schedule);
     observer.observe(canvas);
-    return () => observer.disconnect();
+    const shell=appShellRef.current;
+    for(const selector of ['.topbar','.canvas-toolbar']){const el=shell?.querySelector(selector);if(el)observer.observe(el);}
+    window.addEventListener('resize',rotate);
+    window.addEventListener('orientationchange',rotate);
+    window.visualViewport?.addEventListener('resize',schedule);
+    document.addEventListener('focusout',schedule);
+    return()=>{observer.disconnect();cancelAnimationFrame(token);clearTimeout(settle);clearTimeout(reflowTimerRef.current);window.removeEventListener('resize',rotate);window.removeEventListener('orientationchange',rotate);window.visualViewport?.removeEventListener('resize',schedule);document.removeEventListener('focusout',schedule);};
   }, []);
 
+  useLayoutEffect(()=>{
+    const shell=appShellRef.current,strip=shareStripRef.current;
+    if(!shell||!strip||!lastShareLink)return;
+    const measure=()=>shell.style.setProperty('--share-canvas-top',Math.ceil(strip.getBoundingClientRect().bottom-shell.getBoundingClientRect().top+12)+'px');
+    const observer=new ResizeObserver(measure);
+    observer.observe(strip);
+    const header=shell.querySelector('.topbar');if(header)observer.observe(header);
+    window.addEventListener('resize',measure);measure();
+    return ()=>{observer.disconnect();window.removeEventListener('resize',measure);shell.style.removeProperty('--share-canvas-top');};
+  },[lastShareLink]);
+
+  const savedBoardRef = useRef(board); savedBoardRef.current=board;
+  const [saveStatus,setSaveStatus]=useState('Saved on this device');
   useEffect(() => {
-    try { window.localStorage.setItem(storageKey, JSON.stringify(board)); } catch { /* Keep the live canvas usable if browser storage is full. */ }
-  }, [board]);
+    if (devView !== 'creator') return;
+    if(failedBoardRecovery){setSaveStatus('Could not save — saved data needs recovery. Original data preserved.');return;}
+    setSaveStatus('Saving…');
+    const save=()=>{try {window.localStorage.setItem(storageKey, JSON.stringify(savedBoardRef.current));setSaveStatus('Saved on this device');} catch {setSaveStatus('Could not save — export or free browser storage');}};
+    const timer=window.setTimeout(save,350);
+    const flush=()=>{if(document.visibilityState==='hidden')save();};
+    document.addEventListener('visibilitychange',flush);window.addEventListener('pagehide',save);
+    return()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',flush);window.removeEventListener('pagehide',save);};
+  }, [board, devView]);
 
   useEffect(() => {
     window.localStorage.setItem(userSettingsKey, JSON.stringify(userSettings));
@@ -1098,15 +1290,6 @@ export const App = () => {
     if (!isSettingsOpen) setConfirmClearBoard(false);
   }, [isSettingsOpen]);
 
-  useEffect(() => {
-    if (!workspaceMenuOpen) return;
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !workspaceMenuRef.current?.contains(event.target)) setWorkspaceMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', closeOnOutsidePointer);
-    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer);
-  }, [workspaceMenuOpen]);
-
   useEffect(() => () => {
     if (wheelFrameRef.current !== null) window.cancelAnimationFrame(wheelFrameRef.current);
   }, []);
@@ -1114,6 +1297,7 @@ export const App = () => {
 
   const selectedItem = board.items.find((item) => item.id === selectedIds[0] && !item.placeholder) ?? null;
   useEffect(() => { setEditProductUrlError(''); }, [selectedItem?.id]);
+  const compactTemplateProduct = Boolean(selectedItem && board.outfits.some((outfit) => outfit.presentation?.layeredTemplate && outfit.itemIds.includes(selectedItem.id)));
   const activeOutfit = board.outfits.find((outfit) => outfit.id === activeOutfitId) ?? null;
   const validSelectedBoardIds = selectedBoardIds.filter((id) => board.outfits.some((outfit) => outfit.id === id));
   const boardDeleteLabel = bulkBoardDeleteLabel(validSelectedBoardIds.length, board.outfits.length);
@@ -1129,7 +1313,37 @@ export const App = () => {
             : board.outfits[0] ? `board:${board.outfits[0].id}`
               : board.items[0] ? `item:${board.items[0].id}`
                 : board.outfits.flatMap((outfit) => (outfit.elements ?? []).map((element) => `element:${outfit.id}:${element.id}`))[0] ?? null;
-  const inspectorOpen = Boolean((selectedItem && itemDetailsOpenId === selectedItem.id) || (boardElementInspectorOpen && activeBoardElement) || (activeOutfit && !selectedItem && !selectedBoardElement));
+  const inspectorOpen = devView !== 'visitor' && Boolean((selectedItem && itemDetailsOpenId === selectedItem.id) || (activeOutfit && !selectedItem && !activeBoardElement) || (boardElementInspectorOpen && activeBoardElement));
+  useLayoutEffect(() => {
+    if (!inspectorOpen || !selectedItem) return;
+    const placeInspector = () => {
+      const inspector = appShellRef.current?.querySelector<HTMLElement>('.selected-product-inspector');
+      const item = appShellRef.current?.querySelector<HTMLElement>(`.sticker[data-item-id="${CSS.escape(selectedItem.id)}"]`);
+      if (!inspector || !item) return;
+      // Touch screens use the docked sheet from the stylesheet instead of floating beside the card.
+      const shell = appShellRef.current;
+      if (shell?.dataset.layoutState === 'compact' || shell?.dataset.pointer === 'coarse') {
+        for (const side of ['left', 'top', 'right', 'bottom', 'max-height']) inspector.style.removeProperty(side);
+        return;
+      }
+      const itemRect = item.getBoundingClientRect();
+      const panelRect = inspector.getBoundingClientRect();
+      const gap = 10;
+      const visual=window.visualViewport;
+      const fitsRight = itemRect.right + gap + panelRect.width <= (visual?.offsetLeft??0)+(visual?.width??window.innerWidth)-10;
+      const position = floatingPosition(fitsRight?itemRect.right+gap:itemRect.left-panelRect.width-gap,itemRect.top,panelRect.width,panelRect.height);
+      const {left,top}=position;
+      inspector.style.maxHeight=position.maxHeight+'px';
+      inspector.style.left = `${left}px`;
+      inspector.style.top = `${top}px`;
+      inspector.style.right = 'auto';
+      inspector.style.bottom = 'auto';
+    };
+    placeInspector();
+    window.addEventListener('resize', placeInspector);
+    window.visualViewport?.addEventListener('resize',placeInspector);window.visualViewport?.addEventListener('scroll',placeInspector);
+    return () => {window.removeEventListener('resize', placeInspector);window.visualViewport?.removeEventListener('resize',placeInspector);window.visualViewport?.removeEventListener('scroll',placeInspector);};
+  }, [inspectorOpen, selectedItem?.id, selectedItem?.x, selectedItem?.y, viewport]);
   useEffect(() => {
     if (!inspectorOpen) return;
     requestAnimationFrame(() => {
@@ -1140,12 +1354,6 @@ export const App = () => {
     });
   }, [inspectorOpen]);
   const selectedItemPresentation = selectedItem ? resolveItemPresentation(board.outfits.find((outfit) => outfit.itemIds.includes(selectedItem.id))?.presentation, selectedItem.presentation) : null;
-  const selectedBoardForToolbar = board.outfits.find((outfit) => outfit.id === selectedBoardIds[0]) ?? null;
-  const selectionSummary = [
-    validSelectedBoardIds.length ? `${validSelectedBoardIds.length} ${validSelectedBoardIds.length === 1 ? 'board' : 'boards'}` : '',
-    selectedIds.length ? `${selectedIds.length} ${selectedIds.length === 1 ? 'product' : 'products'}` : '',
-    canvasSelection.sectionIds.length ? `${canvasSelection.sectionIds.length} ${canvasSelection.sectionIds.length === 1 ? 'section' : 'sections'}` : '',
-  ].filter(Boolean).join(' · ');
 
   useEffect(() => {
     setLayoutChoice(activeOutfit?.presentation?.layoutPreset ?? 'freeform');
@@ -1202,134 +1410,46 @@ export const App = () => {
 
   const releaseExternalImport = (url: string) => pendingImportKeysRef.current.delete(canonicalImportKey(url));
 
+  const addAnchorRef = useRef<PointerPosition | null>(null);
   const openAddLink = (event?: React.MouseEvent<HTMLElement>) => {
+    if(!editingMode || board.locked)return;
+    const rect=boardRef.current?.getBoundingClientRect();
+    addAnchorRef.current=rect?clientToBoard(rect.left+rect.width/2,rect.top+rect.height/2):null;
     if (event?.currentTarget instanceof HTMLElement) lastOutsideSurfaceFocusRef.current = event.currentTarget;
     setAddUrlError('');
+    const selected=board.outfits.find(o=>o.id===(activeOutfitId??(validSelectedBoardIds.length===1?validSelectedBoardIds[0]:''))&&!o.locked);
+    setAddDestinationId(selected?.id??'');
     setIsAdding(true);
   };
 
   const addItem = async (position?: PointerPosition) => {
-    const sourceUrl = draft.sourceUrl.trim();
-    const resolverUrl = normaliseProductUrl(sourceUrl);
-    if (!resolverUrl || isDirectImageUrl(sourceUrl)) {
-      setAddUrlError(!sourceUrl ? 'Enter a product page URL.' : isDirectImageUrl(sourceUrl) ? 'Use a product page URL rather than a direct image link.' : 'Enter a valid http or https product page URL.');
-      return;
-    }
-    setAddUrlError('');
-    const wasManualEntry = isManual;
-    const parsedPrice = Number.parseFloat(draft.price);
-    const itemPosition = position ?? { x: 360 + (board.items.length % 3) * 252, y: 170 + (board.items.length % 2) * 312 };
-    const duplicate = board.items.find((item) => item.sourceUrl === sourceUrl || productLink(item.sourceUrl) === resolverUrl);
-    if (duplicate) {
-      setSelectedIds([duplicate.id]);
-      setIsAdding(false);
-      return;
-    }
-    if (!reserveExternalImport(resolverUrl)) return;
-    let extracted: { title?: string; brand?: string; retailer?: string; imageUrl?: string; imageIsGuess?: boolean; imageUrls?: string[]; price?: string; estimateLow?: string; estimateHigh?: string; priceEstimated?: boolean; priceStale?: boolean; priceReference?: string; currency?: string; currencyAssumed?: boolean; priceInfo?: Record<string, unknown> | null; availability?: string; availabilityVerified?: boolean; stockCount?: string; colors?: string[]; sizes?: string[]; productId?: string; variantId?: string; resolutionStatus?: Item['resolutionStatus']; fieldSources?: Record<string, string>; fieldConfidence?: Record<string, string> } = {};
-    if (draft.sourceUrl.trim()) {
-      setProcessingLabel('Checking retailer details and trusted product results…');
-      try {
-        const response = await fetch('/api/extract-product', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: sourceUrl, preferredCurrency: userSettings.preferredCurrency, preferredSize: userSettings.sizePreferences.generalClothing?.value ?? '', sizePreferences: userSettings.sizePreferences }) });
-        if (response.ok) { extracted = await response.json(); completeExternalImport(resolverUrl); }
-        else releaseExternalImport(resolverUrl);
-      } catch {
-        releaseExternalImport(resolverUrl);
-        // Safe extraction fallback
-      }
-    }
-    const extractedPrice = Number.parseFloat(extracted.price ?? '');
-    let stickerImage = draft.imageUrl.trim();
-    if (!stickerImage && extracted.imageUrl) stickerImage = extracted.imageUrl;
-    const titleVerified = Boolean(draft.title.trim() || (extracted.title && extracted.fieldSources?.title !== 'url_slug' && extracted.fieldConfidence?.title !== 'LOW'));
-    const priceFresh = Number.isFinite(parsedPrice) && parsedPrice > 0 && /^[A-Z]{3}$/.test((draft.currency || 'USD').toUpperCase())
-      || Number.isFinite(extractedPrice) && extractedPrice > 0 && /^[A-Z]{3}$/.test((extracted.currency || '').toUpperCase()) && !extracted.priceStale;
-
-    const newItem: Item = {
-      id: crypto.randomUUID(),
-      title: draft.title.trim() || extracted.title || fallbackProductTitle(normalizeRetailerDisplay(extracted.retailer || sourceBrand(draft.sourceUrl))),
-      brand: normalizeBrandDisplay(draft.brand.trim() || extracted.brand),
-      retailer: normalizeRetailerDisplay(extracted.retailer || sourceBrand(draft.sourceUrl)),
-      sourceUrl,
-      canonicalProductId: extracted.productId,
-      variantId: extracted.variantId,
-      resolutionStatus: titleVerified && priceFresh ? 'RESOLVED' : titleVerified || stickerImage || priceFresh ? 'PARTIAL' : 'UNRESOLVED',
-      currencyAssumed: Number.isFinite(parsedPrice) ? false : Boolean(extracted.currencyAssumed),
-      priceInfo: Number.isFinite(parsedPrice) ? { amount: parsedPrice, currency: wasManualEntry ? draft.currency : extracted.currency, source: 'user', updatedAt: new Date().toISOString(), currencyAssumed: false } : extracted.priceInfo ?? undefined,
-      fieldSources: {
-        ...(extracted.fieldSources ?? {}),
-        ...(draft.title.trim() ? { title: 'user_edit' } : {}),
-        ...(Number.isFinite(parsedPrice) ? { price: 'user_edit', currency: 'user_edit' } : {}),
-        ...(draft.imageUrl.trim() ? { imageUrl: 'user_edit' } : {}),
-      },
-      fieldConfidence: extracted.fieldConfidence,
-      imageUrl: stickerImage,
-      imageIsGuess: Boolean(extracted.imageIsGuess && stickerImage === extracted.imageUrl),
-      imageOptions: extracted.imageUrls ?? [],
-      price: Number.isFinite(parsedPrice) ? parsedPrice : Number.isFinite(extractedPrice) ? extractedPrice : null,
-      priceManual: Number.isFinite(parsedPrice),
-      titleManual: Boolean(draft.title.trim()),
-      brandManual: Boolean(draft.brand.trim()),
-      colorManual: Boolean(draft.color.trim()),
-      sizeManual: Boolean(draft.size.trim()),
-      priceEstimated: !Number.isFinite(parsedPrice) && Boolean(extracted.priceEstimated),
-      priceStale: Number.isFinite(parsedPrice) ? false : Boolean(extracted.priceStale),
-      estimateLow: !Number.isFinite(parsedPrice) && extracted.estimateLow ? Number(extracted.estimateLow) : undefined,
-      estimateHigh: !Number.isFinite(parsedPrice) && extracted.estimateHigh ? Number(extracted.estimateHigh) : undefined,
-      priceReference: Number.isFinite(parsedPrice) ? 'Manually entered price' : extracted.priceReference,
-      currency: (wasManualEntry ? draft.currency : extracted.currency) || userSettings.preferredCurrency || 'USD',
-      color: draft.color.trim() || extracted.colors?.[0] || '',
-      size: draft.size.trim() || extracted.sizes?.[0] || '',
-      colorOptions: extracted.colors ?? [],
-      sizeOptions: extracted.sizes ?? [],
-      availability: availabilityFrom(extracted.availability, draft.availability, extracted.stockCount),
-      availabilityVerified: Boolean(extracted.availabilityVerified),
-      bought: false,
-      isLoading: false,
-      lastChecked: new Date().toISOString(),
-      priceHistory: Number.isFinite(parsedPrice) || (Number.isFinite(extractedPrice) && !extracted.priceEstimated) ? [{ checkedAt: new Date().toISOString(), price: Number.isFinite(parsedPrice) ? parsedPrice : extractedPrice }] : [],
-      notes: draft.notes.trim(),
-      unsure: false,
-      x: itemPosition.x,
-      y: itemPosition.y,
-      createdAt: new Date().toISOString(),
+    const urls=pastedUrls(draft.sourceUrl).filter(url=>!isDirectImageUrl(url));
+    if(!urls.length){setAddUrlError('Enter a product page URL.');return;}
+    const parsedPrice=Number.parseFloat(draft.price);
+    const manual:Partial<Item>={...(draft.title.trim()?{title:draft.title.trim(),titleManual:true}:{}),
+      ...(draft.brand.trim()?{brand:normalizeBrandDisplay(draft.brand),brandManual:true}:{}),
+      ...(Number.isFinite(parsedPrice)&&parsedPrice>=0?{price:parsedPrice,priceManual:true,currency:draft.currency}:{}),
+      ...(draft.color.trim()?{color:draft.color.trim(),colorManual:true}:{}),
+      ...(draft.size.trim()?{size:draft.size.trim(),sizeManual:true}:{}),
+      ...(draft.notes.trim()?{notes:draft.notes.trim()}:{}),
+      ...(draft.imageUrl.trim()?{imageUrl:draft.imageUrl.trim(),isUserImage:true}:{}),
     };
-
-    setBoard((current) => {
-      const destination = current.outfits.find((outfit) => outfit.id === activeOutfitId);
-      if (!destination) return { ...current, items: [...current.items, newItem] };
-      const placed = { ...newItem, ...positionForBoardItem(destination, current.items, newItem, layoutHeights) };
-      return { items: [...current.items, placed], outfits: current.outfits.map((outfit) => outfit.id === destination.id ? { ...outfit, itemIds: [...outfit.itemIds, newItem.id] } : outfit) };
-    });
-    setSelectedIds([newItem.id]);
-    setItemDetailsOpenId(wasManualEntry ? newItem.id : null);
-    setDraft(blankDraft);
-    setIsManual(false);
-    setIsAdding(false);
-    setProcessingLabel(null);
+    const occupied=board.items.map(itemRect), anchor=position??addAnchorRef.current??clientToBoard(window.innerWidth/2,window.innerHeight/2);
+    responsiveAutoFitRef.current=true;
+    const rejected=urls.filter(url=>!addLink(url,anchor,addDestinationId,1,occupied,manual));
+    if(rejected.length){setDraft(d=>({...d,sourceUrl:rejected.join(' ')}));setAddUrlError('Some links could not be placed. Expand the page or check your import limit.');return;}
+    setDraft(blankDraft);setIsManual(false);setIsAdding(false);setAddUrlError('');
   };
 
   const clientToBoard = (clientX: number, clientY: number): PointerPosition => {
     const rectangle = boardRef.current?.getBoundingClientRect();
     if (!rectangle) return { x: 360, y: 170 };
     return {
-      x: (clientX - rectangle.left - viewport.x) / viewport.zoom - cardWidth / 2,
-      y: (clientY - rectangle.top - viewport.y) / viewport.zoom - cardHeight / 2,
+      x: (clientX - rectangle.left - viewportRef.current.x) / viewportRef.current.zoom,
+      y: (clientY - rectangle.top - viewportRef.current.y) / viewportRef.current.zoom,
     };
   };
 
-  const addImage = async (file: File, position: PointerPosition) => {
-    if (!file.type.startsWith('image/')) return;
-    setProcessingLabel('Preparing outfit image…');
-    try {
-      const imageUrl = await fileToDataUrl(file);
-      const title = file.name.replace(/\.[^.]+$/, '').replaceAll(/[-_]/g, ' ');
-      const savedItem = addSticker(imageUrl, position, title || 'Saved piece', '', { isUserImage: true });
-      if (savedItem) setImageIntentPicker({ itemId: savedItem.id, pieces: [] });
-    } finally {
-      setProcessingLabel(null);
-    }
-  };
 
   const addSticker = (imageUrl: string, position: PointerPosition, title: string, label = '', extras: Partial<Item> = {}): Item | null => {
     const existing = board.items.find((item) => item.imageUrl === imageUrl);
@@ -1337,6 +1457,8 @@ export const App = () => {
       setSelectedIds([existing.id]);
       return null;
     }
+    const boundedPosition = findOpenPlacement(position,{width:cardWidth,height:cardHeight},pageRect(),[...boardFrames().map(b=>b.rect),...board.items.map(itemRect)],12);
+    if(!boundedPosition){showCanvasNotice('No free canvas space. Expand the page and try again.');return null;}
     const newItem: Item = {
       id: crypto.randomUUID(),
       title,
@@ -1353,12 +1475,13 @@ export const App = () => {
       availabilityVerified: false,
       notes: label ? 'Detected: ' + label : '',
       unsure: true,
-      x: position.x,
-      y: position.y,
+      x: boundedPosition.x,
+      y: boundedPosition.y,
       createdAt: new Date().toISOString(),
       resolutionStatus: 'PARTIAL',
       fieldSources: extras.fieldSources ?? (extras.isUserImage ? { imageUrl: 'user_edit' } : {}),
       ...extras,
+      locked: false,
     };
 
     setBoard((current) => ({ ...current, items: [...current.items, newItem] }));
@@ -1366,18 +1489,61 @@ export const App = () => {
     return newItem;
   };
 
-  const addLink = (rawUrl: string, position: PointerPosition, targetBoardId?: string) => {
-    const sourceUrl = rawUrl.trim();
+  // The "More" menu is a native disclosure, which would otherwise stay open over the canvas.
+  useEffect(() => {
+    const close = (event: Event) => {
+      const menu = appShellRef.current?.querySelector<HTMLDetailsElement>('details.canvas-more[open]');
+      if (!menu) return;
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !menu.contains(event.target as Node)) menu.open = false;
+    };
+    document.addEventListener('pointerdown', close, true);
+    document.addEventListener('keydown', close, true);
+    return () => { document.removeEventListener('pointerdown', close, true); document.removeEventListener('keydown', close, true); };
+  }, []);
+
+  // Small screens show only part of the page, so move to a card as soon as it is added.
+  const revealItemIdRef = useRef<string | null>(null);
+  const revealItem = (item: Item) => {
+    const canvas = boardRef.current?.getBoundingClientRect();
+    if (!canvas) return;
+    // The drawn card is a better height than the estimate used before it has been measured.
+    const box = itemRect(item);
+    const drawn = boardRef.current?.querySelector<HTMLElement>(`.sticker[data-item-id="${CSS.escape(item.id)}"]`)?.getBoundingClientRect();
+    if (drawn?.height) box.height = drawn.height / viewportRef.current.zoom;
+    const next = revealCameraRect(box, responsiveAreaRef.current(canvas), viewportRef.current);
+    if (next !== viewportRef.current) setViewport(next);
+  };
+  // Wait for closing sheets and returning toolbars to settle, or the resize handling moves the camera back.
+  const revealSoon = (item: Item) => window.setTimeout(() => revealItem(item), 120);
+  useEffect(() => {
+    const item = board.items.find((entry) => entry.id === revealItemIdRef.current);
+    if (!item) return;
+    revealItemIdRef.current = null;
+    revealSoon(item);
+  }, [board.items]);
+
+  const addLink = (rawUrl: string, position: PointerPosition, targetBoardId?: string, initialScale = 1, occupied: Rect[] = board.items.map(itemRect), manual:Partial<Item> = {}): boolean => {
+    if (!editingMode || board.locked) return false;
     const normalizedUrl = normaliseProductUrl(rawUrl);
-    if (!normalizedUrl || isDirectImageUrl(normalizedUrl)) return;
+    if (!normalizedUrl || isDirectImageUrl(normalizedUrl)) return false;
+    const sourceUrl = rawUrl.trim();
 
     const existing = board.items.find((item) => productLink(item.sourceUrl) === normalizedUrl);
     if (existing) {
       setSelectedIds([existing.id]);
-      void hydrateItemFromUrl(existing.id, sourceUrl);
-      return;
+      revealSoon(existing);
+      announceCanvasAction('Product already saved. Selected existing item.');
+      return true;
     }
-    if (!reserveExternalImport(normalizedUrl)) return;
+    const destination = board.outfits.find(o => o.id === (targetBoardId ?? activeOutfitId));
+    if (destination?.locked) {showCanvasNotice('Unlock the destination board first.');return false;}
+    const frame = destination ? getOutfitBounds(destination,board.items,layoutHeights) : null;
+    const proposed={...position,width:itemCardWidth({scale:initialScale} as Item,destination)*initialScale,height:itemArtworkHeight({scale:initialScale} as Item,destination)*initialScale+120};
+    const targetRect=frame?{x:frame.left,y:frame.top,width:frame.width,height:frame.height}:null;
+    const placement=targetRect&&destination?placeBoardCard(targetRect,proposed,pageRect(),occupied,{header:boardHeaderLayout(destination,targetRect,layoutHeights[`header:${destination.id}`])?.inset??Math.max(92,(layoutHeights[`header:${destination.id}`]??68)+24),fixedFrame:destination.presentation?.layeredTemplate||destination.presentation?.visualTemplate}):null;
+    const boundedPosition=destination?placement?.card:findOpenPlacement(position,proposed,pageRect(),[...occupied,...boardFrames().map(b=>b.rect)],12);
+    if (!boundedPosition || !reserveExternalImport(normalizedUrl)) return false;
+    occupied.push({...boundedPosition,width:proposed.width,height:proposed.height});
 
     const newItem: Item = {
       id: crypto.randomUUID(),
@@ -1397,19 +1563,41 @@ export const App = () => {
       notes: '',
       unsure: false,
       isLoading: true,
-      x: position.x,
-      y: position.y,
+      locked: false,
+      x: boundedPosition.x,
+      y: boundedPosition.y,
+      scale: initialScale,
       createdAt: new Date().toISOString(),
+      ...manual,
     };
 
     setBoard((current) => {
       const destination = current.outfits.find((outfit) => outfit.id === (targetBoardId ?? activeOutfitId));
       if (!destination) return { ...current, items: [...current.items, newItem] };
-      const placed = { ...newItem, ...positionForBoardItem(destination, current.items, newItem, layoutHeights), autoPlaced: true };
-      return { items: [...current.items, placed], outfits: current.outfits.map((outfit) => outfit.id === destination.id ? { ...outfit, itemIds: [...outfit.itemIds, newItem.id] } : outfit) };
+      const placed = { ...newItem, autoPlaced: false, locked: false };
+      return { ...current, items: [...current.items, placed], outfits: current.outfits.map((outfit) => outfit.id === destination.id ? { ...outfit, itemIds: [...outfit.itemIds, newItem.id], ...(placement?{customLeft:placement.frame.x,customTop:placement.frame.y,customWidth:Math.max(outfit.customWidth??0,placement.frame.width),customHeight:Math.max(outfit.customHeight??0,placement.frame.height),preserveWhenEmpty:true,fitGroupedContents:!outfit.presentation?.layeredTemplate&&!outfit.presentation?.visualTemplate}: {}) } : outfit) };
     });
     setSelectedIds([newItem.id]);
-    void hydrateItemFromUrl(newItem.id, sourceUrl, true);
+    revealItemIdRef.current = newItem.id;
+    void hydrateItemFromUrl(newItem.id, sourceUrl, true, false, true);
+    return true;
+  };
+
+  const submitQuickAdd = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!quickAdd) return;
+    const urls = pastedUrls(quickAddUrl).filter(url => !isDirectImageUrl(url));
+    if (!urls.length) { setQuickAddError('Paste a complete product page link.'); return; }
+    const accepted: string[] = [];
+    const occupied: Rect[] = board.items.map(itemRect);
+    const scale = quickAdd.scale ?? 1;
+    responsiveAutoFitRef.current = true;
+    for (const url of urls) {
+      if (addLink(url, quickAdd.position, quickAdd.boardId ?? '', scale, occupied)) accepted.push(url);
+    }
+    const remaining = urls.filter(url => !accepted.includes(url));
+    if (remaining.length) { setQuickAddUrl(remaining.join('\n')); setQuickAddError('Some links could not be placed. Expand the page or check the import limit.'); return; }
+    setQuickAdd(null); setQuickAddUrl(''); setQuickAddError('');
   };
 
   const addImageAddress = (rawUrl: string, position: PointerPosition) => {
@@ -1419,9 +1607,14 @@ export const App = () => {
     if (newItem) setImageIntentPicker({ itemId: newItem.id, pieces: [] });
   };
 
-  const hydrateItemFromUrl = async (itemId: string, url: string, countsAsNewImport = false, background = false) => {
-    if (countsAsNewImport && !reserveExternalImport(url)) return;
+  const hydrateItemFromUrl = async (itemId: string, url: string, countsAsNewImport = false, background = false, alreadyReserved = false) => {
+    if (countsAsNewImport && !alreadyReserved && !reserveExternalImport(url)) return;
     const currentItem = board.items.find((candidate) => candidate.id === itemId);
+    const roleAtStart = devViewRef.current;
+    importControllersRef.current.get(itemId)?.abort();
+    const controller = new AbortController(); importControllersRef.current.set(itemId, controller);
+    const attempt = crypto.randomUUID(); importAttemptsRef.current.set(itemId, attempt);
+    const stillCurrent = () => devViewRef.current === roleAtStart && importAttemptsRef.current.get(itemId) === attempt;
     const lockedFields = currentItem ? [
       currentItem.titleManual && 'title',
       currentItem.brandManual && 'brand',
@@ -1431,17 +1624,16 @@ export const App = () => {
       currentItem.colorManual && 'color',
       currentItem.sizeManual && 'size',
     ].filter((field): field is string => Boolean(field)) : [];
-    setBoard((current) => ({ ...current, items: current.items.map((item) => item.id === itemId ? { ...item, isLoading: true } : item) }));
+    setBoardSystem((current) => ({ ...current, items: current.items.map((item) => item.id === itemId ? { ...item, isLoading: true } : item) }));
     if (!background) setProcessingLabel('Checking retailer details and trusted product results…');
     try {
+      void refreshImportRates();
       const response = await fetch('/api/extract-product', {
-        method: 'POST',
+        method: 'POST', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           url,
           preferredCurrency: userSettings.preferredCurrency,
-          preferredSize: userSettings.sizePreferences.generalClothing?.value ?? '',
-          sizePreferences: userSettings.sizePreferences,
           lockedFields,
           rejectedImages: Object.entries(currentItem?.brokenImages ?? {}).filter(([, at]) => Date.now() - at < 15 * 60_000).map(([image]) => image),
           existing: currentItem ? {
@@ -1455,7 +1647,7 @@ export const App = () => {
           } : {},
         }),
       });
-      if (!response.ok) return;
+      if (!response.ok || !stillCurrent()) return;
       if (countsAsNewImport) completeExternalImport(url);
       const extracted: { title?: string; brand?: string; retailer?: string; imageUrl?: string; imageIsGuess?: boolean; imageUrls?: string[]; price?: string; estimateLow?: string; estimateHigh?: string; priceEstimated?: boolean; priceStale?: boolean; currency?: string; currencyAssumed?: boolean; priceInfo?: Record<string, unknown> | null; availability?: string; availabilityVerified?: boolean; stockCount?: string; colors?: string[]; sizes?: string[]; priceReference?: string; imageFallbackTried?: boolean; productId?: string; variantId?: string; resolutionStatus?: Item['resolutionStatus']; fieldSources?: Record<string, string>; fieldConfidence?: Record<string, string> } = await response.json();
       const price = Number.parseFloat(extracted.price ?? '');
@@ -1483,10 +1675,10 @@ export const App = () => {
       if (extracted.colors?.length) { change.colorOptions = extracted.colors; if (!currentItem?.colorManual) change.color = extracted.colors[0]; }
       if (extracted.sizes?.length) { change.sizeOptions = extracted.sizes; if (!currentItem?.sizeManual) change.size = extracted.sizes[0]; }
       const checkedAt = new Date().toISOString();
-      setBoard((current) => ({
+      setBoardSystem((current) => ({
         ...current,
         items: current.items.map((item) => {
-          if (item.id !== itemId) return item;
+          if (item.id !== itemId || productLink(item.sourceUrl) !== productLink(url) || !stillCurrent()) return item;
           const history = Number.isFinite(price) && !extracted.priceStale
             ? [...(item.priceHistory ?? []), { checkedAt, price }].slice(-24)
             : item.priceHistory;
@@ -1515,22 +1707,30 @@ export const App = () => {
               : titleVerified || item.imageUrl || extracted.imageUrl || priceFresh ? 'PARTIAL' : 'UNRESOLVED',
             ...(item.priceManual ? { price: item.price, currency: item.currency, currencyAssumed: item.currencyAssumed, priceInfo: item.priceInfo, priceStale: false, priceEstimated: item.priceEstimated, priceReference: item.priceReference, estimateLow: item.estimateLow, estimateHigh: item.estimateHigh } : {}),
             lastChecked: checkedAt, priceHistory: history };
-          if (background || !item.autoPlaced) return updated;
-          const outfit = current.outfits.find((candidate) => candidate.itemIds.includes(item.id));
-          if (!outfit) return { ...updated, autoPlaced: false };
-          return { ...updated, ...positionForBoardItem(outfit, current.items.filter((candidate) => candidate.id !== item.id), updated, layoutHeights), autoPlaced: false };
+          return { ...updated, fxSnapshot: item.currency === updated.currency ? item.fxSnapshot : undefined, autoPlaced: false };
         }),
       }));
     } catch {
       // Preserve the card and its fields on transient enrichment failures.
     } finally {
       if (countsAsNewImport) releaseExternalImport(url);
-      setBoard((current) => ({ ...current, items: current.items.map((item) => item.id === itemId ? { ...item, isLoading: false } : item) }));
+      if (stillCurrent()) setBoardSystem((current) => ({ ...current, items: current.items.map((item) => item.id === itemId && productLink(item.sourceUrl) === productLink(url) ? { ...item, isLoading: false } : item) }));
+      if (stillCurrent()) importControllersRef.current.delete(itemId);
       if (!background) setProcessingLabel(null);
     }
   };
 
   const updateItem = (id: string, change: Partial<Item>) => {
+    const item=board.items.find(i=>i.id===id);
+    if(item && (change.x!==undefined||change.y!==undefined||change.scale!==undefined)) {
+      if(board.locked||item.locked||board.outfits.some(o=>o.locked&&o.itemIds.includes(id))) return;
+      if(change.x===undefined||change.y===undefined) {
+        const rect=itemRect(item), targetScale=change.scale??itemScale(item);
+        const factor=targetScale/itemScale(item);
+        const position=clampPosition({x:change.x??item.x,y:change.y??item.y},{width:rect.width*factor,height:rect.height*factor},pageRect());
+        change={...change,...position};
+      }
+    }
     setBoard((current) => ({
       ...current,
       items: current.items.map((item) => (item.id === id ? { ...item, ...change } : item)),
@@ -1538,8 +1738,10 @@ export const App = () => {
   };
 
   const openPlaceholder = (item: Item) => {
+    if(item.locked||board.locked||board.outfits.some(o=>o.locked&&o.itemIds.includes(item.id))){announceCanvasAction('Unlock the product and its board before editing.');return;}
     setReplacingPlaceholderId(item.id);
-    setPlaceholderDraft({ url: '', title: '', brand: '', price: '', imageUrl: '' });
+    setPlaceholderDraft({ url: '', title: item.title, brand: item.brand || '',
+      price: Number.isFinite(item.price) ? String(item.price) : '', currency: item.currency || userSettings.preferredCurrency, imageUrl: '' });
     setSelectedIds([item.id]);
     setActiveOutfitId(null);
     setItemMenu(null);
@@ -1560,13 +1762,14 @@ export const App = () => {
     const id = replacingPlaceholderId;
     const title = placeholderDraft.title.trim();
     if (!id || !title) return;
-    const price = Number.parseFloat(placeholderDraft.price);
+    const price = Number.parseFloat(placeholderDraft.price.replace(/,/g, ''));
     setBoard((current) => ({ ...current, items: current.items.map((item) => item.id === id && isTemplatePlaceholder(item)
       ? replaceTemplatePlaceholder(item, { title, brand: placeholderDraft.brand.trim(), imageUrl: placeholderDraft.imageUrl,
         isUserImage: Boolean(placeholderDraft.imageUrl), titleManual: true, brandManual: Boolean(placeholderDraft.brand.trim()),
-        price: Number.isFinite(price) ? price : null, priceManual: Number.isFinite(price), currency: userSettings.preferredCurrency }) : item) }));
+        price: Number.isFinite(price) ? price : null, priceManual: Number.isFinite(price), currency: placeholderDraft.currency }) : item) }));
     setReplacingPlaceholderId(null);
   };
+
 
   const updateItemPresentation = (item: Item, change: ItemPresentation) => {
     updateItem(item.id, { presentation: { ...item.presentation, ...change } });
@@ -1574,6 +1777,17 @@ export const App = () => {
 
   const toggleBought = (item: Item) => {
     updateItem(item.id, { bought: !item.bought });
+  };
+
+  const openExternalProduct = (item: Item) => {
+    const url = productLink(item.sourceUrl);
+    if (!url) return;
+    if (userSettings.skipExternalLinkConfirmation) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    setNeverAskExternalLink(false);
+    setExternalLinkItemId(item.id);
   };
 
   const findVisualMatches = async (item: Item | null) => {
@@ -1807,6 +2021,8 @@ export const App = () => {
   };
 
   function removeItem(id: string) {
+    if (!editingMode) return;
+    importAttemptsRef.current.delete(id);importControllersRef.current.get(id)?.abort();importControllersRef.current.delete(id);
     setBoard((current) => ({
       ...current,
       items: current.items.filter((item) => item.id !== id),
@@ -1821,38 +2037,63 @@ export const App = () => {
     if (alternativeItemId === id) setAlternativeItemId(null);
   }
 
-  const duplicateItem = (item: Item) => {
-    const copy: Item = {
-      ...item,
-      id: crypto.randomUUID(),
-      x: item.x + 28,
-      y: item.y + 28,
-      locked: false,
-      createdAt: new Date().toISOString(),
-    };
-    setBoard((current) => ({ ...current, items: [...current.items, copy] }));
-    setSelectedIds([copy.id]);
-    setItemMenu(null);
+  function copySelection(ids: string[], cut = false) {
+    const items = board.items.filter(i=>ids.includes(i.id));
+    if (!items.length) return;
+    if (cut && (board.locked || items.some(i=>i.locked||board.outfits.some(o=>o.locked&&o.itemIds.includes(i.id))))) { announceCanvasAction('Unlock the product and its board before cutting.'); return; }
+    setClipboard({items:structuredClone(items),rects:items.map(itemRect),cut});
+    setItemMenu(null); setSelectionMenu(null);
+    announceCanvasAction(cut?'Cut pending. Paste to move products, or press Escape to cancel.':'Products copied.');
+  }
+  function applyClipboard(anchor: PointerPosition, targetBoardId = '') {
+    if (!clipboard || board.locked || !editingMode) return false;
+    let items=clipboard.items;
+    if(clipboard.cut) {
+      items=board.items.filter(i=>clipboard.items.some(c=>c.id===i.id));
+      if(items.length!==clipboard.items.length||items.some(i=>i.locked||board.outfits.some(o=>o.locked&&o.itemIds.includes(i.id)))) { setClipboard(null);announceCanvasAction('Cut cancelled: product changed or was removed.');return false; }
+    }
+    const target=board.outfits.find(o=>o.id===targetBoardId);
+    if(target?.locked)return false;
+    const area=target?getOutfitBounds(target,board.items,layoutHeights):null;
+    const bounds=area?{x:area.left,y:area.top,width:area.width,height:area.height}:pageRect();
+    const copies=pasteCopies(items,clipboard.cut?items.map(itemRect):clipboard.rects,anchor,bounds,clipboard.cut);
+    if(!copies){announceCanvasAction('Not enough room. Expand the page or choose another destination.');return false;}
+    const ids=items.map(i=>i.id), nextIds=copies.map(i=>i.id);
+    setBoard(cur=>({...cur,items:[...cur.items.filter(i=>!clipboard.cut||!ids.includes(i.id)),...copies],
+      outfits:cur.outfits.flatMap(o=>{
+        const remaining=clipboard.cut?o.itemIds.filter(id=>!ids.includes(id)):o.itemIds;
+        const itemIds=o.id===targetBoardId?[...new Set([...remaining,...nextIds])]:remaining;
+        return !itemIds.length&&o.itemIds.length&&!o.preserveWhenEmpty?[]:[{...o,itemIds}];
+      })}));
+    if(clipboard.cut)setClipboard(null);
+    setSelectedIds(nextIds);setQuickAdd(null);setItemMenu(null);setSelectionMenu(null);
+    announceCanvasAction('Products pasted.');return true;
+  }
+  const duplicateItems = (ids:string[]) => {
+    if(board.locked || !editingMode)return;
+    const items=board.items.filter(i=>ids.includes(i.id));
+    const rects=items.map(itemRect), bounds=union(rects);
+    if(!bounds)return;
+    const copies=pasteCopies(items,rects,{x:bounds.x+28,y:bounds.y+28},pageRect());
+    if(!copies){announceCanvasAction('Not enough room to duplicate.');return;}
+    setBoard(current=>({...current,items: [...current.items, ...copies]}));
+    setSelectedIds(copies.map(i=>i.id));setItemMenu(null);setSelectionMenu(null);
   };
-
-  const duplicateSelected = () => {
-    if (!selectedIds.length) return;
-    const selected = new Set(selectedIds);
-    const idMap = new Map<string, string>();
-    const copies = board.items.filter((item) => selected.has(item.id)).map((item) => {
-      const id = crypto.randomUUID();
-      idMap.set(item.id, id);
-      return { ...item, id, x: item.x + 28, y: item.y + 28, locked: false, createdAt: new Date().toISOString() };
-    });
-    setBoard((current) => ({
-      items: [...current.items, ...copies],
-      outfits: current.outfits.map((outfit) => ({
-        ...outfit,
-        itemIds: [...outfit.itemIds, ...outfit.itemIds.flatMap((id) => idMap.has(id) ? [idMap.get(id)!] : [])],
-      })),
-    }));
-    setSelectedIds(copies.map((item) => item.id));
-    setSelectionMenu(null);
+  const duplicateItem = (item: Item) => duplicateItems([item.id]);
+  const duplicateSelected = () => duplicateItems(selectedIds);
+  const duplicateBoard = (outfit:Outfit) => {
+    if(!editingMode||board.locked)return;
+    const bounds=getOutfitBounds(outfit,board.items,layoutHeights);
+    if(!bounds)return;
+    const frame={x:bounds.left,y:bounds.top,width:bounds.width,height:bounds.height};
+    const occupied=[...boardFrames().map(b=>b.rect),...board.items.filter(i=>!board.outfits.some(o=>o.itemIds.includes(i.id))).map(itemRect),...(board.sections??[]).map(section=>({x:section.x,y:section.y,width:section.width,height:section.height}))];
+    const result=duplicateBoardLayout(outfit,board.items,frame,occupied,pageRect(),MAX_CANVAS_SIZE);
+    if(!result){showCanvasNotice('Not enough room to duplicate this board. Expand the page or make more space.');return;}
+    setBoard(current=>({...current,canvasSize:result.canvasSize,items:[...current.items,...result.items],outfits:[...current.outfits,result.outfit]}));
+    setBoardMenu(null);setItemMenu(null);setSelectionMenu(null);setActiveOutfitId(null);
+    setCanvasSelection({itemIds:[],boardIds:[result.outfit.id],sectionIds:[]});
+    showCanvasNotice(result.expanded?'Board duplicated; canvas expanded to make room.':'Board duplicated.');
+    requestAnimationFrame(()=>fitBounds([{left:result.outfit.customLeft!,top:result.outfit.customTop!,width:result.outfit.customWidth!,height:result.outfit.customHeight!}],Math.min(1.2,viewportRef.current.zoom)));
   };
 
   const updateSelectedPresentation = (preset: ItemPresentation['preset']) => {
@@ -1867,15 +2108,14 @@ export const App = () => {
 
   const performDeletion = (itemIds: string[], outfitId?: string) => {
     const ids = new Set(itemIds);
+    for (const id of ids) { importAttemptsRef.current.delete(id); importControllersRef.current.get(id)?.abort(); importControllersRef.current.delete(id); }
     setBoard((current) => {
       return {
         ...current,
         items: current.items.filter((item) => !ids.has(item.id)),
-        outfits: current.outfits.flatMap((candidate) => {
-          if (candidate.id === outfitId) return [];
-          const remainingIds = candidate.itemIds.filter((itemId) => !ids.has(itemId));
-          return candidate.itemIds.some((itemId) => ids.has(itemId)) && remainingIds.length === 0 && !candidate.preserveWhenEmpty ? [] : [{ ...candidate, itemIds: remainingIds }];
-        }),
+        outfits: current.outfits.flatMap((candidate) => candidate.id === outfitId
+          ? []
+          : [{ ...candidate, itemIds: candidate.itemIds.filter((itemId) => !ids.has(itemId)) }]),
         sections: current.sections?.map((section) => ({ ...section,
           boardIds: section.boardIds.filter((id) => id !== outfitId), itemIds: section.itemIds.filter((id) => !ids.has(id)) })),
       };
@@ -1890,7 +2130,8 @@ export const App = () => {
   };
 
   const requestDeletion = (itemIds: string[], outfitId?: string) => {
-    if (itemIds.length <= 1 || userSettings.skipBulkDeleteConfirmation) {
+    if (!editingMode) return;
+    if (outfitId ? userSettings.skipBoardDeleteConfirmation : itemIds.length <= 1 || userSettings.skipBulkDeleteConfirmation) {
       performDeletion(itemIds, outfitId);
       return;
     }
@@ -1900,14 +2141,18 @@ export const App = () => {
 
   const deleteBoardAndContents = (outfitId: string) => {
     const outfit = board.outfits.find((candidate) => candidate.id === outfitId);
-    if (!outfit) return;
+    if (!outfit || !editingMode) return;
+    if (userSettings.skipBoardDeleteConfirmation) {
+      performDeletion(outfit.itemIds, outfitId);
+      return;
+    }
     setNeverAskBulkDelete(false);
-    setDeletionRequest({ itemIds: [], boardIds: [outfitId] });
+    setDeletionRequest({ itemIds: [...outfit.itemIds], outfitId });
   };
 
   const selectBoard = (boardId: string, additive = false, keepBulkSelectionOpen = false) => {
-    const coarseSelectTap = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches && canvasMode === 'select';
-    const toggling = additive || coarseSelectTap;
+    setQuickAdd(null); setItemMenu(null); setBoardMenu(null); setSelectionMenu(null); setTextMenu(null); setItemDetailsOpenId(null);
+    const toggling = additive || multiSelectMode;
     const boardIds = toggling
       ? toggleBoardSelection(canvasSelection.boardIds, boardId, board.outfits.map((outfit) => outfit.id))
       : [boardId];
@@ -1937,7 +2182,6 @@ export const App = () => {
     setBoardSelectionOpen(true);
     setActiveOutfitId(null);
     setActiveSectionId(null);
-    setWorkspaceMenuOpen(false);
   };
 
   const deleteSelectedBoardContainers = () => {
@@ -1954,12 +2198,16 @@ export const App = () => {
 
   const requestDeleteSelectedBoardsAndContents = () => {
     const boardIds = [...validSelectedBoardIds];
-    if (!boardIds.length) return;
+    if (!boardIds.length || !editingMode) return;
+    if (boardIds.length === 1 && !selectedIds.length) { deleteBoardAndContents(boardIds[0]); return; }
+    const request = { itemIds: [...selectedIds], boardIds };
+    if (userSettings.skipBoardDeleteConfirmation) { deleteBoardsAndSelectedProducts(request); return; }
     setNeverAskBulkDelete(false);
-    setDeletionRequest({ itemIds: [...selectedIds], boardIds });
+    setDeletionRequest(request);
   };
 
   const requestDeleteCanvasSelection = () => {
+    if (!editingMode) return;
     if (validSelectedBoardIds.length) { requestDeleteSelectedBoardsAndContents(); return; }
     deleteMultiple();
   };
@@ -1986,6 +2234,7 @@ export const App = () => {
 
   const performDeleteSelectedBoardsAndContents = (boardIds: string[]) => {
     const productCount = new Set(board.outfits.filter((outfit) => boardIds.includes(outfit.id)).flatMap((outfit) => outfit.itemIds)).size;
+    for (const id of board.outfits.filter(o=>boardIds.includes(o.id)).flatMap(o=>o.itemIds)) { importAttemptsRef.current.delete(id); importControllersRef.current.get(id)?.abort(); importControllersRef.current.delete(id); }
     setBoard((current) => deleteBoardsAndContents(current, boardIds));
     setSelectedIds([]);
     setSelectedBoardIds([]);
@@ -2006,41 +2255,110 @@ export const App = () => {
     announceCanvasAction('Board deleted; products preserved.');
   };
 
-  const addToBoard = (itemId: string, outfitId: string, keepPosition = false) => {
-    setBoard((current) => {
-      const destination = current.outfits.find((outfit) => outfit.id === outfitId);
-      const incoming = current.items.find((item) => item.id === itemId);
-      const position = !keepPosition && destination && incoming
-        ? positionForBoardItem(destination, current.items.filter((item) => item.id !== itemId), incoming, layoutHeights)
-        : null;
-      return {
-        ...current,
-        items: position
-          ? current.items.map((item) => item.id === itemId ? { ...item, ...position, autoPlaced: false } : item)
-          : current.items,
-        outfits: current.outfits.flatMap((outfit) => {
-          const itemIds = outfit.id === outfitId
-            ? [...new Set([...outfit.itemIds, itemId])]
-            : outfit.itemIds.filter((id) => id !== itemId);
-          if (outfit.id !== outfitId && outfit.itemIds.includes(itemId) && itemIds.length === 0) return [];
-          return [{ ...outfit, itemIds, preserveWhenEmpty: outfit.id === outfitId ? false : outfit.preserveWhenEmpty }];
-        }),
-      };
+  function pageRect(): Rect { const page = board.canvasSize ?? DEFAULT_CANVAS_SIZE; return { x: 0, y: 0, ...page }; }
+  function itemRect(item: Item): Rect {
+    const outfit = board.outfits.find(candidate => candidate.itemIds.includes(item.id));
+    return { x: item.x, y: item.y, width: itemCardWidth(item, outfit) * itemScale(item), height: itemHeight(item, layoutHeights, outfit) };
+  }
+  function boardFrames(){
+    return [...board.outfits].sort((a,b)=>Number(Boolean(b.presentation?.layeredTemplate))-Number(Boolean(a.presentation?.layeredTemplate))).flatMap(outfit=>{
+      const b=getOutfitBounds(outfit,board.items,layoutHeights);
+      return b?[{id:outfit.id,locked:outfit.locked,rect:{x:b.left,y:b.top,width:b.width,height:b.height}}]:[];
     });
-    setItemMenu(null);
+  }
+  const stableCardSize=(item:Item)=>{
+    const parent=board.outfits.find(o=>o.itemIds.includes(item.id));
+    return item.cardSize??{width:itemCardWidth(item,parent),imageHeight:itemArtworkHeight(item,parent)};
+  };
+  const groupedItemRect = (item: Item, destination?: Outfit): Rect => {
+    const existing = board.outfits.find(o => o.itemIds.includes(item.id));
+    const measured = itemRect(item);
+    const meta = Math.max(0, measured.height - itemArtworkHeight(item, existing) * itemScale(item));
+    return { x: item.x, y: item.y, width: itemCardWidth(item, destination) * itemScale(item), height: item.cardSize?.height!==undefined?item.cardSize.height*itemScale(item):itemArtworkHeight(item, destination) * itemScale(item) + meta };
+  };
+  const fitGroupMembers = (members: Item[], destination: Outfit) => {
+    const page = pageRect();
+    const result = members.map(item => {
+      const rect = groupedItemRect(item, destination);
+      const locked = item.locked || board.outfits.some(outfit => outfit.locked && outfit.itemIds.includes(item.id));
+      if (!locked && !contains(page, rect)) Object.assign(rect, clampPosition(rect, rect, page));
+      return { id: item.id, rect, locked };
+    });
+    // Reserve title and total space where possible without moving any locked card.
+    const combined = union(result.map(entry => entry.rect));
+    if (combined && result.every(entry => !entry.locked) && combined.y < page.y + 145) {
+      const shift = Math.min(page.y + 145 - combined.y, page.y + page.height - combined.y - combined.height);
+      if (shift > 0) result.forEach(entry => { entry.rect.y += shift; });
+    }
+    return result.every(entry => contains(page, entry.rect)) ? result : null;
+  };
+  const addToBoard = (itemId: string, outfitId: string, _keepPosition = false) => moveSelectedToBoard(outfitId, [itemId]);
+
+  const moveSelectedToBoard = (outfitId: string, itemIds = selectedIds, proposed?:ReadonlyMap<string,PointerPosition>):boolean => {
+    if (!editingMode || board.locked || !itemIds.length) return false;
+    const destination = board.outfits.find(o => o.id === outfitId);
+    if (!destination) return false;
+    if(destination.locked){showCanvasNotice('Unlock the destination board before moving products into it.');return false;}
+    const bounds = getOutfitBounds(destination, board.items, layoutHeights);
+    if (!bounds) return false;
+    const frame = { x: bounds.left, y: bounds.top, width: bounds.width, height: bounds.height };
+    const incoming = board.items.filter(i => itemIds.includes(i.id) && (proposed?.has(i.id)||!destination.itemIds.includes(i.id)));
+    if (!incoming.length) return false;
+    const moving = new Set(incoming.map(i=>i.id));
+    const occupied = bounds.members.filter(i=>!moving.has(i.id)).map(i=>groupedItemRect(i,destination));
+    const positions = new Map<string,Rect>();
+    let next = frame;
+    const header = boardHeaderLayout(destination,frame,layoutHeights[`header:${destination.id}`])?.inset??Math.max(92,(layoutHeights[`header:${destination.id}`]??68)+24);
+    for (const item of [...incoming].sort((a,b)=>Number(Boolean(b.locked))-Number(Boolean(a.locked)))) {
+      const sourceLocked = board.outfits.some(o=>o.locked&&o.itemIds.includes(item.id));
+      if (sourceLocked) { showCanvasNotice('Unlock the source board before moving its products.'); return false; }
+      const anchor=proposed?.get(item.id);
+      const desired={...groupedItemRect({...item,cardSize:stableCardSize(item)},destination),...anchor};
+      // An intentional rearrangement on the same board may preserve freeform overlap.
+      if(anchor&&destination.itemIds.includes(item.id)&&contains(frame,desired)&&desired.y>=frame.y+header) {
+        positions.set(item.id,desired);occupied.push(desired);continue;
+      }
+      const placement = placeBoardCard(next, desired, pageRect(), occupied, {header,locked:item.locked,fixedFrame:destination.presentation?.layeredTemplate||destination.presentation?.visualTemplate});
+      if (!placement || (boardHeaderLayout(destination,frame) && placement.card.y<frame.y+header-0.001)) { showCanvasNotice('No room below the board title. Resize the board or make space.'); return false; }
+      next = placement.frame; positions.set(item.id,placement.card); occupied.push(placement.card);
+    }
+    const frozen = board.outfits.map(o=>{
+      if(o.id===outfitId||!o.itemIds.some(id=>moving.has(id)))return o;
+      const b=getOutfitBounds(o,board.items,layoutHeights);
+      return b?{...o,customLeft:b.left,customTop:b.top,customWidth:b.width,customHeight:b.height,preserveWhenEmpty:true}:o;
+    });
+    setBoard(current => ({ ...current, items:current.items.map(i=>{
+      const position=positions.get(i.id); return position?{...i,x:position.x,y:position.y,cardSize:stableCardSize(i),autoPlaced:false}:i;
+    }), outfits: moveItemsBetweenBoards(frozen, outfitId, [...moving]).map(o => o.id === outfitId ? {
+      ...o, customLeft: next.x, customTop: next.y, customWidth: next.width, customHeight: next.height, preserveWhenEmpty:true, fitGroupedContents: !o.presentation?.layeredTemplate && !o.presentation?.visualTemplate,
+    } : o) }));
+    setSelectionMenu(null); setItemMenu(null);
+    announceCanvasAction(contains(frame,next)?'Products placed in board.':'Products added; board expanded only as needed.');
+    return true;
   };
 
-  const moveSelectedToBoard = (outfitId: string, itemIds = selectedIds) => {
-    if (!itemIds.length) return;
-    setBoard((current) => ({
-      ...current,
-      outfits: moveItemsBetweenBoards(current.outfits, outfitId, itemIds),
-    }));
-    setSelectionMenu(null);
+  // Whole-board translation is an explicit parent operation, just like parent resize.
+  // Child locks protect individual edits, not the parent-relative positions.
+  const boardMoveSnapshot = (outfit: Outfit, frame: Rect) => captureBoardMove(outfit, frame,
+    board.items.filter(item => outfit.itemIds.includes(item.id)).map(item => ({id:item.id,rect:itemRect(item)})));
+  const commitParentMove = (snapshot: BoardMoveSnapshot, delta: PointerPosition) => {
+    if (!editingMode || devViewRef.current === 'visitor') return;
+    dispatchHistory({type:'edit',group:historyGroup.current,update:current=>applyBoardMove(current,snapshot,delta,pageRect())});
   };
-
   const nudgeBoard = (outfitId: string, dx: number, dy: number) => {
-    setBoard((current) => ({ ...current, ...nudgeBoardAndItems(current.items, current.outfits, outfitId, dx, dy) }));
+    const outfit = board.outfits.find(o=>o.id===outfitId);
+    if (!outfit || outfit.locked || board.locked) return;
+    const b = getOutfitBounds(outfit,board.items,layoutHeights); if (!b) return;
+    commitParentMove(boardMoveSnapshot(outfit,{x:b.left,y:b.top,width:b.width,height:b.height}),{x:dx,y:dy});
+  };
+
+  const resizeBoardByKey = (outfit:Outfit, key:string, step:number) => {
+    if(outfit.locked||board.locked)return;
+    const bounds=getOutfitBounds(outfit,board.items,layoutHeights); if(!bounds)return;
+    const rect={x:bounds.left,y:bounds.top,width:bounds.width,height:bounds.height};
+    const snapshot=boardResizeSnapshot(outfit,rect);
+    const next=resizeBoardFrame(snapshot,key==='ArrowLeft'||key==='ArrowRight'?'e':'s',{x:key==='ArrowRight'?step:key==='ArrowLeft'?-step:0,y:key==='ArrowDown'?step:key==='ArrowUp'?-step:0},pageRect());
+    commitParentResize(snapshot,next);
   };
 
   const removeFromCurrentBoard = (itemId: string) => {
@@ -2048,34 +2366,44 @@ export const App = () => {
     setItemMenu(null);
   };
 
-  const removeItemsFromBoards = (itemIdsToRemove: string[]) => {
-    const removing = new Set(itemIdsToRemove);
+  const removeItemsFromBoards = (itemIdsToRemove: string[],proposed?:ReadonlyMap<string,PointerPosition>):boolean => {
+    if(board.locked||!editingMode)return false;
+    const cards=board.items.filter(i=>itemIdsToRemove.includes(i.id)&&(proposed?.has(i.id)||board.outfits.some(o=>o.itemIds.includes(i.id))));
+    if(!cards.length)return false;
+    if(cards.some(i=>i.locked||board.outfits.some(o=>o.locked&&o.itemIds.includes(i.id)))){showCanvasNotice('Unlock the selected products and their board first.');return false;}
+    const removing = new Set(cards.map(i=>i.id));
+    const frames=boardFrames();
+    const desired=cards.map(i=>({id:i.id,rect:{...groupedItemRect({...i,cardSize:stableCardSize(i)}),...proposed?.get(i.id)}}));
+    // For a menu removal, prefer a free area beside the source; for a drag, use its real release position.
+    const obstacles=[...frames.map(f=>f.rect),...(!proposed?board.items.filter(i=>!removing.has(i.id)&&!board.outfits.some(o=>o.itemIds.includes(i.id))).map(itemRect):[])];
+    const positions=outsideBoardPositions(desired,pageRect(),obstacles);
+    if(!positions){showCanvasNotice('No free space outside the boards. Expand the page and try again.');return false;}
     setBoard((current) => ({
       ...current,
-      outfits: current.outfits.flatMap((outfit) => {
-        const itemIds = outfit.itemIds.filter((id) => !removing.has(id));
-        return outfit.itemIds.some((id) => removing.has(id)) && itemIds.length === 0 && !outfit.preserveWhenEmpty ? [] : [{ ...outfit, itemIds }];
+      items: current.items.map(i=>{const position=positions.get(i.id);return position?{...i,...position,cardSize:stableCardSize(i),autoPlaced:false}:i;}),
+      outfits: current.outfits.map((outfit) => {
+        if(!outfit.itemIds.some(id=>removing.has(id)))return outfit;
+        const original=frames.find(f=>f.id===outfit.id)?.rect;
+        const itemIds = outfit.itemIds.filter(id=>!removing.has(id));
+        return {...outfit,itemIds,preserveWhenEmpty:true,...(original?{customLeft:original.x,customTop:original.y,customWidth:original.width,customHeight:original.height}:{})};
       }),
     }));
+    announceCanvasAction('Products placed on the free canvas.');
+    return true;
   };
 
   useEffect(() => {
     const paste = (event: ClipboardEvent) => {
       const target = event.target;
-      if (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable="true"]')) return;
-      const selectedBoard = board.outfits.find((outfit) => outfit.id === activeOutfitId);
-      const pastedImage = [...(event.clipboardData?.files ?? [])].find((file) => file.type.startsWith('image/'));
-      if (selectedBoard && pastedImage) {
-        event.preventDefault();
-        void fileToDataUrl(pastedImage).then((imageUrl) => addDecorativeImage(selectedBoard, imageUrl));
-        return;
-      }
+      if (event.defaultPrevented || blockCanvasShortcut(target, document.activeElement, Boolean(renamingOutfitId||renamingSectionId||inlineTextEdit)) || (target instanceof Element && target.closest('.quick-add'))) return;
+      if (!editingMode || board.locked) return;
       const position = clientToBoard(window.innerWidth / 2, window.innerHeight / 2);
       const text = [event.clipboardData?.getData('text/uri-list'), event.clipboardData?.getData('text/plain')].filter(Boolean).join('\n');
       const urls = pastedUrls(text).filter((url) => !isDirectImageUrl(url));
       if (urls.length) {
         event.preventDefault();
-        urls.forEach((url, index) => addLink(url, { x: position.x + index * 35, y: position.y + index * 35 }));
+        const occupied = board.items.map(itemRect);
+        urls.forEach(url => addLink(url, position, activeOutfitId ?? '', 1, occupied));
       }
     };
     document.addEventListener('paste', paste);
@@ -2089,6 +2417,7 @@ export const App = () => {
 
   const createOutfit = () => {
     if (selectedIds.length < 1) return;
+    if (board.locked || !editingMode) return;
     const outfit: Outfit = {
       id: crypto.randomUUID(),
       name: `Board ${board.outfits.length + 1}`,
@@ -2098,64 +2427,55 @@ export const App = () => {
       presentation: boardTemplates[0].presentation,
       elements: [],
       preserveWhenEmpty: false,
+      fitGroupedContents: true,
     };
+    const members = board.items.filter(i => selectedIds.includes(i.id));
+    const contained = fitGroupMembers(members, outfit);
+    const frame = contained && fitContentFrame(contained.map(entry => entry.rect), pageRect(), { top: 145, right: 28, bottom: 36, left: 28 });
+    if (!frame || !contained) { announceCanvasAction('Some products extend outside the page. Resize or move them inside the page first.'); return; }
+    const positions = new Map(contained.map(entry => [entry.id, {x:entry.rect.x, y:entry.rect.y}]));
+    Object.assign(outfit, { customLeft: frame.x, customTop: frame.y, customWidth: frame.width, customHeight: frame.height });
     const selected = new Set(selectedIds);
     setBoard((current) => ({
       ...current,
+      items: current.items.map(item => positions.has(item.id) ? { ...item, ...positions.get(item.id) } : item),
       outfits: [
         ...current.outfits.flatMap((candidate) => {
           const itemIds = candidate.itemIds.filter((id) => !selected.has(id));
-          return candidate.itemIds.some((id) => selected.has(id)) && itemIds.length === 0 ? [] : [{ ...candidate, itemIds }];
+          return candidate.itemIds.some((id) => selected.has(id)) && itemIds.length === 0 && !candidate.preserveWhenEmpty ? [] : [{ ...candidate, itemIds }];
         }),
         outfit,
       ],
     }));
-    setActiveOutfitId(outfit.id);
+    setActiveOutfitId(null);
+    setItemMenu(null); setBoardMenu(null); setSelectionMenu(null); setItemDetailsOpenId(null);
     setCanvasSelection({ itemIds: [], boardIds: [outfit.id], sectionIds: [] });
   };
 
-  const createNewBoard = () => {
+  const createNewBoard = (anchor?: PointerPosition) => {
+    if(board.locked || !editingMode) return;
     const template = boardTemplates[0];
-    const center = clientToBoard(window.innerWidth / 2, window.innerHeight / 2);
+    const center = anchor ?? clientToBoard(window.innerWidth / 2, window.innerHeight / 2);
+    const space=findBoardSpace({x:center.x-(anchor?0:(template.width??600)/2),y:center.y-(anchor?0:(template.height??460)/2)},{width:template.width??600,height:template.height??460},[...boardFrames().map(f=>f.rect),...board.items.filter(i=>!board.outfits.some(o=>o.itemIds.includes(i.id))).map(itemRect)],pageRect(),MAX_CANVAS_SIZE);
+    if(!space){showCanvasNotice('No room for a new board. Make more space and try again.');return;}
+    const position=space.pos;
     const outfit: Outfit = {
       id: crypto.randomUUID(), name: `Board ${board.outfits.length + 1}`,
       itemIds: [], budget: null, color: boardPalette[board.outfits.length % boardPalette.length],
-      customLeft: center.x - (template.width ?? 600) / 2, customTop: center.y - (template.height ?? 460) / 2,
+      customLeft: position.x, customTop: position.y,
       customWidth: template.width ?? 600, customHeight: template.height ?? 460,
       presentation: template.presentation,
       elements: [],
       preserveWhenEmpty: true,
     };
-    setBoard((current) => ({ ...current, outfits: [...current.outfits, outfit] }));
-    setActiveOutfitId(outfit.id);
+    setBoard((current) => ({ ...current, canvasSize:space.canvasSize, outfits: [...current.outfits, outfit] }));
+    if(space.expanded)showCanvasNotice('Canvas expanded to make room for the new board.');
+    setActiveOutfitId(null);
     setCanvasSelection({ itemIds: [], boardIds: [outfit.id], sectionIds: [] });
     setBoardSelectionOpen(false);
     setSelectedBoardElement(null);
     setTemplatePickerOpen(false);
-  };
-
-  const createStarterCanvas = (templateId: string) => {
-    const template = starterTemplates.find((choice) => choice.id === templateId);
-    if (!template) return;
-    const center = clientToBoard(window.innerWidth / 2, window.innerHeight / 2);
-    const instance = instantiateTemplate(template, { x: center.x - template.bounds.width / 2, y: center.y - template.bounds.height / 2 });
-    setBoard((current) => ({ ...current, items: [...current.items, ...instance.items], outfits: [...current.outfits, ...instance.outfits], sections: [...(current.sections ?? []), ...instance.sections] }));
-    setActiveOutfitId(null);
-    setSelectedBoardIds([]);
-    setBoardSelectionOpen(false);
-    setActiveSectionId(null);
-    setSelectedBoardElement(null);
-    setSelectedIds([]);
-    setTemplatePickerOpen(false);
-    const canvas = boardRef.current?.getBoundingClientRect();
-    if (canvas) {
-      const visibleTop = Math.max(0, (document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? canvas.top) - canvas.top) + 24;
-      const availableWidth = Math.max(100, canvas.width - 48);
-      const availableHeight = Math.max(100, canvas.height - visibleTop - 72);
-      const zoom = Math.min(1.2, availableWidth / instance.bounds.width, availableHeight / instance.bounds.height);
-      setViewport({ x: 24 + (availableWidth - instance.bounds.width * zoom) / 2 - instance.bounds.left * zoom,
-        y: visibleTop + (availableHeight - instance.bounds.height * zoom) / 2 - instance.bounds.top * zoom, zoom });
-    }
+    requestAnimationFrame(()=>fitBounds([{left:position.x,top:position.y,width:outfit.customWidth!,height:outfit.customHeight!}],Math.min(1.2,viewportRef.current.zoom)));
   };
 
   const restyleBoard = (outfit: Outfit, templateId: BoardTemplateId) => {
@@ -2173,6 +2493,7 @@ export const App = () => {
   };
 
   const relayoutBoard = (outfit: Outfit, layout: LayoutPreset) => {
+    if (board.locked || outfit.locked || board.items.some(i => i.locked && outfit.itemIds.includes(i.id))) { announceCanvasAction('Unlock the board and products before re-layout.'); return; }
     if (layout === 'freeform') { updateOutfit(outfit.id, { presentation: { ...outfit.presentation, layoutPreset: layout } }); return; }
     const members = outfit.itemIds.map((id) => board.items.find((item) => item.id === id)).filter((item) => item !== undefined);
     const bounds = getOutfitBounds(outfit, board.items, layoutHeights);
@@ -2250,6 +2571,25 @@ export const App = () => {
     setSelectionMenu(null);
   };
 
+  const scaleBoardContents = (outfit:Outfit,factor:number) => {
+    if(!editingMode||board.locked||outfit.locked){announceCanvasAction('Unlock the board before scaling its contents.');return;}
+    const bounds=getOutfitBounds(outfit,board.items,layoutHeights);
+    if(!bounds||!Number.isFinite(factor)||factor<=0)return;
+    const members=board.items.filter(i=>outfit.itemIds.includes(i.id));
+    if(members.some(i=>i.locked)||outfit.elements?.some(e=>e.locked)){announceCanvasAction('Unlock all products and decorations in this board before scaling.');return;}
+    const frame={x:bounds.left,y:bounds.top,width:bounds.width,height:bounds.height};
+    const nextItems=members.map(i=>({...i,x:frame.x+(i.x-frame.x)*factor,y:frame.y+(i.y-frame.y)*factor,scale:itemScale(i)*factor,autoPlaced:false}));
+    const nextElements=(outfit.elements??[]).map(e=>({...e,x:e.x*factor,y:e.y*factor,width:e.width*factor,height:e.height*factor,textScale:(e.textScale??1)*factor}));
+    const allowed=nextItems.every((i,index)=>{
+      const previous=members[index], r=itemRect(previous);
+      const meta=Math.max(0,r.height-itemArtworkHeight(previous,outfit)*itemScale(previous));
+      return i.scale>=.1&&i.scale<=8&&contains(frame,{x:i.x,y:i.y,width:r.width*factor,height:itemArtworkHeight(previous,outfit)*i.scale+meta});
+    })&&nextElements.every(e=>contains({x:0,y:0,width:frame.width,height:frame.height},rotatedBounds(e,e.rotation??0))&&e.width>=20&&e.height>=16);
+    if(!allowed){announceCanvasAction('Contents would exceed the board or minimum size. Resize the board first.');return;}
+    const changed=new Map(nextItems.map(i=>[i.id,i]));
+    setBoard(current=>({...current,items:current.items.map(i=>changed.get(i.id)??i),outfits:current.outfits.map(o=>o.id===outfit.id?{...o,customLeft:frame.x,customTop:frame.y,customWidth:frame.width,customHeight:frame.height,elements:nextElements}:o)}));
+    announceCanvasAction(factor<1?'Board contents scaled down.':'Board contents scaled up.');
+  };
   const updateOutfit = (id: string, change: Partial<Outfit>) => {
     setBoard((current) => ({
       ...current,
@@ -2264,6 +2604,8 @@ export const App = () => {
   };
 
   const openBudgetEditor = (outfit: Outfit) => {
+    if(board.locked||outfit.locked){announceCanvasAction('Unlock the board before editing its budget.');return;}
+    setItemMenu(null); setSelectionMenu(null); setQuickAdd(null);
     setBudgetDraft(outfit.budget === null ? '' : String(outfit.budget));
     setBudgetCurrencyDraft(outfit.budgetCurrency || userSettings.preferredCurrency);
     setBudgetError('');
@@ -2280,11 +2622,22 @@ export const App = () => {
   const closeShareToast = () => {
     setLastShareLink('');
     const target = lastOutsideSurfaceFocusRef.current;
-    const fallback = appShellRef.current?.querySelector<HTMLButtonElement>('.workspace-menu-trigger');
+    const fallback = appShellRef.current?.querySelector<HTMLButtonElement>('.settings-icon-button');
     requestAnimationFrame(() => {
       const returnTarget = target?.isConnected ? target : fallback;
       returnTarget?.focus({ preventScroll: true });
     });
+  };
+
+  const openProductPriceEditor = (itemId: string) => {
+    if(board.locked||board.items.some(i=>i.id===itemId&&i.locked)||board.outfits.some(o=>o.locked&&o.itemIds.includes(itemId))){announceCanvasAction('Unlock the product and its board before editing.');return;}
+    setItemMenu(null); setBoardMenu(null); setSelectionMenu(null); setQuickAdd(null); setTextMenu(null);
+    setSelectedIds([itemId]); setActiveOutfitId(null); setSelectedBoardElement(null); setBoardElementInspectorOpen(false);
+    setInspectorTab('details'); setItemDetailsOpenId(itemId);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const input = appShellRef.current?.querySelector<HTMLInputElement>('.selected-product-inspector input[placeholder="Enter product price"]');
+      input?.focus({ preventScroll: true }); input?.scrollIntoView({ block: 'nearest' });
+    }));
   };
 
   const closeInspectorSurface = () => {
@@ -2331,43 +2684,140 @@ export const App = () => {
     </fieldset>;
   };
 
-  const updateBoardElement = (outfitId: string, elementId: string, change: Partial<BoardElement>) => {
+  const updateBoardElement = (outfitId: string, elementId: string, change: Partial<BoardElement>, restore = false) => {
+    const outfitNow=board.outfits.find(o=>o.id===outfitId), elementNow=outfitNow?.elements?.find(e=>e.id===elementId);
+    if(!outfitNow||!elementNow||!editingMode||board.locked||outfitNow.locked)return;
+    let requiredBoardHeight:number|undefined;
+    const geometryKeys=['x','y','width','height','rotation','textScale','content','textSize','textPreset','fontFamily','fontSize','fontWeight','fontStyle','letterSpacing','lineHeight'];
+    // A text edit may resize its frame. Explicitly unlock before any reflow or geometry edit.
+    if(elementNow.locked && geometryKeys.some(k=>k in change) && !restore){announceCanvasAction('Unlock this element to edit its text or size.');return;}
+    if(!restore && !outfitNow.presentation?.layeredTemplate && !outfitNow.presentation?.visualTemplate){
+      const b=getOutfitBounds(outfitNow,board.items,layoutHeights);
+      if(b){
+        const bounds={x:0,y:0,width:b.width,height:b.height};
+        const next={...elementNow,...change};
+        const affectsText=next.type==='text' && geometryKeys.some(k=>k in change && !['x','y','rotation','textScale'].includes(k));
+        if(affectsText && !(change.width!==undefined||change.height!==undefined) && !outfitNow.clipContents){
+          next.width=Math.min(Math.max(44,next.width),Math.max(44,b.width-next.x));
+          // Measure the real CSS wrapping in logical world units, not zoomed screen pixels.
+          const probe=document.createElement('div');
+          probe.className=`board-element board-element-text text-preset-${next.textPreset??'clean'} text-size-${next.textSize??'medium'} ${next.textFrame?`text-frame-${next.textFrame}`:''}`;
+          Object.assign(probe.style,{left:'0',top:'0',width:`${next.width}px`,height:'auto',visibility:'hidden',pointerEvents:'none',transform:'none',fontFamily:next.fontFamily??'',fontSize:next.fontSize?`${next.fontSize}px`:'',lineHeight:next.lineHeight?String(next.lineHeight):''});
+          const span=document.createElement('span');span.textContent=next.content??'';span.style.maxHeight='none';span.style.overflow='visible';span.style.whiteSpace='pre-wrap';probe.style.setProperty('--ordinary-text-scale',String(next.textScale??1));probe.append(span);
+          (worldRef.current??document.body).append(probe);
+          const needed=Math.max(34,Math.ceil(Math.max(probe.offsetHeight,span.scrollHeight))+2);
+          probe.remove();
+          next.height=Math.max(needed,next.height);
+          // Keep newly enlarged text on the page. Expand only the containing board,
+          // never the finite page itself; if there's no room, reject the edit visibly.
+          if(b.top+next.y+next.height>pageRect().height){announceCanvasAction('Expand the page before adding more text.');return;}
+          change={...change,width:next.width,height:next.height};
+          if(next.y+next.height>b.height){
+            const h=next.y+next.height;
+            requiredBoardHeight=h;
+            bounds.height=h;
+          }
+        }
+        if(geometryKeys.some(k=>['x','y','width','height'].includes(k)&&k in change)){
+          const maxW=Math.max(elementNow.width,bounds.width),maxH=Math.max(elementNow.height,bounds.height);
+          const width=Math.max(1,Math.min(maxW,change.width??elementNow.width)),height=Math.max(1,Math.min(maxH,change.height??elementNow.height));
+          const pos=clampPosition({x:change.x??elementNow.x,y:change.y??elementNow.y},{width,height},bounds);
+          change={...change,...pos,width,height};
+        }
+      }
+    }
     setBoard((current) => ({
       ...current,
       outfits: current.outfits.map((outfit) => outfit.id === outfitId
-        ? { ...outfit, elements: (outfit.elements ?? []).map((element) => element.id === elementId ? { ...element, ...change } : element) }
+        ? { ...outfit, ...(requiredBoardHeight!==undefined?{customHeight:requiredBoardHeight}:{}), elements: (outfit.elements ?? []).map((element) => element.id === elementId ? { ...element, ...change } : element) }
         : outfit),
     }));
   };
 
+  const editTemplateText = (outfit: Outfit, element: BoardElement, target: HTMLElement) => {
+    if (element.type !== 'text' || !(outfit.presentation?.layeredTemplate || outfit.presentation?.visualTemplate)) {
+      setActiveOutfitId(outfit.id); setSelectedBoardElement({ outfitId: outfit.id, elementId: element.id }); setInspectorTab('details'); setBoardElementInspectorOpen(true); return;
+    }
+    inlineTextOriginal.current = structuredClone(element);
+    const rect = target.getBoundingClientRect();
+    setInlineTextEdit({ outfitId: outfit.id, elementId: element.id, x: rect.left, y: rect.top >= 126 ? rect.top - 62 : rect.bottom + 22 });
+    setActiveOutfitId(outfit.id); setSelectedBoardElement({ outfitId: outfit.id, elementId: element.id }); setSelectedIds([]); setBoardElementInspectorOpen(false);
+  };
+  const changeInlineText = (change: Partial<BoardElement>) => {
+    if (!inlineTextEdit) return;
+    const outfit = board.outfits.find((entry) => entry.id === inlineTextEdit.outfitId);
+    const element = outfit?.elements?.find((entry) => entry.id === inlineTextEdit.elementId);
+    if (!outfit || !element) return;
+    const next = { ...element, ...change };
+    if (next.textFrame) {
+      const canvas = document.createElement('canvas'); const context = canvas.getContext('2d');
+      if (context) {
+        const size = next.fontSize ?? 21;
+        context.font = `${next.fontStyle ?? 'normal'} ${next.fontWeight ?? 400} ${size}px ${next.fontFamily ?? 'Arial'}`;
+        const measure = (value: string) => context.measureText(value).width + Math.max(0, value.length - 1) * (next.letterSpacing ?? 0);
+        const geometry = fitFramedText(next.content ?? '', measure, size, next.textScale ?? 1, outfit.customWidth ?? 735, next.textFrame, next.lineHeight ?? 1.1);
+        next.x = Math.max(24, Math.min((outfit.customWidth ?? 735) - geometry.width - 24, element.x + element.width / 2 - geometry.width / 2));
+        next.y = Math.max(24, element.y + element.height / 2 - geometry.height / 2); next.width = geometry.width; next.height = geometry.height;
+      }
+    }
+    updateBoardElement(outfit.id, element.id, next);
+  };
+  useEffect(() => {
+    if (!textMenu) return;
+    const dismiss = (event: PointerEvent) => { if (event.target instanceof Element && !event.target.closest('.text-context-menu')) setTextMenu(null); };
+    document.addEventListener('pointerdown', dismiss); return () => document.removeEventListener('pointerdown', dismiss);
+  }, [textMenu]);
+  const finishInlineText = (cancel = false) => {
+    if (cancel && inlineTextEdit && inlineTextOriginal.current) updateBoardElement(inlineTextEdit.outfitId, inlineTextEdit.elementId, inlineTextOriginal.current,true);
+    inlineTextOriginal.current = null; setInlineTextEdit(null);
+  };
+  useEffect(() => {
+    if (!inlineTextEdit) return;
+    const outside = (event: PointerEvent) => { if (event.target instanceof Element && !event.target.closest('.inline-text-tools, .inline-template-editor')) finishInlineText(); };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [inlineTextEdit]);
+
   const addTextElement = (outfit: Outfit) => {
+    if(!editingMode||board.locked||outfit.locked)return;
     const element: BoardElement = {
       id: crypto.randomUUID(), type: 'text', content: 'Add a short note', x: 42, y: 120,
       width: 240, height: 58, color: '#443b34', textPreset: 'clean', textSize: 'medium', textAlign: 'left',
       zIndex: Math.max(0, ...(outfit.elements ?? []).map((entry) => entry.zIndex ?? 0)) + 1,
     };
+    const b=getOutfitBounds(outfit,board.items,layoutHeights);
+    if(!b||element.width>b.width||element.height>b.height){announceCanvasAction('Expand the board first.');return;}
+    Object.assign(element,clampPosition(element,element,{x:0,y:0,width:b.width,height:b.height}));
     updateOutfit(outfit.id, { elements: [...(outfit.elements ?? []), element] });
     setSelectedBoardElement({ outfitId: outfit.id, elementId: element.id });
   };
 
   const addDecorativeImage = (outfit: Outfit, imageUrl: string) => {
+    if(!editingMode||board.locked||outfit.locked)return;
     const element: BoardElement = {
       id: crypto.randomUUID(), type: 'image', imageUrl, x: 48, y: 130, width: 230, height: 210,
       zIndex: Math.max(0, ...(outfit.elements ?? []).map((entry) => entry.zIndex ?? 0)) + 1,
     };
+    const b=getOutfitBounds(outfit,board.items,layoutHeights);
+    if(!b||element.width>b.width||element.height>b.height){announceCanvasAction('Expand the board first.');return;}
+    Object.assign(element,clampPosition(element,element,{x:0,y:0,width:b.width,height:b.height}));
     updateOutfit(outfit.id, { elements: [...(outfit.elements ?? []), element] });
     setSelectedBoardElement({ outfitId: outfit.id, elementId: element.id });
   };
 
   const duplicateBoardElement = (outfit: Outfit, element: BoardElement) => {
-    const duplicate = { ...element, id: crypto.randomUUID(), x: element.x + 24, y: element.y + 24, zIndex: Math.max(0, ...(outfit.elements ?? []).map((entry) => entry.zIndex ?? 0)) + 1 };
+    if(!editingMode||board.locked||outfit.locked)return;
+    const b=getOutfitBounds(outfit,board.items,layoutHeights);
+    if(!b)return;
+    const position=clampPosition({x:element.x+24,y:element.y+24},element,{x:0,y:0,width:b.width,height:b.height});
+    const duplicate = { ...element, ...position, id: crypto.randomUUID(), locked:false, zIndex: Math.max(0, ...(outfit.elements ?? []).map((entry) => entry.zIndex ?? 0)) + 1 };
     updateOutfit(outfit.id, { elements: [...(outfit.elements ?? []), duplicate] });
     setSelectedBoardElement({ outfitId: outfit.id, elementId: duplicate.id });
   };
 
   const removeBoardElement = (outfitId: string, elementId: string) => {
     const outfit = board.outfits.find((entry) => entry.id === outfitId);
-    if (outfit) updateOutfit(outfitId, { elements: (outfit.elements ?? []).filter((element) => element.id !== elementId) });
+    if (outfit && editingMode) setBoard(current=>({...current,outfits:current.outfits.map(o=>o.id===outfitId?{...o,elements:(o.elements??[]).filter(e=>e.id!==elementId)}:o)}));
     setSelectedBoardElement(null);
   };
 
@@ -2385,13 +2835,11 @@ export const App = () => {
     setRenamingOutfitId(null);
     setBudgetEditorId(null);
     setItemMenu(null);
-    announceCanvasAction('Board deleted; products preserved.');
+    announceCanvasAction('Selection cleared.');
     setBoardMenu(null);
     setSelectionMenu(null);
     setQuickAdd(null);
-    setWorkspaceMenuOpen(false);
-    setDeletionRequest(null);
-    setCanvasMode('pan');
+
   };
 
   const beginGesture = (event: React.PointerEvent, kind: CanvasGestureKind): boolean => {
@@ -2415,6 +2863,70 @@ export const App = () => {
     return gesture;
   };
 
+  const openPasteAt = (x: number, y: number) => {
+    if (!editingMode) return;
+    selectionRef.current = null;
+    canvasGestureRef.current = null;
+    panRef.current = null;
+    setSelectionBox(null);
+    setItemDetailsOpenId(null);
+    setActiveOutfitId(null);
+    setSelectedBoardElement(null);
+    setBoardElementInspectorOpen(false);
+    setItemMenu(null);
+    setBoardMenu(null);
+    setSelectionMenu(null);
+    setQuickAddUrl('');
+    setQuickAddError('');
+    const boardId = boardAtPoint(boardFrames(),clientToBoard(x,y))?.id;
+    const zoom = viewportRef.current.zoom;
+    const scale = Math.max(.1, Math.min(1, (boardRef.current?.clientWidth ?? 350) * .72 / (cardWidth * zoom)));
+    setQuickAdd({ x, y, position: clientToBoard(x, y), boardId: boardId ?? '', scale });
+  };
+
+  const showItemMenu = (sticker: HTMLElement, x: number, y: number) => {
+    const id = sticker.dataset.itemId;
+    if (!id) return;
+    const rect = sticker.getBoundingClientRect();
+    const visual = window.visualViewport;
+    const viewLeft = visual?.offsetLeft ?? 0;
+    const viewTop = visual?.offsetTop ?? 0;
+    const viewRight = viewLeft + (visual?.width ?? window.innerWidth);
+    const viewBottom = viewTop + (visual?.height ?? window.innerHeight);
+    const menuWidth = Math.min(220, viewRight - viewLeft - 24);
+    const menuHeight = Math.min(320, viewBottom - viewTop - 24);
+    const roomRight = viewRight - rect.right - 8;
+    const menuX = Math.max(viewLeft+12,Math.min(x,viewRight-menuWidth-12));
+    const menuY = Math.max(viewTop + 12, Math.min(y, viewBottom - menuHeight - 12));
+    setItemDetailsOpenId(null);
+    setActiveOutfitId(null);
+    setSelectedBoardElement(null);
+    setBoardElementInspectorOpen(false);
+    setQuickAdd(null);
+    if (selectedIds.includes(id) && selectedIds.length > 1) { setSelectionMenu({ x, y }); setItemMenu(null); return; }
+    setSelectedIds([id]);
+    setSelectionMenu(null);
+    setItemMenu({ id, x: menuX, y: menuY });
+  };
+
+  const pasteQuickAddClipboard = async () => {
+    const field = document.querySelector<HTMLInputElement>('.quick-add input');
+    setQuickAddError('');
+    try {
+      const text = await navigator.clipboard.readText();
+      const value = text.trim().replace(/\s+/g,' ');
+      if (value) { setQuickAddError(''); setQuickAddUrl(value); }
+      else {
+        field?.focus({ preventScroll: true });
+        setProcessingLabel('Copy a product link first, then paste it here.');
+      }
+    } catch {
+      field?.focus({ preventScroll: true });
+      setProcessingLabel('Tap the link field, then touch and hold it and choose Paste.');
+    }
+    window.setTimeout(() => setProcessingLabel(null), 3000);
+  };
+
   const clearLongPress = () => {
     const pending = longPressRef.current;
     if (!pending) return;
@@ -2424,38 +2936,60 @@ export const App = () => {
   };
 
   const handleCanvasPointerDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== 'touch' || event.button !== 0) return;
+    if(boardRef.current)delete boardRef.current.dataset.reflowing;
+    if(!touchPointersRef.current.size){suppressGestureClickUntilRef.current=0;longPressTriggeredRef.current=false;}
+    if (event.pointerType !== 'touch' || event.button !== 0) {setContextInput('pointer');return;}
+    setContextInput('touch');
     const target = event.target instanceof HTMLElement ? event.target : null;
-    const contextTarget = target?.closest<HTMLElement>('.sticker, .outfit-frame, .canvas-section');
-    if (contextTarget && !target?.closest('button, a, input, textarea, select, summary, [contenteditable="true"]')) {
+    const productTarget = target?.closest<HTMLElement>('.sticker');
+    const productLongPress = editingMode && !navigationMode && Boolean(productTarget && !target?.closest('button, a, input, textarea, select, [contenteditable]'));
+    const touchSurface = target && !target.closest('button, a, input, textarea, select, summary, [contenteditable="true"], .item-menu, .board-menu, .selection-menu, .quick-add, .zoom-controls, .topbar, .inspector');
+    if (productLongPress || (editingMode && !multiSelectMode && !navigationMode && (touchSurface || target?.closest(".outfit-label")))) {
       clearLongPress();
       longPressTriggeredRef.current = false;
-      contextTarget.classList.add('long-press-pending');
+      const outfitTarget = target?.closest<HTMLElement>('.outfit-frame') ?? null;
+      const elementTarget=target?.closest<HTMLElement>('.board-element')??null;
+      const sectionTarget=target?.closest<HTMLElement>('.canvas-section')??null;
+      const pendingTarget = productTarget ?? elementTarget ?? outfitTarget ?? sectionTarget ?? event.currentTarget;
+      pendingTarget.classList.add('long-press-pending');
       const timer = window.setTimeout(() => {
-        contextTarget.classList.remove('long-press-pending');
+        pendingTarget.classList.remove('long-press-pending');
         longPressRef.current = null;
         longPressTriggeredRef.current = true;
-        contextTarget.dispatchEvent(new MouseEvent('contextmenu', {
-          bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY,
-        }));
-      }, 450);
-      longPressRef.current = { timer, target: contextTarget, start: { x: event.clientX, y: event.clientY }, pointerId: event.pointerId };
+        setContextInput('touch');
+        // Cancel an unstarted drag so releasing a long press cannot alter geometry.
+        dragRef.current=null; outfitDragRef.current=null; boardElementDragRef.current=null;
+        sectionDragRef.current=null; canvasGestureRef.current=null; selectionRef.current=null;
+        panRef.current=null; setSelectionBox(null); setIsPanning(false);
+        try {navigator.vibrate?.(8);} catch { /* iOS does not expose vibration. */ }
+        if (productTarget) {
+          showItemMenu(productTarget, event.clientX, event.clientY);
+        } else if (elementTarget || outfitTarget || sectionTarget) {
+          pendingTarget.dispatchEvent(new MouseEvent('contextmenu', {
+            bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY,
+          }));
+        } else openPasteAt(event.clientX, event.clientY);
+      }, 465);
+      longPressRef.current = { timer, target: pendingTarget, start: { x: event.clientX, y: event.clientY }, pointerId: event.pointerId };
     }
 
-    if (target?.closest('button, a, input, textarea, select, summary, [contenteditable="true"], .item-menu, .board-menu, .selection-menu, .quick-add, .selection-actions, .zoom-controls')) return;
+    if (target?.closest('button, a, input, textarea, select, summary, [contenteditable="true"], .item-menu, .board-menu, .selection-menu, .quick-add, .zoom-controls')) return;
     touchPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (touchPointersRef.current.size < 2) return;
     const objectGestureStarted = Boolean(dragRef.current || resizeRef.current || outfitDragRef.current
       || outfitResizeRef.current || sectionDragRef.current || sectionResizeRef.current
       || boardElementDragRef.current || boardElementResizeRef.current);
-    if (objectGestureStarted) {
-      // Keep the first pointer's object gesture. A second finger never steals it.
-      touchPointersRef.current.clear();
-      return;
-    }
+    // A second contact always becomes a camera gesture. Geometry previews that
+    // have not been committed are discarded instead of moving a product.
+    if(outfitResizeRef.current)restoreBoardResizePreview(outfitResizeRef.current);
+    if(dragRef.current)clearDragPreview();
+    flushPanFrame();
+    if (objectGestureStarted) { dragRef.current = null; resizeRef.current = null; outfitDragRef.current = null; outfitResizeRef.current = null; sectionDragRef.current = null; sectionResizeRef.current = null; boardElementDragRef.current = null; boardElementResizeRef.current = null; }
     const pointers = [...touchPointersRef.current.entries()].slice(0, 2);
     if (pointers.length < 2) return;
     const geometry = pinchGeometry(pointers[0][1], pointers[1][1]);
+    const viewportRect = event.currentTarget.getBoundingClientRect();
+    geometry.midpoint.x -= viewportRect.left; geometry.midpoint.y -= viewportRect.top;
     if (!geometry.distance) return;
     clearLongPress();
     selectionRef.current = null;
@@ -2469,7 +3003,9 @@ export const App = () => {
       midpoint: geometry.midpoint,
       distance: geometry.distance,
     };
-    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer may already be captured by a nested control. */ }
+    suppressGestureClickUntilRef.current=performance.now()+350;
+    productTapRef.current=null;
+    for(const [pointerId] of pointers)try { event.currentTarget.setPointerCapture(pointerId); } catch { /* Pointer may already be inactive. */ }
     event.preventDefault();
     event.stopPropagation();
   };
@@ -2486,6 +3022,8 @@ export const App = () => {
     const second = touchPointersRef.current.get(pinch.pointerIds[1]);
     if (!first || !second) return;
     const geometry = pinchGeometry(first, second);
+    const viewportRect = event.currentTarget.getBoundingClientRect();
+    geometry.midpoint.x -= viewportRect.left; geometry.midpoint.y -= viewportRect.top;
     pendingPinchViewportRef.current = pinchViewport(pinch.viewport, pinch.midpoint, geometry.midpoint, pinch.distance, geometry.distance);
     if (pinchFrameRef.current === null) pinchFrameRef.current = window.requestAnimationFrame(() => {
       pinchFrameRef.current = null;
@@ -2508,9 +3046,17 @@ export const App = () => {
       canvasGestureRef.current = null;
       selectionRef.current = null;
       panRef.current = null;
-      touchPointersRef.current.clear();
+      touchPointersRef.current.delete(event.pointerId);
       setSelectionBox(null);
       setIsPanning(false);
+      suppressGestureClickUntilRef.current=performance.now()+450;
+      // Continue panning with the surviving finger using its current position.
+      const remaining=[...touchPointersRef.current.entries()][0];
+      if(remaining&&event.type!=='pointercancel'){
+        const [id,point]=remaining;panRef.current=point;
+        canvasGestureRef.current={...startCanvasGesture('pan',id,'touch',point.x,point.y),dragging:true};
+        setIsPanning(true);
+      }else touchPointersRef.current.clear();
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
       return;
     }
@@ -2518,7 +3064,7 @@ export const App = () => {
   };
 
   const handleCanvasClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (!longPressTriggeredRef.current) return;
+    if (!longPressTriggeredRef.current && performance.now()>=suppressGestureClickUntilRef.current) return;
     longPressTriggeredRef.current = false;
     event.preventDefault();
     event.stopPropagation();
@@ -2537,26 +3083,27 @@ export const App = () => {
         setAlternativeItemId(null);
       }
     }
-    if ((event.button !== 0 && event.button !== 1) || (target instanceof Element && target.closest('button, a, input, textarea, select, [contenteditable="true"], .zoom-controls, .canvas-add, .inspector, .topbar, .closet-drawer, .selection-actions'))) return;
+    if (![0, 1].includes(event.button) || (target instanceof Element && target.closest('button, a, input, textarea, select, [contenteditable="true"], .zoom-controls, .canvas-add, .inspector, .topbar, .closet-drawer'))) return;
     const sectionSurface = target instanceof Element ? target.closest('.canvas-section') : null;
     const isSectionBackground = sectionSurface === target;
-    if (target instanceof Element && target.closest('.sticker, .outfit-frame, .board-element') && !navigationMode) return;
-    if (sectionSurface && !isSectionBackground) return;
+    if (event.button !== 2 && target instanceof Element && target.closest('.sticker, .outfit-header, .board-element, .canvas-section') && !navigationMode) return;
+    if (sectionSurface && !isSectionBackground && !navigationMode) return;
     if (!sectionSurface && !(event.shiftKey || event.ctrlKey || event.metaKey)) {
       setActiveSectionId(null);
       setRenamingSectionId(null);
       setSectionMobileEditorId(null);
       setSectionStyleOpenId(null);
     }
-    const coarse = event.pointerType === 'touch' || window.matchMedia('(pointer: coarse)').matches;
-    const kind = event.button === 0 && !event.altKey && (coarse ? canvasMode === 'select' : !navigationMode) ? 'select' : 'pan';
+    // Touch uses the expected spatial-canvas gesture: one finger pans, two fingers zoom.
+    // Desktop keeps selection as the default and uses Hand mode or middle-drag to pan.
+    const kind: CanvasGestureKind = event.pointerType === 'touch' || event.button === 1 || navigationMode ? 'pan' : 'select';
     if (!beginGesture(event, kind)) return;
-    event.currentTarget.focus();
+    event.currentTarget.focus({preventScroll:true});
     event.currentTarget.setPointerCapture(event.pointerId);
     const rectangle = event.currentTarget.getBoundingClientRect();
     if (kind === 'select') {
       const start = { x: event.clientX - rectangle.left, y: event.clientY - rectangle.top };
-      selectionRef.current = { start, current: start, base: canvasSelection, additive: event.shiftKey || event.ctrlKey || event.metaKey };
+      selectionRef.current = { start, current: start, base: event.shiftKey ? canvasSelection : emptyCanvasSelection(), additive: event.shiftKey, itemsOnly: true };
       return;
     }
     panRef.current = { x: event.clientX, y: event.clientY };
@@ -2601,6 +3148,7 @@ export const App = () => {
     const kind = selection ? 'select' : 'pan';
     const gesture = finishGesture(event, kind);
     if (!gesture) return;
+    if(gesture.dragging)suppressGestureClickUntilRef.current=performance.now()+250;
     if (gesture.dragging && canvasStartTargetRef.current instanceof Element && canvasStartTargetRef.current.closest('.canvas-section')) suppressSectionClickRef.current = true;
     if (selection && gesture.dragging) {
       const left = Math.min(selection.start.x, selection.current.x);
@@ -2625,15 +3173,18 @@ export const App = () => {
         return bounds ? [{ id: outfit.id, left: bounds.left, top: bounds.top, right: bounds.left + bounds.width,
           bottom: bounds.top + bounds.height, itemIds: outfit.itemIds }] : [];
       });
-      const nextSelection = marqueeCanvasSelection(worldRect, itemBounds, boardBounds, selection.base, selection.additive);
-      setCanvasSelection(normalizeCanvasSelection(nextSelection, boardBounds));
+      const nextSelection = marqueeCanvasSelection(worldRect, itemBounds, selection.itemsOnly ? [] : boardBounds, selection.base, selection.additive);
+      setCanvasSelection(selection.itemsOnly ? { itemIds: nextSelection.itemIds, boardIds: [], sectionIds: [] } : normalizeCanvasSelection(nextSelection, boardBounds));
+      setSelectionMenu(null);
       setActiveOutfitId(null);
       setBoardSelectionOpen(false);
       setSelectedBoardElement(null);
-    } else if (selection) {
+    } else if (selection && !longPressTriggeredRef.current) {
       clearCanvasSelection();
-    } else if (!gesture.dragging && canvasStartTargetRef.current === event.currentTarget) {
+      if (editingMode && !multiSelectMode && !navigationMode && opensOnPrimaryTouch(event.pointerType, event.button) && !longPressTriggeredRef.current) openPasteAt(event.clientX, event.clientY);
+    } else if (!gesture.dragging && !longPressTriggeredRef.current && !(canvasStartTargetRef.current instanceof Element && canvasStartTargetRef.current.closest('.sticker, .outfit-header, .board-element, .canvas-section'))) {
       clearCanvasSelection();
+      if (editingMode && !multiSelectMode && !navigationMode && opensOnPrimaryTouch(event.pointerType, event.button) && !longPressTriggeredRef.current) openPasteAt(event.clientX, event.clientY);
     }
     selectionRef.current = null;
     if (selectionFrameRef.current !== null) window.cancelAnimationFrame(selectionFrameRef.current);
@@ -2659,66 +3210,70 @@ export const App = () => {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
-  const handleBoardWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    if (event.target instanceof Element && event.target.closest('.format-toolbar, .selection-actions, .zoom-controls, .canvas-add, .product-board-reveal .sticker-meta, .alternatives-popover, .quick-add, .item-menu, .board-menu, .selection-menu, input, textarea, select, [contenteditable="true"]')) return;
+  const handleBoardWheel = (event: WheelEvent) => {
+    if(boardRef.current)delete boardRef.current.dataset.reflowing;
+    if (event.target instanceof Element && event.target.closest('.format-toolbar, .zoom-controls, .canvas-add, .product-board-reveal .sticker-meta, .alternatives-popover, .quick-add, .item-menu, .board-menu, .selection-menu, input, textarea, select, [contenteditable="true"]')) return;
     if (event.ctrlKey || event.metaKey) {
       // Modifier-wheel zoom is scoped to the canvas; browser zoom remains available
       // from the usual keyboard shortcut and everywhere outside this surface.
       if (event.cancelable) event.preventDefault();
-      const bounds = event.currentTarget.getBoundingClientRect();
+      const bounds = boardRef.current?.getBoundingClientRect();if(!bounds)return;
       const anchor = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
       const delta = event.deltaY || event.deltaX;
       const pending = pendingWheelZoomRef.current;
       pendingWheelZoomRef.current = { anchor, factor: (pending?.factor ?? 1) * Math.exp(-delta * 0.002) };
-      if (wheelFrameRef.current === null) wheelFrameRef.current = window.requestAnimationFrame(() => {
-        wheelFrameRef.current = null;
-        const zoom = pendingWheelZoomRef.current;
-        pendingWheelZoomRef.current = null;
-        if (zoom) writeWorldViewport(zoomViewportAt(viewportRef.current, zoom.anchor, viewportRef.current.zoom * zoom.factor));
-        scheduleWheelCommit();
-      });
-      return;
+    } else {
+      if(event.cancelable)event.preventDefault();
+      const delta=canvasWheelPan(event.deltaX,event.deltaY,event.deltaMode,boardRef.current?.clientHeight??window.innerHeight,event.shiftKey);
+      wheelPanRef.current.x+=delta.x;wheelPanRef.current.y+=delta.y;
     }
-    if (event.cancelable) event.preventDefault();
-    const delta = canvasWheelPan(event.deltaX, event.deltaY, event.deltaMode, event.currentTarget.clientHeight, event.shiftKey);
-    wheelPanRef.current.x += delta.x;
-    wheelPanRef.current.y += delta.y;
     if (wheelFrameRef.current !== null) return;
     wheelFrameRef.current = window.requestAnimationFrame(() => {
       const delta = wheelPanRef.current;
       wheelPanRef.current = { x: 0, y: 0 };
       wheelFrameRef.current = null;
-      writeWorldViewport({ ...viewportRef.current, x: viewportRef.current.x + delta.x, y: viewportRef.current.y + delta.y });
+      const zoom=pendingWheelZoomRef.current;pendingWheelZoomRef.current=null;
+      let next={...viewportRef.current,x:viewportRef.current.x+delta.x,y:viewportRef.current.y+delta.y};
+      if(zoom)next=zoomViewportAt(next,zoom.anchor,next.zoom*zoom.factor);
+      writeWorldViewport(next);
       scheduleWheelCommit();
     });
   };
 
+  // React's delegated wheel listeners are passive in Chromium/Safari. Install
+  // one scoped non-passive wheel listener so trackpad pinch cannot zoom the page.
+  const wheelHandlerRef=useRef(handleBoardWheel);wheelHandlerRef.current=handleBoardWheel;
+  useEffect(()=>{const node=boardRef.current;if(!node)return;const handler=(event:WheelEvent)=>wheelHandlerRef.current(event);node.addEventListener('wheel',handler,{passive:false});return()=>node.removeEventListener('wheel',handler);},[]);
+
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
+    setExternalDropTarget(null);
     const position = clientToBoard(event.clientX, event.clientY);
-    const targetBoardId = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('.outfit-frame')?.dataset.outfitId;
+    const targetBoardId = boardAtPoint(boardFrames(),position)?.id;
     const url = event.dataTransfer.getData('text/uri-list').split('\n').find((value) => value.trim() && !value.startsWith('#'))
       || event.dataTransfer.getData('text/plain');
-    if (url && !isDirectImageUrl(url)) addLink(url, position, targetBoardId);
+    if (url && !isDirectImageUrl(url)) addLink(url, position, targetBoardId??"");
   };
 
   const openQuickAdd = (event: React.MouseEvent<HTMLElement>) => {
+    if (!editingMode) return;
     const target = event.target;
     // Once the quick-add input is open, preserve the browser's native context
     // menu so right-click Paste works inside the field.
-    if (target instanceof HTMLElement && target.closest('.quick-add input')) return;
+    if (target instanceof Element && (target.closest('input, textarea, select, [contenteditable], a, .inspector, .quick-add, .item-menu, .board-menu, .selection-menu, .zoom-controls, .topbar') || (target.closest('button') && !target.closest('.outfit-label')))) return;
+    if (target instanceof Element && target.closest('.board-element')) return;
     event.preventDefault();
+    // The synthetic context event generated by a touch hold retains sheet presentation.
+    if(!longPressTriggeredRef.current){const native=event.nativeEvent as PointerEvent;setContextInput(native.pointerType==='touch'?'touch':'pointer');}
     const sticker = target instanceof HTMLElement ? target.closest<HTMLElement>('.sticker') : null;
     if (sticker?.dataset.itemId) {
-      setItemDetailsOpenId(null); setActiveOutfitId(null); setSelectedBoardElement(null); setBoardElementInspectorOpen(false);
-      setItemMenu({ id: sticker.dataset.itemId, x: event.clientX, y: event.clientY });
-      setQuickAdd(null);
-      setSelectionMenu(null);
+      showItemMenu(sticker, event.clientX, event.clientY);
       return;
     }
-    const outfitFrame = target instanceof HTMLElement ? target.closest<HTMLElement>('.outfit-frame') : null;
+    const outfitFrame = target instanceof Element ? target.closest<HTMLElement>('.outfit-frame') : null;
     if (outfitFrame?.dataset.outfitId) {
       setItemDetailsOpenId(null); setActiveOutfitId(null); setSelectedBoardElement(null); setBoardElementInspectorOpen(false);
+      if(!validSelectedBoardIds.includes(outfitFrame.dataset.outfitId)) selectBoard(outfitFrame.dataset.outfitId);
       setBoardMenu({ id: outfitFrame.dataset.outfitId, x: event.clientX, y: event.clientY });
       setItemMenu(null);
       setQuickAdd(null);
@@ -2730,28 +3285,11 @@ export const App = () => {
       selectSection(section.dataset.sectionId);
       return;
     }
-    if (target instanceof HTMLElement && target.closest('.zoom-controls, .canvas-add, .inspector, .topbar, .selection-actions')) return;
-    if (selectedIds.length > 0) {
-      setItemDetailsOpenId(null); setActiveOutfitId(null); setSelectedBoardElement(null); setBoardElementInspectorOpen(false);
-      setSelectionMenu({ x: event.clientX, y: event.clientY });
-      setQuickAdd(null);
-      return;
-    }
-    setQuickAdd({ x: event.clientX, y: event.clientY, position: clientToBoard(event.clientX, event.clientY) });
-    setQuickAddUrl('');
+    if (target instanceof HTMLElement && target.closest('.zoom-controls, .canvas-add, .inspector, .topbar')) return;
+    openPasteAt(event.clientX, event.clientY);
   };
 
-  const startItemDrag = (event: React.PointerEvent<HTMLElement>, item: Item) => {
-    if (!canStartObjectGesture(event.button, navigationMode, event.target instanceof Element && Boolean(event.target.closest('button, a, input, textarea, select, [contenteditable="true"]')))) return;
-    event.stopPropagation();
-    itemMovedRef.current = false;
-    setItemMenu(null);
-    setActiveOutfitId(null);
-    setBoardSelectionOpen(false);
-    setSelectedBoardElement(null);
-    const coarseSelect = event.pointerType === 'touch' && canvasMode === 'select';
-    const additive = event.metaKey || event.ctrlKey || event.shiftKey;
-    const toggleItem = () => setCanvasSelection((current) => {
+  const toggleProductSelection = (item:Item) => setCanvasSelection((current) => {
       const containingBoards = new Set(board.outfits.filter((outfit) => outfit.itemIds.includes(item.id)).map((outfit) => outfit.id));
       const nextBoards = current.boardIds.filter((id) => !containingBoards.has(id));
       return {
@@ -2761,20 +3299,39 @@ export const App = () => {
         sectionIds: [],
       };
     });
-    if (coarseSelect && !selectedIds.includes(item.id)) {
-      toggleItem();
-      return;
-    }
+
+  const startItemDrag = (event: React.PointerEvent<HTMLElement>, item: Item) => {
+    if (!editingMode) return;
+    // Product pointer-down stops canvas bubbling, so the canvas cannot dismiss
+    // an open paste panel for us. Close it here before starting item selection.
+    setQuickAdd(null);
+    setQuickAddUrl('');
+    setQuickAddError('');
+    if (!canStartObjectGesture(event.button, navigationMode, event.target instanceof Element && Boolean(event.target.closest('button, a, input, textarea, select, [contenteditable="true"]')))) return;
+    event.stopPropagation();
+    itemMovedRef.current = false;
+    setItemMenu(null);
+    setBoardMenu(null);
+    setSelectionMenu(null);
+    setTextMenu(null);
+    setItemDetailsOpenId(null);
+    setActiveOutfitId(null);
+    setBoardSelectionOpen(false);
+    setSelectedBoardElement(null);
+    const additive = multiSelectMode || event.metaKey || event.ctrlKey || event.shiftKey;
     if (additive) {
-      toggleItem();
+      // Touch selection is committed on tap, not pointerdown, so a hold on
+      // an already selected item opens the group menu without deselecting it.
+      if (event.pointerType !== 'touch' || !multiSelectMode) toggleProductSelection(item);
       return;
     }
-    if (!item.locked && !beginGesture(event, 'item')) return;
+    const parentLocked = board.outfits.some(o => o.locked && o.itemIds.includes(item.id));
+    if (!item.locked && !board.locked && !parentLocked && !beginGesture(event, 'item')) return;
     setSelectedIds((current) => current.includes(item.id) ? current : selectionAfterItemTap(current, item.id, false));
-    if (item.locked) return;
+    if (item.locked || board.locked || parentLocked) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const movingIds = selectedIds.includes(item.id) ? selectedIds : [item.id];
-    const members = board.items.filter((candidate) => movingIds.includes(candidate.id) && !candidate.locked)
+    const members = board.items.filter((candidate) => movingIds.includes(candidate.id) && !candidate.locked && !board.outfits.some(o => o.locked && o.itemIds.includes(candidate.id)))
       .map((candidate) => ({ id: candidate.id, x: candidate.x, y: candidate.y }));
     const sourceOutfit = board.outfits.find((outfit) => outfit.itemIds.includes(item.id));
     const sourceBounds = sourceOutfit ? getOutfitBounds(sourceOutfit, board.items, layoutHeights) ?? undefined : undefined;
@@ -2786,29 +3343,36 @@ export const App = () => {
       sourceOutfitId: sourceOutfit?.id,
       sourceBounds,
       members,
+      bounds:union(members.flatMap(m=>{const i=board.items.find(i=>i.id===m.id);return i?[itemRect(i)]:[];})),
+      nodes:members.flatMap(m=>{const node=worldRef.current?.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(m.id)}"]`);return node?[node]:[];}),
+      frames:boardFrames(),zoom:viewportRef.current.zoom,
     };
   };
 
-  const startOutfitDrag = (event: React.PointerEvent<HTMLDivElement>, outfit: Outfit) => {
+  const startOutfitDrag = (event: React.PointerEvent<HTMLElement>, outfit: Outfit) => {
+    if (!editingMode) return;
     const target = event.target instanceof Element ? event.target : null;
     const interactive = Boolean(target?.closest('button, a, input, textarea, select, [contenteditable="true"], .board-element'));
     const boardTitle = Boolean(target?.closest('.outfit-label'));
     if (!canStartObjectGesture(event.button, navigationMode, interactive && !boardTitle)) return;
     event.stopPropagation();
+    setCanvasSelection({ itemIds: [], boardIds: [outfit.id], sectionIds: [] });
+    setItemMenu(null); setBoardMenu(null); setSelectionMenu(null); setQuickAdd(null); setItemDetailsOpenId(null);
+    setActiveOutfitId(null); setSelectedBoardElement(null); setBoardElementInspectorOpen(false);
+    if (outfit.locked || board.locked) return;
+    const bounds = getOutfitBounds(outfit,board.items,layoutHeights);
+    if (!bounds) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey) return;
     itemMovedRef.current = false;
-    const coarseSelect = event.pointerType === 'touch' && canvasMode === 'select';
     if (!beginGesture(event, 'board')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     outfitDragRef.current = {
       id: outfit.id,
       start: { x: event.clientX, y: event.clientY },
-      frameLeft: outfit.customLeft,
-      frameTop: outfit.customTop,
-      members: board.items.filter((item) => outfit.itemIds.includes(item.id)).map((item) => ({ id: item.id, x: item.x, y: item.y })),
+      zoom: viewportRef.current.zoom,
+      snapshot: boardMoveSnapshot(outfit,{x:bounds.left,y:bounds.top,width:bounds.width,height:bounds.height}),
     };
     setActiveOutfitId(null);
-    if (!coarseSelect) setCanvasSelection({ itemIds: [], boardIds: [outfit.id], sectionIds: [] });
     setBoardSelectionOpen(false);
     setRenamingSectionId(null);
     setSectionMobileEditorId(null);
@@ -2823,25 +3387,29 @@ export const App = () => {
   }));
 
   const startOutfitRename = (outfit: Outfit) => {
+    if (!editingMode || outfit.locked || board.locked) return;
     selectBoard(outfit.id);
+    titleEditRef.current={id:outfit.id,original:outfit.name,draft:outfit.name};
     setOutfitNameDraft(outfit.name);
     setRenamingOutfitId(outfit.id);
   };
-  const finishOutfitRename = (outfitId: string, commit: boolean) => {
-    if (commit) {
-      const name = outfitNameDraft.trim();
-      if (name) updateOutfit(outfitId, { name });
-    }
+  const finishOutfitRename = (outfitId: string, commit: boolean, restoreFocus = false) => {
+    const edit=titleEditRef.current;
+    if (!edit || edit.id!==outfitId) return;
+    // Consume the session before state changes: Escape cannot be undone by a later blur.
+    titleEditRef.current=null;
+    const name=finishTitleEdit(edit,outfitId,commit);
+    if (name!==undefined) updateOutfit(outfitId,{name});
     setRenamingOutfitId(null);
+    if(restoreFocus) requestAnimationFrame(()=>boardRef.current?.querySelector<HTMLElement>(`[data-outfit-id="${CSS.escape(outfitId)}"] .outfit-label`)?.focus({preventScroll:true}));
+  };
+  const updateTitleDraft = (value:string) => {
+    if(titleEditRef.current) titleEditRef.current.draft=value;
+    setOutfitNameDraft(value);
   };
   const activateOutfitTitle = (event: React.MouseEvent<HTMLElement>, outfit: Outfit) => {
-    const now = Date.now();
-    const previous = outfitTapRef.current;
-    const doubleActivate = event.detail > 1 || (previous?.id === outfit.id && now - previous.at < 400);
-    outfitTapRef.current = doubleActivate ? null : { id: outfit.id, at: now };
-    const intent = canvasActivationIntent(doubleActivate ? 'double-activate' : 'click', validSelectedBoardIds.includes(outfit.id));
-    if (intent === 'edit') startOutfitRename(outfit);
-    else selectBoard(outfit.id, event.metaKey || event.ctrlKey || event.shiftKey);
+    // Board editing is contextual: right click, touch and hold, or the keyboard context-menu key.
+    selectBoard(outfit.id, event.metaKey || event.ctrlKey || event.shiftKey);
   };
   const selectSection = (id: string) => {
     setActiveSectionId(id);
@@ -2885,6 +3453,7 @@ export const App = () => {
     else selectSection(section.id);
   };
   const sectionKeyDown = (event: React.KeyboardEvent<HTMLDivElement>, section: CanvasSection) => {
+    if (shouldIgnoreCanvasKey(event)) return;
     if (event.key !== 'Escape' && event.target !== event.currentTarget) return;
     if (event.key === 'Enter') {
       event.preventDefault();
@@ -2902,6 +3471,8 @@ export const App = () => {
       setActiveSectionId(null);
     } else if ((event.key === 'Delete' || event.key === 'Backspace') && activeSectionId === section.id) {
       event.preventDefault();
+      if (!editingMode) return;
+      if (!userSettings.skipBoardDeleteConfirmation && !window.confirm(`Delete ${section.title} and its boards and products?`)) return;
       setBoard((current) => removeSection(current, section.id, true));
       setActiveSectionId(null);
       setSectionMobileEditorId(null);
@@ -2929,12 +3500,31 @@ export const App = () => {
     setInspectorTab(nextTab);
     event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`#inspector-tab-${nextTab}`)?.focus({ preventScroll: true });
   };
+  const sectionContentBounds = (current: Board, snapshot: ReturnType<typeof sectionSnapshot>): Rect | null => union([
+    ...snapshot.outfits.flatMap(o=>{ const b=getOutfitBounds(o,snapshot.items,layoutHeights); return b?[{x:b.left,y:b.top,width:b.width,height:b.height}]:[]; }),
+    ...snapshot.items.map(i=>{ const o=current.outfits.find(o=>o.itemIds.includes(i.id)); return {x:i.x,y:i.y,width:itemCardWidth(i,o)*itemScale(i),height:itemHeight(i,layoutHeights,o)}; }),
+  ]);
+  const constrainedSectionMove = (current:Board, id:string, dx:number, dy:number, snapshot:ReturnType<typeof sectionSnapshot>) => {
+    if (current.locked || snapshot.outfits.some(o=>o.locked)) return current;
+    const content=sectionContentBounds(current,snapshot);
+    const group=union([snapshot.section,...(content?[content]:[])])!;
+    const page={x:0,y:0,...(current.canvasSize??DEFAULT_CANVAS_SIZE)};
+    const delta=clampDelta(group,{x:dx,y:dy},page);
+    return moveSectionFromSnapshot(current,id,delta.x,delta.y,snapshot);
+  };
+  const resizeSectionTo = (section:CanvasSection, corner:'nw'|'ne'|'sw'|'se', dx:number,dy:number) => {
+    if (board.locked || !editingMode) return;
+    const content=sectionContentBounds(board,sectionSnapshot(board,section));
+    updateSection(section.id,resizeFrame(section,corner,{x:dx,y:dy},pageRect(),content,240,160));
+  };
   const nudgeSection = (id: string, dx: number, dy: number) => setBoard((current) => {
+    if (current.locked) return current;
     const section = current.sections?.find((entry) => entry.id === id);
-    return section ? moveSectionFromSnapshot(current, id, dx, dy, sectionSnapshot(current, section)) : current;
+    return section ? constrainedSectionMove(current, id, dx, dy, sectionSnapshot(current, section)) : current;
   });
 
   const startSectionDrag = (event: React.PointerEvent<HTMLElement>, section: CanvasSection) => {
+    if (!editingMode || board.locked || sectionSnapshot(board,section).outfits.some(o=>o.locked)) { if(editingMode && !navigationMode) {event.stopPropagation();selectSection(section.id);} return; }
     const interactiveTarget = event.target instanceof Element && Boolean(event.target.closest('button, a, input, textarea, select, summary, [contenteditable="true"]'));
     if (!canStartObjectGesture(event.button, navigationMode, interactiveTarget)) return;
     event.preventDefault(); event.stopPropagation();
@@ -2950,12 +3540,12 @@ export const App = () => {
     }
   };
 
-  const startSectionResize = (event: React.PointerEvent<HTMLElement>, section: CanvasSection) => {
-    if (event.button !== 0) return;
+  const startSectionResize = (event: React.PointerEvent<HTMLElement>, section: CanvasSection, corner:'nw'|'ne'|'sw'|'se'='se') => {
+    if (event.button !== 0 || board.locked || !editingMode) return;
     event.preventDefault(); event.stopPropagation();
     if (!beginGesture(event, 'section-resize')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    sectionResizeRef.current = { id: section.id, start: { x: event.clientX, y: event.clientY }, width: section.width, height: section.height };
+    sectionResizeRef.current = { id: section.id, start: { x: event.clientX, y: event.clientY }, rect: {x:section.x,y:section.y,width:section.width,height:section.height}, content: sectionContentBounds(board,sectionSnapshot(board,section)), corner };
     setActiveSectionId(section.id);
   };
 
@@ -2967,11 +3557,10 @@ export const App = () => {
       sectionGestureMovedRef.current = true;
       const dx = (event.clientX - drag.start.x) / viewport.zoom;
       const dy = (event.clientY - drag.start.y) / viewport.zoom;
-      setBoard((current) => moveSectionFromSnapshot(current, drag.id, dx, dy, drag.snapshot));
+      setBoard((current) => constrainedSectionMove(current, drag.id, dx, dy, drag.snapshot));
     } else if (resize) {
       if (!advanceGesture(event, 'section-resize')) return;
-      updateSection(resize.id, { width: Math.max(240, resize.width + (event.clientX - resize.start.x) / viewport.zoom),
-        height: Math.max(160, resize.height + (event.clientY - resize.start.y) / viewport.zoom) });
+      updateSection(resize.id,resizeFrame(resize.rect,resize.corner,{x:(event.clientX-resize.start.x)/viewport.zoom,y:(event.clientY-resize.start.y)/viewport.zoom},pageRect(),resize.content,240,160));
     }
   };
 
@@ -2983,13 +3572,22 @@ export const App = () => {
     if (drag && gesture.dragging) suppressSectionClickRef.current = true;
     if (drag && gesture.dragging) selectSection(drag.id);
     if (cancel && gesture.dragging && drag) setBoard((current) => moveSectionFromSnapshot(current, drag.id, 0, 0, drag.snapshot));
-    if (cancel && gesture.dragging && resize) updateSection(resize.id, { width: resize.width, height: resize.height });
+    if (cancel && gesture.dragging && resize) updateSection(resize.id, resize.rect);
     sectionDragRef.current = null;
     sectionResizeRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
   const startBoardElementDrag = (event: React.PointerEvent<HTMLElement>, outfit: Outfit, element: BoardElement) => {
+    if (!editingMode || navigationMode) return;
+    if (board.locked || outfit.locked || element.locked) {
+      event.stopPropagation();
+      setActiveOutfitId(outfit.id);
+      setSelectedBoardElement({ outfitId: outfit.id, elementId: element.id });
+      setBoardElementInspectorOpen(false);
+      setSelectedIds([]);
+      return;
+    }
     if (!canStartObjectGesture(event.button, navigationMode, event.target instanceof Element && Boolean(event.target.closest('button, a, input, textarea, select, [contenteditable="true"]')))) return;
     event.preventDefault();
     event.stopPropagation();
@@ -3002,23 +3600,31 @@ export const App = () => {
     setSelectedIds([]);
   };
 
-  const startBoardElementResize = (event: React.PointerEvent<HTMLButtonElement>, outfit: Outfit, element: BoardElement) => {
+  const startBoardElementResize = (event: React.PointerEvent<HTMLButtonElement>, outfit: Outfit, element: BoardElement, corner:'nw'|'ne'|'sw'|'se'='se') => {
+    if (board.locked || outfit.locked || element.locked) return;
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     if (!beginGesture(event, 'element-resize')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    boardElementResizeRef.current = { outfitId: outfit.id, elementId: element.id, start: { x: event.clientX, y: event.clientY }, width: element.width, height: element.height };
+    const bounds=getOutfitBounds(outfit,board.items,layoutHeights);
+    if(!bounds)return;
+    boardElementResizeRef.current = { outfitId: outfit.id, elementId: element.id, start: { x: event.clientX, y: event.clientY }, x:element.x,y:element.y,corner,width: element.width, height: element.height, textScale: element.textScale, proportional: outfit.presentation?.layeredTemplate || element.type==='image',parentHeight:outfit.customHeight,parentWidth:outfit.customWidth,bounds:{x:0,y:0,width:bounds.width,height:bounds.height} };
   };
 
   const moveBoardElement = (event: React.PointerEvent<HTMLElement>) => {
     const resize = boardElementResizeRef.current;
     if (resize) {
       if (!advanceGesture(event, 'element-resize')) return;
-      updateBoardElement(resize.outfitId, resize.elementId, {
-        width: Math.max(44, resize.width + (event.clientX - resize.start.x) / viewport.zoom),
-        height: Math.max(34, resize.height + (event.clientY - resize.start.y) / viewport.zoom),
-      });
+      const dx=(event.clientX-resize.start.x)/viewport.zoom,dy=(event.clientY-resize.start.y)/viewport.zoom;
+      const rect={x:resize.x,y:resize.y,width:resize.width,height:resize.height};
+      if(resize.proportional){
+        const next=resizeUniform(rect,resize.corner,{x:dx,y:dy},resize.textScale??1,resize.bounds,Number.EPSILON,8);
+        updateBoardElement(resize.outfitId,resize.elementId,{x:next.x,y:next.y,width:next.width,height:next.height,textScale:next.scale});
+      }else{
+        const next=resizeFrame(rect,resize.corner,{x:dx,y:dy},resize.bounds,null);
+        updateBoardElement(resize.outfitId,resize.elementId,next);
+      }
       return;
     }
     const drag = boardElementDragRef.current;
@@ -3043,64 +3649,86 @@ export const App = () => {
     const resize = boardElementResizeRef.current;
     const gesture = finishGesture(event, drag ? 'element' : 'element-resize');
     if (!gesture) return;
-    if (gesture.dragging && drag) updateBoardElement(drag.outfitId, drag.elementId, { x: drag.x, y: drag.y });
-    if (gesture.dragging && resize) updateBoardElement(resize.outfitId, resize.elementId, { width: resize.width, height: resize.height });
+    if (gesture.dragging && drag) updateBoardElement(drag.outfitId, drag.elementId, { x: drag.x, y: drag.y },true);
+    if (gesture.dragging && resize) {
+      updateBoardElement(resize.outfitId, resize.elementId, { x:resize.x,y:resize.y,width: resize.width, height: resize.height, textScale: resize.textScale },true);
+      updateOutfit(resize.outfitId,{customHeight:resize.parentHeight,customWidth:resize.parentWidth});
+    }
     boardElementDragRef.current = null;
     boardElementResizeRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
-  const startOutfitResize = (event: React.PointerEvent<HTMLButtonElement>, outfit: Outfit, bounds: { left: number; top: number; width: number; height: number }) => {
-    if (event.button !== 0) return;
+  const boardResizeSnapshot=(outfit:Outfit,frame:Rect)=>captureBoardResize(outfit,frame,board.items.filter(item=>outfit.itemIds.includes(item.id)).map(item=>({id:item.id,rect:itemRect(item),scale:itemScale(item),artHeight:itemArtworkHeight(item,outfit)*itemScale(item)})),boardHeaderLayout(outfit,frame,layoutHeights[`header:${outfit.id}`]));
+  const commitParentResize=(snapshot:BoardResizeSnapshot,next:Rect)=>{
+    if(!editingMode||devViewRef.current==='visitor')return;
+    dispatchHistory({type:'edit',group:historyGroup.current,update:current=>applyBoardResize(current,snapshot,next)});
+  };
+  const restoreBoardResizePreview=(resize:OutfitResizeState)=>{
+    if(boardResizeFrameRef.current!==null)cancelAnimationFrame(boardResizeFrameRef.current);
+    boardResizeFrameRef.current=null;
+    for(const [node,style] of resize.preview)node.setAttribute('style',style);
+    resize.preview.clear();
+    resize.frame?.removeAttribute('data-resizing-parent');
+  };
+  const previewBoardResize=(resize:OutfitResizeState)=>{
+    const next=resize.next, projected=projectBoardResize(resize.snapshot,next);
+    resize.frame?.setAttribute('data-resizing-parent','true');
+    const patch=(node:HTMLElement|null|undefined,style:Record<string,string>)=>{if(!node)return;if(!resize.preview.has(node))resize.preview.set(node,node.getAttribute('style')??'');for(const [key,value] of Object.entries(style))node.style.setProperty(key,value);};
+    const geometry=(r:Rect)=>({left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px'});
+    patch(resize.frame,geometry(next));
+    if(projected.headerLayout){
+      const heading=resize.frame?.querySelector<HTMLElement>('.outfit-header');
+      const layout=fitBoardHeader(next,projected.headerLayout);
+      patch(heading,{top:layout.top+'px',left:layout.left+'px',right:'auto',width:layout.width+'px','max-width':'none','max-height':'none',overflow:'visible',transform:`scale(${layout.scale})`,'transform-origin':'top left'});
+    }
+    for(const member of projected.members){const node=resize.cards.get(member.id);patch(node,{...geometry(member.rect),'--layout-item-scale':String(member.scale),'--product-label-unit':productLabelUnit(member.rect.height)+'px','--template-label-width':member.rect.width+'px','--template-label-size':Math.max(1,11*member.scale)+'px'});patch(node?.querySelector<HTMLElement>('.sticker-art'),{height:member.cardSize.imageHeight*member.scale+'px'});patch(node?.querySelector<HTMLElement>('.sticker-content'),{'clip-path':'none',height:'100%',overflow:'hidden'});}
+    for(const element of projected.elements){const node=resize.elements.get(element.id);patch(node,{...geometry({x:next.x+element.x,y:next.y+element.y,width:element.width,height:element.height}),'clip-path':'none','font-size':element.fontSize!==undefined?element.fontSize+'px':'','letter-spacing':element.letterSpacing!==undefined?element.letterSpacing+'px':'','--ordinary-text-scale':String(element.textScale??1)});}
+  };
+  const startOutfitResize = (event: React.PointerEvent<HTMLButtonElement>, outfit: Outfit, bounds: { left: number; top: number; width: number; height: number }, corner: OutfitResizeState['corner'] = 'se') => {
+    if (event.button !== 0 || outfit.locked || board.locked) return;
     event.preventDefault();
     event.stopPropagation();
     if (!beginGesture(event, 'board-resize')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    outfitResizeRef.current = { id: outfit.id, startX: event.clientX, startY: event.clientY, left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height, original: { customLeft: outfit.customLeft, customTop: outfit.customTop, customWidth: outfit.customWidth, customHeight: outfit.customHeight } };
+    const frame={x:bounds.left,y:bounds.top,width:bounds.width,height:bounds.height};
+    const snapshot=boardResizeSnapshot(outfit,frame);
+    const root=worldRef.current;
+    const cards=new Map<string,HTMLElement>();const elements=new Map<string,HTMLElement>();
+    root?.querySelectorAll<HTMLElement>('[data-item-id]').forEach(node=>{if(outfit.itemIds.includes(node.dataset.itemId??''))cards.set(node.dataset.itemId!,node);});
+    root?.querySelectorAll<HTMLElement>('[data-canvas-keyboard-object]').forEach(node=>{const prefix=`element:${outfit.id}:`;const key=node.dataset.canvasKeyboardObject??'';if(key.startsWith(prefix))elements.set(key.slice(prefix.length),node);});
+    outfitResizeRef.current={id:outfit.id,startX:event.clientX,startY:event.clientY,zoom:viewportRef.current.zoom,corner,snapshot,next:frame,preview:new Map(),frame:event.currentTarget.closest<HTMLElement>('.outfit-frame'),cards,elements};
     outfitDragRef.current = null;
-    setActiveOutfitId(outfit.id);
+    setActiveOutfitId(null);
+    setCanvasSelection({itemIds:[],boardIds:[outfit.id],sectionIds:[]});
   };
 
   const moveOutfit = (event: React.PointerEvent<HTMLDivElement>) => {
     const resize = outfitResizeRef.current;
     if (resize) {
       if (!advanceGesture(event, 'board-resize')) return;
-      const deltaX = (event.clientX - resize.startX) / viewport.zoom;
-      const deltaY = (event.clientY - resize.startY) / viewport.zoom;
-      updateOutfit(resize.id, {
-        customLeft: resize.left,
-        customTop: resize.top,
-        customWidth: Math.max(300, resize.width + deltaX),
-        customHeight: Math.max(250, resize.height + deltaY),
-      });
+      itemMovedRef.current=true;
+      resize.next=resizeBoardFrame(resize.snapshot,resize.corner,{x:(event.clientX-resize.startX)/resize.zoom,y:(event.clientY-resize.startY)/resize.zoom},pageRect());
+      if(boardResizeFrameRef.current===null)boardResizeFrameRef.current=requestAnimationFrame(()=>{boardResizeFrameRef.current=null;if(outfitResizeRef.current===resize)previewBoardResize(resize);});
       return;
     }
     const drag = outfitDragRef.current;
     if (!drag) return;
     if (!advanceGesture(event, 'board')) return;
     itemMovedRef.current = true;
-    const deltaX = (event.clientX - drag.start.x) / viewport.zoom;
-    const deltaY = (event.clientY - drag.start.y) / viewport.zoom;
-    const positions = new Map(drag.members.map((member) => [member.id, member]));
-    setBoard((current) => ({
-      ...current,
-      outfits: current.outfits.map((outfit) => outfit.id === drag.id ? {
-        ...outfit,
-        customLeft: drag.frameLeft === undefined ? undefined : drag.frameLeft + deltaX,
-        customTop: drag.frameTop === undefined ? undefined : drag.frameTop + deltaY,
-      } : outfit),
-      items: current.items.map((item) => {
-        const original = positions.get(item.id);
-        return original ? { ...item, x: original.x + deltaX, y: original.y + deltaY } : item;
-      }),
-    }));
+    commitParentMove(drag.snapshot,{x:(event.clientX-drag.start.x)/drag.zoom,y:(event.clientY-drag.start.y)/drag.zoom});
   };
 
   const endOutfitDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     const kind = outfitDragRef.current ? 'board' : 'board-resize';
     const gesture = finishGesture(event, kind);
     if (!gesture) return;
-    if (gesture.dragging && outfitDragRef.current) setSelectedBoardIds([outfitDragRef.current.id]);
+    const resize=outfitResizeRef.current;
+    if(resize){restoreBoardResizePreview(resize);if(gesture.dragging){const next=resizeBoardFrame(resize.snapshot,resize.corner,{x:(event.clientX-resize.startX)/resize.zoom,y:(event.clientY-resize.startY)/resize.zoom},pageRect());commitParentResize(resize.snapshot,next);}}
+    if (gesture.dragging && (outfitDragRef.current||outfitResizeRef.current)) {
+      setSelectedBoardIds([(outfitDragRef.current??outfitResizeRef.current)!.id]);
+      itemMovedRef.current=true;
+    }
     outfitDragRef.current = null;
     outfitResizeRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
@@ -3111,69 +3739,59 @@ export const App = () => {
     const resize = outfitResizeRef.current;
     const gesture = finishGesture(event, drag ? 'board' : 'board-resize');
     if (!gesture) return;
-    if (gesture.dragging && drag) {
-      const originals = new Map(drag.members.map((member) => [member.id, member]));
-      setBoard((current) => ({
-        ...current,
-        outfits: current.outfits.map((outfit) => outfit.id === drag.id ? { ...outfit, customLeft: drag.frameLeft, customTop: drag.frameTop } : outfit),
-        items: current.items.map((item) => {
-          const original = originals.get(item.id);
-          return original ? { ...item, x: original.x, y: original.y } : item;
-        }),
-      }));
-    }
-    if (gesture.dragging && resize) updateOutfit(resize.id, resize.original);
+    if (gesture.dragging && drag) commitParentMove(drag.snapshot,{x:0,y:0});
+    if (resize) restoreBoardResizePreview(resize);
     outfitDragRef.current = null;
     outfitResizeRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+
+  const clampGroupDelta = (members: DragState['members'], deltaX: number, deltaY: number) => {
+    if (!members.length) return { x: deltaX, y: deltaY };
+    const page = board.canvasSize ?? DEFAULT_CANVAS_SIZE;
+    const items = members.map((member) => ({ member, item: board.items.find((candidate) => candidate.id === member.id) })).filter((entry): entry is { member: DragState['members'][number]; item: Item } => Boolean(entry.item));
+    if (!items.length) return { x: deltaX, y: deltaY };
+    const bounds = union(items.map(({member,item}) => ({...itemRect(item),x:member.x,y:member.y})))!;
+    return clampDelta(bounds,{x:deltaX,y:deltaY},pageRect());
   };
 
   const moveItem = (event: React.PointerEvent<HTMLElement>) => {
     const resize = resizeRef.current;
     if (resize) {
       if (!advanceGesture(event, 'item-resize')) return;
-      const deltaX = (event.clientX - resize.startX) / viewport.zoom;
-      const deltaY = (event.clientY - resize.startY) / viewport.zoom;
-      const deltaScale = (deltaX * cardWidth + deltaY * 244) / (cardWidth ** 2 + 244 ** 2);
-      const next = Math.min(2, Math.max(0.75, resize.scale + deltaScale));
+      const delta = { x: (event.clientX - resize.startX) / resize.zoom, y: (event.clientY - resize.startY) / resize.zoom };
+      const rect = { x: resize.x, y: resize.y, width: resize.width, height: resize.height };
       itemMovedRef.current = true;
-      updateItem(resize.id, { scale: next });
+      if(isCorner(resize.corner)) {
+        const next = resizeUniform(rect, resize.corner, delta, resize.scale, pageRect(),Math.min(resize.scale,resize.scale*24/Math.min(rect.width,rect.height)));
+        updateItem(resize.id, { x: next.x, y: next.y, scale: next.scale, cardSize:{width:rect.width/resize.scale,imageHeight:resize.artHeight/resize.scale,height:rect.height/resize.scale} });
+      } else updateItem(resize.id,resizeProductEdge(rect,resize.corner,delta,resize.scale,resize.artHeight,pageRect(),24));
       return;
     }
     const drag = dragRef.current;
     if (!drag) return;
     if (!advanceGesture(event, 'item')) return;
     itemMovedRef.current = true;
-    const x = drag.itemX + (event.clientX - drag.start.x) / viewport.zoom;
-    const y = drag.itemY + (event.clientY - drag.start.y) / viewport.zoom;
-    const deltaX = x - drag.itemX;
-    const deltaY = y - drag.itemY;
-    if (!drag.sourceOutfitId) {
-      const memberIds = new Set(drag.members.map((member) => member.id));
-      boardRef.current?.querySelectorAll<HTMLElement>('.sticker').forEach((sticker) => {
-        if (!memberIds.has(sticker.dataset.itemId ?? '')) return;
-        sticker.classList.add('is-dragging');
-        sticker.style.setProperty('--drag-offset-x', `${deltaX}px`);
-        sticker.style.setProperty('--drag-offset-y', `${deltaY}px`);
-      });
-      return;
-    }
-    const positions = new Map(drag.members.map((member) => [member.id, member]));
-    if (drag.sourceOutfitId && drag.sourceBounds) {
-      const point = clientToBoard(event.clientX, event.clientY);
-      const alreadyDetached = detachIntent?.sourceOutfitId === drag.sourceOutfitId;
-      const nextDetached = hasDetachIntent(point, drag.sourceBounds, alreadyDetached);
-      const nextIntent = nextDetached ? { sourceOutfitId: drag.sourceOutfitId, itemIds: drag.members.map((member) => member.id), sourceBounds: drag.sourceBounds } : null;
-      detachIntentRef.current = nextIntent;
-      setDetachIntent(nextIntent);
-    }
-    setBoard((current) => ({
-      ...current,
-      items: current.items.map((candidate) => {
-        const origin = positions.get(candidate.id);
-        return origin ? { ...candidate, x: origin.x + deltaX, y: origin.y + deltaY, autoPlaced: false } : candidate;
-      }),
-    }));
+    const requested={x:(event.clientX-drag.start.x)/drag.zoom,y:(event.clientY-drag.start.y)/drag.zoom};
+    const delta=drag.bounds?clampDelta(drag.bounds,requested,pageRect()):requested;
+    drag.pending={...delta,clientX:event.clientX,clientY:event.clientY};
+    if(dragPreviewFrameRef.current===null)dragPreviewFrameRef.current=requestAnimationFrame(()=>{
+      dragPreviewFrameRef.current=null;const p=drag.pending;if(dragRef.current!==drag||!p)return;
+      for(const sticker of drag.nodes){sticker.classList.add('is-dragging');sticker.style.setProperty('--drag-offset-x',p.x+'px');sticker.style.setProperty('--drag-offset-y',p.y+'px');}
+      const target=boardAtPoint(drag.frames,clientToBoard(p.clientX,p.clientY));
+      const memberIds=drag.members.map(m=>m.id),removing=!target&&Boolean(drag.sourceOutfitId);
+      setDropPreview(current=>current&&current.targetId===(target?.id??null)&&current.removing===removing?current:{targetId:target?.id??null,itemId:drag.id,itemIds:memberIds,removing});
+    });
+  };
+
+  const clearDragPreview = () => {
+    if(dragPreviewFrameRef.current!==null)cancelAnimationFrame(dragPreviewFrameRef.current);dragPreviewFrameRef.current=null;
+    boardRef.current?.querySelectorAll<HTMLElement>('.sticker.is-dragging').forEach(sticker=>{
+      sticker.classList.remove('is-dragging');
+      sticker.style.removeProperty('--drag-offset-x');
+      sticker.style.removeProperty('--drag-offset-y');
+    });
+    setDropPreview(null);
   };
 
   const endItemDrag = (event: React.PointerEvent<HTMLElement>) => {
@@ -3181,49 +3799,31 @@ export const App = () => {
     const kind = drag ? 'item' : 'item-resize';
     const gesture = finishGesture(event, kind);
     if (!gesture) return;
-    if (drag && event.pointerType === 'touch' && canvasMode === 'select' && !gesture.dragging) {
-      setCanvasSelection((current) => ({ ...current, itemIds: current.itemIds.filter((id) => id !== drag.id) }));
+    if(drag && gesture.dragging){
+      const {x:deltaX,y:deltaY}=clampGroupDelta(drag.members,(event.clientX-drag.start.x)/viewportRef.current.zoom,(event.clientY-drag.start.y)/viewportRef.current.zoom);
+      const proposed=new Map(drag.members.map(origin=>[origin.id,{x: origin.x + deltaX, y: origin.y + deltaY}]));
+      const movedIds=drag.members.map(member=>member.id);
+      const canvas=boardRef.current?.getBoundingClientRect();
+      const inside=canvas&&event.clientX>=canvas.left&&event.clientX<=canvas.right&&event.clientY>=canvas.top&&event.clientY<=canvas.bottom;
+      const destination=inside?boardAtPoint(boardFrames(),clientToBoard(event.clientX,event.clientY)):undefined;
+      if(!inside){clearDragPreview();dragRef.current=null;resizeRef.current=null;if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);return;}
+      if(destination)moveSelectedToBoard(destination.id,movedIds,proposed);
+      else removeItemsFromBoards(movedIds,proposed);
     }
-    const draggedId = drag?.id;
-    if (drag && !drag.sourceOutfitId && gesture.dragging) {
-      const deltaX = (event.clientX - drag.start.x) / viewport.zoom;
-      const deltaY = (event.clientY - drag.start.y) / viewport.zoom;
-      const memberIds = new Set(drag.members.map((member) => member.id));
-      boardRef.current?.querySelectorAll<HTMLElement>('.sticker').forEach((sticker) => {
-        if (!memberIds.has(sticker.dataset.itemId ?? '')) return;
-        sticker.classList.remove('is-dragging');
-        sticker.style.removeProperty('--drag-offset-x');
-        sticker.style.removeProperty('--drag-offset-y');
-      });
-      setBoard((current) => ({ ...current, items: current.items.map((item) => memberIds.has(item.id)
-        ? { ...item, x: item.x + deltaX, y: item.y + deltaY, autoPlaced: false } : item) }));
-    } else if (drag && !drag.sourceOutfitId) {
-      boardRef.current?.querySelectorAll<HTMLElement>('.sticker.is-dragging').forEach((sticker) => {
-        sticker.classList.remove('is-dragging');
-        sticker.style.removeProperty('--drag-offset-x');
-        sticker.style.removeProperty('--drag-offset-y');
-      });
-    }
-    if (draggedId && gesture.dragging) {
-      const rectangle = boardRef.current?.getBoundingClientRect();
-      if (rectangle) {
-        const x = (event.clientX - rectangle.left - viewport.x) / viewport.zoom;
-        const y = (event.clientY - rectangle.top - viewport.y) / viewport.zoom;
-        const destination = [...board.outfits].reverse().find((outfit) => {
-          if (outfit.id === drag?.sourceOutfitId) return false;
-          const bounds = getOutfitBounds(outfit, board.items, layoutHeights);
-          return bounds && x >= bounds.left && x <= bounds.left + bounds.width && y >= bounds.top && y <= bounds.top + bounds.height;
-        });
-        const movedIds = drag?.members.map((member) => member.id) ?? [draggedId];
-        if (destination && movedIds.some((id) => !destination.itemIds.includes(id))) {
-          moveSelectedToBoard(destination.id, movedIds);
-        } else if (drag?.sourceOutfitId && detachIntentRef.current?.sourceOutfitId === drag.sourceOutfitId) {
-          removeItemsFromBoards(movedIds);
+    clearDragPreview();
+    if(!drag && resizeRef.current && gesture.dragging) {
+      const resized=board.items.find(i=>i.id===resizeRef.current?.id);
+      const parent=resized&&board.outfits.find(o=>o.itemIds.includes(resized.id));
+      if(parent&&!parent.locked&&!parent.clipContents&&!parent.presentation?.layeredTemplate&&!parent.presentation?.visualTemplate) {
+        const b=getOutfitBounds(parent,board.items,layoutHeights);
+        if(b){
+          const frame=resizeRef.current.parentFrame??{x:b.left,y:b.top,width:b.width,height:b.height};
+          const children=b.members.map(itemRect);
+          const next=children.every(c=>contains(frame,c))?frame:fitContentFrame(children,pageRect(),{top:8,right:8,bottom:8,left:8},frame);
+          if(next)updateOutfit(parent.id,{customLeft:next.x,customTop:next.y,customWidth:next.width,customHeight:next.height,fitGroupedContents:true});
         }
       }
     }
-    setDetachIntent(null);
-    detachIntentRef.current = null;
     dragRef.current = null;
     resizeRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
@@ -3235,33 +3835,23 @@ export const App = () => {
     const kind = drag ? 'item' : 'item-resize';
     const gesture = finishGesture(event, kind);
     if (!gesture) return;
-    if (drag && !drag.sourceOutfitId) boardRef.current?.querySelectorAll<HTMLElement>('.sticker.is-dragging').forEach((sticker) => {
-      sticker.classList.remove('is-dragging');
-      sticker.style.removeProperty('--drag-offset-x');
-      sticker.style.removeProperty('--drag-offset-y');
-    });
-    if (drag && gesture.dragging) {
-      const originals = new Map(drag.members.map((member) => [member.id, member]));
-      setBoard((current) => ({ ...current, items: current.items.map((item) => {
-        const original = originals.get(item.id);
-        return original ? { ...item, x: original.x, y: original.y } : item;
-      }) }));
-    }
-    if (resize && gesture.dragging) updateItem(resize.id, { scale: resize.scale });
-    setDetachIntent(null);
-    detachIntentRef.current = null;
+    clearDragPreview();
+    if (resize && gesture.dragging) updateItem(resize.id, { scale: resize.scale, x: resize.x, y: resize.y, cardSize:resize.cardSize });
     dragRef.current = null;
     resizeRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
-  const startItemResize = (event: React.PointerEvent<HTMLButtonElement>, item: Item) => {
-    if (event.button !== 0 || item.locked) return;
+  const startItemResize = (event: React.PointerEvent<HTMLButtonElement>, item: Item, corner: ResizeState['corner']) => {
+    if (event.button !== 0 || item.locked || board.locked || board.outfits.some(o => o.locked && o.itemIds.includes(item.id))) return;
     event.preventDefault();
     event.stopPropagation();
     if (!beginGesture(event, 'item-resize')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    resizeRef.current = { id: item.id, startX: event.clientX, startY: event.clientY, scale: itemScale(item) };
+    const rect = itemRect(item);
+    const parent=board.outfits.find(o=>o.itemIds.includes(item.id));
+    const bounds=parent?getOutfitBounds(parent,board.items,layoutHeights):null;
+    resizeRef.current = { id: item.id, startX: event.clientX, startY: event.clientY, scale: itemScale(item), corner, x: item.x, y: item.y, width: rect.width, height: rect.height, artHeight:itemArtworkHeight(item,board.outfits.find(o=>o.itemIds.includes(item.id)))*itemScale(item),cardSize:item.cardSize,parentFrame:bounds?{x:bounds.left,y:bounds.top,width:bounds.width,height:bounds.height}:undefined, zoom: viewportRef.current.zoom };
     dragRef.current = null;
     setSelectedIds((current) => current.includes(item.id) ? current : [item.id]);
   };
@@ -3278,7 +3868,7 @@ export const App = () => {
     setViewport((current) => zoomViewportAt(current, anchor, zoom));
   };
 
-  const canvasFitArea = (canvas: DOMRect) => {
+  const canvasFitArea = (canvas: DOMRect, includeTransient = true) => {
     let left = canvas.left + 24;
     let right = canvas.right - 24;
     let top = canvas.top + 24;
@@ -3288,15 +3878,18 @@ export const App = () => {
       const style = getComputedStyle(element);
       return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) !== 0;
     });
-    visible('.topbar').forEach((element) => { top = Math.max(top, element.getBoundingClientRect().bottom + 20); });
+    const headers=visible('.topbar');
+    const headerBottom=Math.max(canvas.top,...headers.map(e=>e.getBoundingClientRect().bottom));
+    top=Math.max(top,headerBottom+8);
+    visible('.share-link-toast').forEach(element=>{top=Math.max(top,element.getBoundingClientRect().bottom+8);});
     visible('.canvas-toolbar, .canvas-add, .format-toolbar')
-      .forEach((element) => { bottom = Math.min(bottom, element.getBoundingClientRect().top - 16); });
-    visible('.selection-actions, .board-bulk-actions, .section-toolbar, .board-toolbar, .element-toolbar').forEach((element) => {
+      .forEach((element) => { bottom = Math.min(bottom, element.getBoundingClientRect().top - 8); });
+    if (includeTransient) visible('.board-bulk-actions, .section-toolbar, .board-toolbar, .element-toolbar').forEach((element) => {
       const rect = element.getBoundingClientRect();
       if (rect.top < canvas.top + canvas.height / 2) top = Math.max(top, rect.bottom + 16);
       else bottom = Math.min(bottom, rect.top - 16);
     });
-    visible('.inspector, .section-mobile-editor, .closet-drawer, .workspace-menu').forEach((element) => {
+    if (includeTransient) visible('.inspector, .section-mobile-editor, .closet-drawer').forEach((element) => {
       const rect = element.getBoundingClientRect();
       if (rect.width < canvas.width * 0.55 && rect.height > canvas.height * 0.58) {
         if (rect.left >= canvas.left + canvas.width / 2) right = Math.min(right, rect.left - 20);
@@ -3304,7 +3897,10 @@ export const App = () => {
       } else if (rect.bottom >= canvas.bottom - 12) bottom = Math.min(bottom, rect.top - 16);
       else if (rect.top <= canvas.top + 12) top = Math.max(top, rect.bottom + 16);
     });
-    return { left, top, right, bottom, width: Math.max(100, right - left), height: Math.max(100, bottom - top) };
+    if (board.sections?.length && bottom-top>160) top+=58;
+    if (right <= left + 24) { left = canvas.left + 4; right = canvas.right - 4; }
+    if (bottom <= top + 24) { top = Math.max(canvas.top, Math.min(top, canvas.bottom - 28)); bottom = Math.min(canvas.bottom, Math.max(top + 24, bottom)); }
+    return { left, top, right, bottom, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
   };
 
   const fitBounds = (bounds: { left: number; top: number; width: number; height: number }[], maxZoom: number) => {
@@ -3316,23 +3912,83 @@ export const App = () => {
     const canvas = boardRef.current?.getBoundingClientRect();
     if (!canvas) return;
     const area = canvasFitArea(canvas);
-    const zoom = Math.min(maxZoom, (area.width - 24) / width, (area.height - 24) / height);
-    setViewport({
-      x: area.left - canvas.left + (area.width - width * zoom) / 2 - left * zoom,
-      y: area.top - canvas.top + (area.height - height * zoom) / 2 - top * zoom,
-      zoom,
-    });
+    setViewport(fitCameraToRect({x:left,y:top,width,height},{x:area.left-canvas.left,y:area.top-canvas.top,width:area.width,height:area.height},compactCanvas(window.innerWidth,window.innerHeight)?Math.max(maxZoom,COMPACT_FIT_ZOOM):maxZoom));
   };
 
-  const fitCanvas = () => {
-    if (!board.items.length && !board.outfits.length && !board.sections?.length) { setViewport({ x: 120, y: 64, zoom: 1 }); return; }
-    const bounds = [
+  const allCanvasBounds = () => [
       ...board.items.map((item) => { const outfit = board.outfits.find((candidate) => candidate.itemIds.includes(item.id)); return { left: item.x, top: item.y, width: itemCardWidth(item, outfit) * itemScale(item), height: itemHeight(item, layoutHeights, outfit) }; }),
       ...board.outfits.flatMap((outfit) => { const bounds = getOutfitBounds(outfit, board.items, layoutHeights); return bounds ? [bounds] : []; }),
       ...(board.sections ?? []).map((section) => ({ left: section.x, top: section.y, width: section.width, height: section.height })),
     ];
+
+  const responsiveTargets: LayoutTarget[] = useMemo(()=>[
+    ...board.outfits.flatMap(o=>{const r=getOutfitBounds(o,board.items,layoutHeights);return r?[{id:'board:'+o.id,label:o.name,kind:'board' as const,rect:{x:r.left,y:r.top,width:r.width,height:r.height}}]:[];}),
+    ...(board.sections??[]).map(sec=>({id:'section:'+sec.id,label:sec.title,kind:'section' as const,rect:{x:sec.x,y:sec.y,width:sec.width,height:sec.height}})),
+    ...board.items.map(i=>{const parent=board.outfits.find(o=>o.itemIds.includes(i.id));return {id:'item:'+i.id,label:i.title,kind:'item' as const,rect:itemRect(i),parentId:parent?'board:'+parent.id:undefined};})
+  ],[board.items,board.outfits,board.sections,layoutHeights]);
+  const normalizedResponsiveLayout=useMemo(()=>captureResponsiveLayout({x:0,y:0,...(board.canvasSize??DEFAULT_CANVAS_SIZE)},responsiveTargets),[responsiveTargets,board.canvasSize]);
+  responsiveLayoutRef.current=normalizedResponsiveLayout;
+  responsiveSelectionRef.current=selectedIds[0]?'item:'+selectedIds[0]:selectedBoardIds[0]?'board:'+selectedBoardIds[0]:activeOutfit?'board:'+activeOutfit.id:activeSectionId?'section:'+activeSectionId:focusedLayoutId||null;
+  const layoutDestinations=responsiveTargets.filter(t=>!t.parentId);
+  const focusLayoutTarget=(id:string)=>{
+    const target=projectResponsiveLayout(responsiveLayoutRef.current).find(t=>t.id===id);
+    if(!target)return;
+    clearCanvasSelection();
+    setFocusedLayoutId(id);responsiveSelectionRef.current=id;
+    const canvas=boardRef.current?.getBoundingClientRect();if(!canvas)return;
+    const area=canvasFitArea(canvas,false);
+    cameraAreaRef.current={x:area.left-canvas.left,y:area.top-canvas.top,width:area.width,height:area.height};
+    const next=clampCameraToPage(fitCameraToRect(target.rect,cameraAreaRef.current,compactCanvas(window.innerWidth,window.innerHeight)?COMPACT_FIT_ZOOM:1.2),cameraAreaRef.current,responsiveLayoutRef.current.page);
+    if(boardRef.current)delete boardRef.current.dataset.reflowing;
+    writeWorldViewport(next);setViewport(next);
+  };
+  const overviewCanvas = () => {
+    setFocusedLayoutId('');
+    const bounds = allCanvasBounds();
+    if (!bounds.length) { setViewport({ x: 120, y: 64, zoom: 1 }); return; }
     fitBounds(bounds, 1.2);
   };
+
+  const responsiveAutoFitRef = useRef(false);
+  useEffect(() => {
+    if (board.items.length || board.outfits.length || board.sections?.length) {
+      if (!responsiveAutoFitRef.current) { responsiveAutoFitRef.current = true; window.requestAnimationFrame(()=>{
+        if(compactCanvas(window.innerWidth,window.innerHeight)&&layoutDestinations.length)focusLayoutTarget(layoutDestinations[0].id);
+        else overviewCanvas();
+      }); }
+    }
+  }, [board.canvasSize?.width, board.canvasSize?.height]);
+  const fitCanvas = () => {
+    const selectedItems = board.items.filter((item) => selectedIds.includes(item.id));
+    const selectedOutfits = board.outfits.filter((outfit) => selectedBoardIds.includes(outfit.id));
+    const selectedSections = (board.sections ?? []).filter((section) => canvasSelection.sectionIds.includes(section.id));
+    const selectedBounds = [
+      ...selectedItems.map((item) => { const outfit = board.outfits.find((candidate) => candidate.itemIds.includes(item.id)); return { left: item.x, top: item.y, width: itemCardWidth(item, outfit) * itemScale(item), height: itemHeight(item, layoutHeights, outfit) }; }),
+      ...selectedOutfits.flatMap((outfit) => { const bounds = getOutfitBounds(outfit, board.items, layoutHeights); return bounds ? [bounds] : []; }),
+      ...selectedSections.map((section) => ({ left: section.x, top: section.y, width: section.width, height: section.height })),
+    ];
+    if (selectedBounds.length) { fitBounds(selectedBounds, 1.2); return; }
+    const canvas = boardRef.current?.getBoundingClientRect();
+    const containedItemIds = new Set(board.outfits.flatMap((outfit) => outfit.itemIds));
+    const bounds = [
+      ...board.outfits.flatMap((outfit) => { const frame = getOutfitBounds(outfit, board.items, layoutHeights); return frame ? [frame] : []; }),
+      ...(board.sections ?? []).map((section) => ({ left: section.x, top: section.y, width: section.width, height: section.height })),
+      ...board.items.filter((item) => !containedItemIds.has(item.id)).map((item) => ({ left: item.x, top: item.y, width: itemCardWidth(item) * itemScale(item), height: itemHeight(item, layoutHeights) })),
+    ];
+    if (!canvas || !bounds.length) { setViewport({ x: 120, y: 64, zoom: 1 }); return; }
+    const center = { x: (canvas.width / 2 - viewportRef.current.x) / viewportRef.current.zoom, y: (canvas.height / 2 - viewportRef.current.y) / viewportRef.current.zoom };
+    const frames = board.outfits.flatMap((outfit) => {
+      const frame = getOutfitBounds(outfit, board.items, layoutHeights);
+      return frame ? [frame] : [];
+    });
+    const nearest = nearestViewportBounds(frames.length ? frames : bounds, center);
+    fitBounds(nearest ? [nearest] : bounds, 1.2);
+  };
+
+  const expandCanvasPage = () => { if (board.locked) return; setBoard((current) => {
+    const size = current.canvasSize ?? DEFAULT_CANVAS_SIZE;
+    return { ...current, canvasSize: { width: Math.max(size.width,Math.min(MAX_CANVAS_SIZE.width,size.width+800)), height: Math.max(size.height,Math.min(MAX_CANVAS_SIZE.height,size.height+600)) } };
+  }); };
 
   const zoomToSelection = () => {
     const selectedItems = board.items.filter((item) => selectedIds.includes(item.id));
@@ -3349,9 +4005,28 @@ export const App = () => {
     fitBounds(bounds, MAX_CANVAS_ZOOM);
   };
 
+  const hasInlineEdit=Boolean(renamingOutfitId||renamingSectionId||inlineTextEdit);
+  const shouldIgnoreCanvasKey = (event: React.KeyboardEvent<HTMLElement>) =>
+    event.defaultPrevented || blockCanvasShortcut(event.target,document.activeElement,hasInlineEdit,event.nativeEvent.isComposing);
   const handleCanvasZoomKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    if (shouldIgnoreCanvasKey(event) || event.altKey) return;
+    historyGroup.current++;
+    if (editingMode && !event.repeat && (event.ctrlKey || event.metaKey)) {
+      if (event.key.toLowerCase()==='c' && selectedIds.length) {event.preventDefault();copySelection(selectedIds);return;}
+      if (event.key.toLowerCase()==='x' && selectedIds.length) {event.preventDefault();copySelection(selectedIds,true);return;}
+      if (event.key.toLowerCase()==='v' && clipboard) {event.preventDefault();applyClipboard(clientToBoard(window.innerWidth/2,window.innerHeight/2));return;}
+    }
+    if (event.ctrlKey || event.metaKey) {
+      if (!accessibleSurfaceOpen && devView !== 'visitor' && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        dispatchHistory({ type: event.shiftKey ? 'redo' : 'undo' });
+        clearCanvasSelection();
+      }
+      return;
+    }
+    if(event.key==='Escape' && (clipboard?.cut||itemMenu||selectionMenu||quickAdd||boardMenu)){
+      event.preventDefault();setClipboard(c=>c?.cut?null:c);setItemMenu(null);setSelectionMenu(null);setBoardMenu(null);setQuickAdd(null);return;
+    }
     if (event.key === '+' || (event.key === '=' && event.shiftKey)) { event.preventDefault(); zoomBy(1); }
     else if (event.key === '-') { event.preventDefault(); zoomBy(-1); }
     else if (event.key === '0') { event.preventDefault(); setZoomLevel(1); }
@@ -3379,7 +4054,8 @@ export const App = () => {
       const visibleModals = Array.from(appShellRef.current?.querySelectorAll<HTMLElement>('[aria-modal="true"]') ?? [])
         .filter((element) => { const rect = element.getBoundingClientRect(); const style = getComputedStyle(element); return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden'; });
       const topModal = visibleModals.at(-1);
-      if (topModal?.classList.contains('budget-modal')) setBudgetEditorId(null);
+      if (topModal?.classList.contains('cura-share-panel')) setSharePanelOpen(false);
+      else if (topModal?.classList.contains('budget-modal')) setBudgetEditorId(null);
       else if (topModal?.classList.contains('sizing-modal')) closeSizingEditor();
       else if (topModal?.classList.contains('settings-modal')) setIsSettingsOpen(false);
       else if (topModal?.classList.contains('saved-collections-panel')) setIsSavedCollectionsOpen(false);
@@ -3431,8 +4107,6 @@ export const App = () => {
   ])), [board]);
 
   const totalSummary = useMemo(() => priceSummary(board.items, userSettings.preferredCurrency, exchangeRates), [board.items, userSettings.preferredCurrency, exchangeRates]);
-  const canvasSpentSummary = useMemo(() => spentSummary(board.items, userSettings.preferredCurrency, exchangeRates), [board.items, userSettings.preferredCurrency, exchangeRates]);
-
   const clearEntireBoard = () => {
     window.localStorage.removeItem(storageKey);
     retiredStorageKeys.forEach((key) => window.localStorage.removeItem(key));
@@ -3450,6 +4124,7 @@ export const App = () => {
   };
 
   const publishCollection = async () => {
+    if(editingMode){setSharePanelOpen(true);return;}
     const ownerId = localOwnerId();
     const title = board.outfits[0]?.name || 'My Cura collection';
     const collection: SharedCollection<Board> = createSharedCollection(board, title, ownerId);
@@ -3457,13 +4132,14 @@ export const App = () => {
     collections[collection.id] = collection;
     window.localStorage.setItem(sharedCollectionsKey, JSON.stringify(collections));
     const link = `${window.location.origin}${window.location.pathname}?collection=${encodeURIComponent(collection.id)}`;
+    setItemMenu(null);setBoardMenu(null);setSelectionMenu(null);setQuickAdd(null);setItemDetailsOpenId(null);setActiveOutfitId(null);setSelectedBoardElement(null);setBoardElementInspectorOpen(false);
     setLastShareLink(link);
     try {
       await navigator.clipboard.writeText(link);
-      setProcessingLabel('Share link copied.');
+      setProcessingLabel('Local preview link copied — available on this browser only.');
       window.setTimeout(() => setProcessingLabel(null), 1800);
     } catch {
-      setProcessingLabel('Share link ready to copy.');
+      setProcessingLabel('Local preview link ready; works only on this browser.');
     }
   };
 
@@ -3492,6 +4168,7 @@ export const App = () => {
 
   const makeSharedEditable = () => {
     if (!sharedCollection) return;
+    if (board.items.length || board.outfits.length) { const ok=window.confirm('Open an editable copy? Your current canvas will be backed up on this device.'); if(!ok)return; try{window.localStorage.setItem(storageKey+':before-shared-copy',JSON.stringify(board));}catch{announceCanvasAction('Backup failed. Your canvas was not replaced.');return;} }
     window.localStorage.setItem(sharedIntentKey, JSON.stringify(sharedIntentFor(sharedCollection.id, 'editable-copy', savedCollections)));
     setBoard(makeEditableCopy(sharedCollection.canvas, localOwnerId(), sharedCollection.id));
     setSelectedBoardIds([]);
@@ -3538,82 +4215,112 @@ export const App = () => {
     }
   };
 
-  const requestRewardedAd = () => {
-    const complete = () => {
-      setImportQuota((current) => grantRewardedImports(current));
-      setQuotaPrompt(null);
-      setProcessingLabel('5 automatic imports added.');
-      window.setTimeout(() => setProcessingLabel(null), 2200);
-    };
-    window.dispatchEvent(new CustomEvent('cura:rewarded-ad-request', { detail: { complete } }));
-    setProcessingLabel('Waiting for the rewarded ad to complete…');
-  };
-
   const pasteLinkFromClipboard = async () => {
     const field = document.querySelector<HTMLInputElement>('.add-modal .primary-link-field input');
     try {
       if (!navigator.clipboard?.readText) throw new Error('Clipboard reading is unavailable');
       const text = await navigator.clipboard.readText();
-      const value = pastedUrls(text)[0] ?? text.trim();
+      const value = text.trim().replace(/\s+/g,' ');
       if (value) setDraft((current) => ({ ...current, sourceUrl: value }));
-      else field?.focus();
+      else {
+        field?.focus();
+        setProcessingLabel('Paste the copied link directly into the field.');
+        window.setTimeout(() => setProcessingLabel(null), 3200);
+      }
     } catch {
-      field?.focus();
-      setProcessingLabel('Paste the product link into the URL field.');
-      window.setTimeout(() => setProcessingLabel(null), 2500);
+      field?.focus({ preventScroll: true });
+      setProcessingLabel('If iOS does not fill it automatically, touch and hold the field and tap Paste.');
+      window.setTimeout(() => setProcessingLabel(null), 3600);
     }
   };
 
+  const switchDevelopmentView = (next: 'creator' | 'visitor') => {
+    if (!devToolsEnabled || devViewRef.current === next) return;
+    if (devViewRef.current === 'creator' && next === 'visitor') {
+      creatorBoardRef.current = structuredClone(board);
+      visitorSnapshotRef.current = visitorBoardSnapshot(board);
+    }
+    clearCanvasSelection(); setClipboard(null); setInlineTextEdit(null); setTextMenu(null); setTemplatePickerOpen(false); setIsClosetOpen(false); setIsSavedCollectionsOpen(false); setSharedCollection(null); setIsAdding(false); setIsSettingsOpen(false); setItemMenu(null); setBoardMenu(null);
+    devViewRef.current = next; setDevView(next); setEditingMode(next === 'creator');
+    if (next === 'creator' && creatorBoardRef.current) commitBoard(structuredClone(creatorBoardRef.current));
+    if (next === 'visitor' && visitorSnapshotRef.current) commitBoard(structuredClone(visitorSnapshotRef.current));
+  };
+  const customizeDevelopmentSnapshot = () => {
+    if (!visitorSnapshotRef.current) return;
+    devViewRef.current = 'customizing'; setDevView('customizing');
+    commitBoard(makeEditableCopy(structuredClone(visitorSnapshotRef.current), 'dev-temporary-visitor', 'dev-preview-snapshot')); setEditingMode(true); clearCanvasSelection();
+  };
+
+  const dismissContextMenus=()=>{setItemMenu(null);setBoardMenu(null);setSelectionMenu(null);setTextMenu(null);};
+  const cancelInterruptedGesture=()=>{
+    const pointerIds=[...touchPointersRef.current.keys()];
+    clearLongPress();longPressTriggeredRef.current=false;
+    if(outfitResizeRef.current)restoreBoardResizePreview(outfitResizeRef.current);
+    if(dragRef.current)clearDragPreview();
+    if(resizeRef.current){const r=resizeRef.current;updateItem(r.id,{x:r.x,y:r.y,scale:r.scale,cardSize:r.cardSize});}
+    flushPinchFrame();flushPanFrame();
+    if(wheelFrameRef.current!==null)cancelAnimationFrame(wheelFrameRef.current);
+    if(wheelCommitTimerRef.current!==null)clearTimeout(wheelCommitTimerRef.current);
+    wheelFrameRef.current=null;wheelCommitTimerRef.current=null;pendingWheelZoomRef.current=null;wheelPanRef.current={x:0,y:0};
+    if(selectionFrameRef.current!==null)cancelAnimationFrame(selectionFrameRef.current);selectionFrameRef.current=null;
+    touchPointersRef.current.clear();pinchGestureRef.current=null;canvasGestureRef.current=null;selectionRef.current=null;panRef.current=null;
+    dragRef.current=null;resizeRef.current=null;outfitResizeRef.current=null;outfitDragRef.current=null;sectionDragRef.current=null;sectionResizeRef.current=null;boardElementDragRef.current=null;boardElementResizeRef.current=null;
+    itemMovedRef.current=false;productTapRef.current=null;setSelectionBox(null);setIsPanning(false);setViewport(viewportRef.current);
+    for(const id of pointerIds)try{if(boardRef.current?.hasPointerCapture(id))boardRef.current.releasePointerCapture(id);}catch{}
+  };
+  const interruptedGestureRef=useRef(cancelInterruptedGesture);interruptedGestureRef.current=cancelInterruptedGesture;
+  useEffect(()=>{const interrupt=()=>interruptedGestureRef.current();const hidden=()=>{if(document.visibilityState==='hidden')interrupt();};
+    window.addEventListener('blur',interrupt);window.addEventListener('orientationchange',interrupt);window.addEventListener('pagehide',interrupt);document.addEventListener('visibilitychange',hidden);
+    return()=>{window.removeEventListener('blur',interrupt);window.removeEventListener('orientationchange',interrupt);window.removeEventListener('pagehide',interrupt);document.removeEventListener('visibilitychange',hidden);};
+  },[]);
+  const contextSheetGrip=()=>contextInput==='touch'&&<button type="button" className="context-sheet-grip" aria-label="Dismiss actions" onClick={dismissContextMenus} onPointerDown={event=>{sheetSwipeRef.current={id:event.pointerId,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}} onPointerUp={event=>{const press=sheetSwipeRef.current;sheetSwipeRef.current=null;if(press?.id===event.pointerId&&event.clientY-press.y>45)dismissContextMenus();}} onPointerCancel={()=>sheetSwipeRef.current=null}><span aria-hidden="true"/></button>;
   return (
-    <main className="app-shell" ref={appShellRef} onPointerDownCapture={rememberOutsideSurfacePointer} onFocusCapture={rememberOutsideSurfaceFocus} onKeyDownCapture={(event) => { handleAccessibleSurfaceKeyDown(event); if (!event.defaultPrevented) handleCanvasZoomKeyDown(event); }}>
+    <main data-context-input={contextInput} data-share-open={Boolean(lastShareLink)} className={`app-shell ${devView === 'visitor' ? 'dev-visitor-view' : devView === 'customizing' ? 'dev-temporary-copy' : ''}`} ref={appShellRef} onPointerDownCapture={(event) => { const edit=titleEditRef.current; if(edit&&event.target!==outfitTitleInputRef.current)finishOutfitRename(edit.id,true); historyGroup.current++; rememberOutsideSurfacePointer(event); }} onFocusCapture={rememberOutsideSurfaceFocus} onKeyDownCapture={(event) => { if (hasInlineEdit && event.key !== 'Tab') return; if (devView === 'visitor' && !(event.target instanceof Element && (event.target.closest('.development-view-switch, .visitor-product-links, .visitor-preview-note, .canvas-toolbar') || (event.key === 'Enter' && event.target.closest('.sticker'))))) { handleCanvasZoomKeyDown(event); event.stopPropagation(); if (event.key !== 'Tab') event.preventDefault(); return; } handleAccessibleSurfaceKeyDown(event); if (!event.defaultPrevented) handleCanvasZoomKeyDown(event); }}>
       <h1 className="sr-only">Cura shopping canvas</h1>
-      <header className={showPrices ? 'topbar' : 'topbar prices-hidden'}>
+      {devToolsEnabled && <div className="development-view-switch" role="group" aria-label="Development role preview">
+        <span>Dev view</span><button type="button" aria-pressed={devView === 'creator'} onClick={() => switchDevelopmentView('creator')}>Creator</button><button type="button" aria-pressed={devView !== 'creator'} onClick={() => switchDevelopmentView('visitor')}>Visitor</button>
+        {devView === 'visitor' && <button type="button" className="customize-preview" onClick={customizeDevelopmentSnapshot}>Customize</button>}
+        {devView === 'customizing' && <><small>Temporary copy · not saved</small><button type="button" onClick={() => switchDevelopmentView('visitor')}>Reset copy</button></>}
+      </div>}
+      {devView === 'visitor' && <div className="visitor-preview-note">Visitor view {board.items.length > 0 && <span>Open a product to shop its link.</span>}{devToolsEnabled && <button type="button" onClick={() => switchDevelopmentView('creator')}>Edit mode</button>}</div>}
+      {devView === 'visitor' && <nav className="visitor-product-links" aria-label="Shop board products">{board.items.filter((item) => productLink(item.sourceUrl)).map((item) => <a key={item.id} href={productLink(item.sourceUrl)} target="_blank" rel="noreferrer">{item.title} ↗</a>)}</nav>}
+      <header className="topbar">
         <div className="topbar-inner">
           <div className="wordmark"><span>cura</span><i /> shopping canvas</div>
-          <nav className="topbar-actions" aria-label="Canvas and workspace actions">
-            <button type="button" className="nav-tab new-board-button" onClick={() => createNewBoard()}>New board</button>
-            <button type="button" className="nav-tab topbar-medium-action" onClick={() => { setIsSavedCollectionsOpen(false); setIsClosetOpen(false); setTemplatePickerOpen((current) => !current); }}>Templates</button>
-            <button type="button" className="nav-tab topbar-medium-action" onClick={() => void publishCollection()}>Share</button>
-            <button type="button" className="nav-tab topbar-wide-action" onClick={() => { setTemplatePickerOpen(false); setIsSavedCollectionsOpen(false); setIsClosetOpen((current) => !current); }}>My Purchases ({boughtItems.length})</button>
-            <button type="button" className="nav-tab topbar-wide-action" onClick={() => { setTemplatePickerOpen(false); setIsClosetOpen(false); setIsSavedCollectionsOpen((current) => !current); }}>Saved collections ({savedCollections.length})</button>
-            <div className="workspace-menu-wrap" ref={workspaceMenuRef} onKeyDown={(event) => { if (event.key === 'Escape') { setWorkspaceMenuOpen(false); event.currentTarget.querySelector<HTMLButtonElement>('.workspace-menu-trigger')?.focus(); event.stopPropagation(); } }}>
-              <button type="button" className="nav-tab workspace-menu-trigger" aria-expanded={workspaceMenuOpen} onClick={() => { setTemplatePickerOpen(false); setIsClosetOpen(false); setIsSavedCollectionsOpen(false); setWorkspaceMenuOpen((current) => !current); }}>More <span aria-hidden="true">⌄</span></button>
-              {workspaceMenuOpen && <div className="workspace-menu" role="group" aria-label="Workspace actions">
-                {showPrices && <div className="workspace-menu-total" aria-label={`Total and spent in ${userSettings.preferredCurrency}`}>
-                  <strong>{trackerAmount(totalSummary, userSettings.preferredCurrency)} <i>/</i> {trackerAmount(canvasSpentSummary, userSettings.preferredCurrency)} spent</strong>
-                  {(totalSummary.missing > 0 || canvasSpentSummary.missing > 0) && <small>Some prices are missing</small>}
-                </div>}
-                <button type="button" className="workspace-menu-medium" onClick={() => { createNewBoard(); setWorkspaceMenuOpen(false); }}>Create board</button>
-                <button type="button" className="workspace-menu-medium" onClick={() => { setTemplatePickerOpen(true); setWorkspaceMenuOpen(false); }}>Templates</button>
-                <button type="button" className="workspace-menu-medium" onClick={() => { void publishCollection(); setWorkspaceMenuOpen(false); }}>Share canvas</button>
-                <button type="button" className="workspace-menu-wide" onClick={() => { setIsClosetOpen(true); setWorkspaceMenuOpen(false); }}>My Purchases ({boughtItems.length})</button>
-                <button type="button" className="workspace-menu-wide" onClick={() => { setIsSavedCollectionsOpen(true); setWorkspaceMenuOpen(false); }}>Saved collections ({savedCollections.length})</button>
-                {board.items.length > 0 && <button type="button" onClick={() => { setSelectedIds(board.items.map((item) => item.id)); setWorkspaceMenuOpen(false); }}>Select all products</button>}
-                {board.items.length > 0 && <button type="button" onClick={() => { setNavigationMode(false); setMultiSelectMode(true); setWorkspaceMenuOpen(false); }}>Select multiple products</button>}
-                <button type="button" onClick={() => { setCanvasMode('select'); setWorkspaceMenuOpen(false); }}>Select mode</button>
-                {board.outfits.length > 0 && <button type="button" onClick={selectAllBoards}>Select all boards</button>}
-                <button type="button" onClick={() => { setShowPrices((current) => !current); setWorkspaceMenuOpen(false); }}>{showPrices ? 'Hide prices' : 'Show prices'}</button>
-                <button type="button" onClick={() => { setIsSettingsOpen(true); setWorkspaceMenuOpen(false); }}>Settings</button>
-              </div>}
+          <span className={`editing-mode-indicator ${editingMode ? 'is-editing' : ''}`} role="status">{editingMode ? 'Editing' : 'Viewing'}</span>
+          <nav id="cura-workspace-actions" className="topbar-actions" aria-label="Canvas and workspace actions">
+            <div className="topbar-workspace-group" aria-label="Workspace actions">
+              <button type="button" className="nav-tab new-board-button" onClick={() => createNewBoard()}>New board</button>
+              <button type="button" className="nav-tab topbar-medium-action" onClick={() => { void publishCollection(); }}>Share</button>
+            </div>
+            <div className="topbar-collections-group" aria-label="Collection views">
+              <button type="button" aria-label={`My Purchases (${boughtItems.length})`} aria-pressed={isClosetOpen} className={`nav-tab topbar-wide-action ${isClosetOpen ? 'is-active' : ''}`} onClick={() => { setTemplatePickerOpen(false); setIsSavedCollectionsOpen(false); setIsClosetOpen((current) => !current); }}><span className="nav-full-label">My Purchases</span><span className="nav-compact-label">Purchases</span><span className="nav-count">({boughtItems.length})</span></button>
+              <button type="button" aria-label={`Saved Collections (${savedCollections.length})`} aria-pressed={isSavedCollectionsOpen} className={`nav-tab topbar-wide-action ${isSavedCollectionsOpen ? 'is-active' : ''}`} onClick={() => { setTemplatePickerOpen(false); setIsClosetOpen(false); setIsSavedCollectionsOpen((current) => !current); }}><span className="nav-full-label">Saved Collections</span><span className="nav-compact-label">Saved</span><span className="nav-count">({savedCollections.length})</span></button>
             </div>
           </nav>
-          <div className="board-total" aria-label={`Total and spent in ${userSettings.preferredCurrency}`}>
-            <strong>{trackerAmount(totalSummary, userSettings.preferredCurrency)} <i>/</i> {trackerAmount(canvasSpentSummary, userSettings.preferredCurrency)} <span>spent</span></strong>
-            {(totalSummary.missing > 0 || canvasSpentSummary.missing > 0) && <small>{totalSummary.missing > 0 ? `${totalSummary.missing} total ${totalSummary.missing === 1 ? 'price' : 'prices'} missing` : ''}{totalSummary.missing > 0 && canvasSpentSummary.missing > 0 ? ' · ' : ''}{canvasSpentSummary.missing > 0 ? `${canvasSpentSummary.missing} purchased ${canvasSpentSummary.missing === 1 ? 'price' : 'prices'} missing` : ''}</small>}
+          <div className="board-total" aria-label={`Total ${totalSummary.value}, ${totalSummary.missing} item${totalSummary.missing === 1 ? '' : 's'} missing price`}>
+            <strong>{totalSummary.value} <span>total</span></strong>
+            {totalSummary.conversionMissing && <small>Original currencies shown</small>}
+            {totalSummary.missing > 0 && <small title="Some products do not have a verified price yet">{totalSummary.missing} {totalSummary.missing === 1 ? 'item' : 'items'} missing price</small>}
           </div>
+          {editingMode&&<button type="button" className="nav-tab canvas-view-lock" aria-pressed={Boolean(board.locked)} onClick={()=>setBoard(c=>({...c,locked:!c.locked}))}>{board.locked?'Unlock canvas':'Lock canvas'}</button>}
+          <button type="button" className="settings-icon-button" aria-label="Settings" title="Settings" onClick={() => setIsSettingsOpen(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 8.25a3.75 3.75 0 1 0 0 7.5 3.75 3.75 0 0 0 0-7.5Z" />
+              <path d="m19.4 15 .04.03a1.7 1.7 0 0 1-2.4 2.4l-.03-.04a1.7 1.7 0 0 0-2.9 1.2v.1a1.7 1.7 0 0 1-3.4 0v-.06a1.7 1.7 0 0 0-2.9-1.2l-.04.04a1.7 1.7 0 1 1-2.4-2.4l.04-.03a1.7 1.7 0 0 0-1.2-2.9h-.1a1.7 1.7 0 0 1 0-3.4h.06a1.7 1.7 0 0 0 1.2-2.9l-.04-.04a1.7 1.7 0 1 1 2.4-2.4l.03.04a1.7 1.7 0 0 0 2.9-1.2v-.1a1.7 1.7 0 0 1 3.4 0v.06a1.7 1.7 0 0 0 2.9 1.2l.04-.04a1.7 1.7 0 1 1 2.4 2.4l-.04.03a1.7 1.7 0 0 0 1.2 2.9h.1a1.7 1.7 0 0 1 0 3.4h-.06a1.7 1.7 0 0 0-1.2 2.9Z" />
+            </svg>
+          </button>
         </div>
       </header>
 
-      {lastShareLink && <div className="share-link-toast" role="status"><label>Share link<input type="url" autoComplete="off" readOnly value={lastShareLink} onFocus={(event) => event.currentTarget.select()} /></label><button type="button" autoFocus onClick={closeShareToast}>Done</button></div>}
+      {sharePanelOpen&&<SharePanel title={board.outfits[0]?.name||'My Cura collection'} boards={board.outfits} items={board.items.filter(i=>!i.placeholder)} build={p=>publicSnapshot(board,p,layoutHeights,userSettings.preferredCurrency,userSettings.convertItemPrices,exchangeRates)} onClose={()=>setSharePanelOpen(false)}/>}
+      {lastShareLink && <div ref={shareStripRef} className="share-link-toast" role="group" aria-label="Share preview"><label htmlFor="share-preview-url">Local preview link (this browser only)</label><input id="share-preview-url" type="url" autoComplete="off" readOnly value={lastShareLink} onFocus={(event) => event.currentTarget.select()} /><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(lastShareLink);announceCanvasAction('Preview link copied.');}catch{document.getElementById('share-preview-url')?.focus();announceCanvasAction('Select and copy the preview link manually.');}}}>Copy link</button><button type="button" autoFocus onClick={closeShareToast}>Done</button></div>}
 
       {quotaPrompt && <div className="modal-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setQuotaPrompt(null); }}>
         <section className="add-modal" role="dialog" aria-modal="true" aria-labelledby="quota-title" onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-heading"><div><span className="eyebrow">AUTOMATIC IMPORTS</span><h2 id="quota-title">{quotaPrompt.reason === 'signup-required' ? 'Keep building with a free account' : 'Monthly automatic imports used'}</h2></div><button type="button" onClick={() => setQuotaPrompt(null)} aria-label="Close">×</button></div>
-          <p className="modal-note">{quotaPrompt.reason === 'signup-required' ? 'You have used your 10 guest automatic imports. Your pending product link will be kept while you continue with a free account.' : "You've used your 30 automatic imports plus any rewards currently available this month."}</p>
-          {quotaPrompt.reason === 'signup-required'
-            ? <button className="submit-button" type="button" onClick={continueWithFreeAccount}>Continue with a free account</button>
-            : importQuota.rewardGrants < 4 && <button className="submit-button" type="button" onClick={requestRewardedAd}>Watch a short ad → +5 imports</button>}
-          {quotaPrompt.reason === 'monthly-limit' && importQuota.rewardGrants >= 4 && <p className="modal-note">You have reached the free maximum of 50 automatic imports this month.</p>}
+          <p className="modal-note">{quotaPrompt.reason === 'signup-required' ? 'You have used your 10 guest automatic imports. Your pending product link will be kept while you continue with a free account.' : "You've used your 30 automatic imports for this month."}</p>
+          {quotaPrompt.reason === 'signup-required' && <button className="submit-button" type="button" onClick={continueWithFreeAccount}>Continue with a free account</button>}
         </section>
       </div>}
 
@@ -3640,7 +4347,6 @@ export const App = () => {
         </section>
       </div>}
 
-      {templatePickerOpen && <TemplatePicker onClose={() => setTemplatePickerOpen(false)} onUse={createStarterCanvas} />}
 
       <section
         ref={boardRef}
@@ -3655,29 +4361,33 @@ export const App = () => {
         onPointerUp={endBoardPointer}
         onPointerCancel={cancelBoardPointer}
         onLostPointerCapture={cancelBoardPointer}
-        onWheel={handleBoardWheel}
-        onDragOver={(event) => event.preventDefault()}
+        onDragOver={event=>{event.preventDefault();if(editingMode&&!board.locked)setExternalDropTarget(boardAtPoint(boardFrames(),clientToBoard(event.clientX,event.clientY))?.id??null);}}
+        onDragLeave={event=>{if(!(event.relatedTarget instanceof Node)||!event.currentTarget.contains(event.relatedTarget))setExternalDropTarget(null);}}
         onDrop={handleDrop}
         onContextMenuCapture={openQuickAdd}
         tabIndex={canvasObjectTabStop ? -1 : 0}
         aria-label="Shopping canvas"
         onKeyDown={(event) => {
+          if (shouldIgnoreCanvasKey(event)) return;
           if (event.key === 'Escape') { event.preventDefault(); clearCanvasSelection(); }
+          else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') { event.preventDefault(); setCanvasSelection({ itemIds: board.items.map((item) => item.id), boardIds: [], sectionIds: [] }); }
+          else if (!event.defaultPrevented && (event.key === 'Delete' || event.key === 'Backspace') && (selectedIds.length||validSelectedBoardIds.length)) { event.preventDefault(); requestDeleteCanvasSelection(); }
           else if (event.target === event.currentTarget && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
             const firstObject = event.currentTarget.querySelector<HTMLElement>('[data-canvas-keyboard-object]');
             if (firstObject) { event.preventDefault(); firstObject.focus({ preventScroll: true }); }
           }
         }}
       >
-        {!board.items.length && !board.outfits.length && !(board.sections?.length) && <section className="empty-canvas-start" aria-labelledby="empty-canvas-title">
-          <h2 id="empty-canvas-title">Start your canvas</h2>
-          <div className="empty-canvas-routes" role="group" aria-label="Ways to get started">
-            <button type="button" className="empty-canvas-primary" onClick={openAddLink}>Paste or add a product</button>
-            <button type="button" onClick={() => setTemplatePickerOpen(true)}>Use a template</button>
-            <button type="button" onClick={createNewBoard}>New board</button>
-          </div>
-        </section>}
-        <div ref={worldRef} className="world" style={{ transform: 'translate(var(--world-x), var(--world-y)) scale(var(--world-zoom))', '--world-x': `${viewport.x}px`, '--world-y': `${viewport.y}px`, '--world-zoom': viewport.zoom } as CSSProperties}>
+        <div className={`canvas-background-hint ${board.items.length ? 'has-content' : ''}`} aria-hidden="true">
+          <strong className="hint-mouse">Paste a link (Cmd/Ctrl + V) or drag one in to add to your board</strong>
+          <strong className="hint-touch">Tap + Add to paste a product link</strong>
+          <span className="hint-mouse">Drag to pan <i>•</i> Scroll to zoom</span>
+          <span className="hint-touch">Drag to move <i>•</i> Pinch to zoom</span>
+        </div>
+        <div ref={worldRef} className="world" onPointerDownCapture={(event) => { if (devView === 'visitor') event.stopPropagation(); }}
+          onClickCapture={(event) => { if (devView === 'visitor' && !(event.target instanceof Element && event.target.closest('.sticker'))) event.stopPropagation(); }}
+          onDoubleClickCapture={(event) => { if (devView === 'visitor' && !(event.target instanceof Element && event.target.closest('.sticker'))) event.stopPropagation(); }}
+          onContextMenuCapture={(event) => { if (devView === 'visitor') { event.preventDefault(); event.stopPropagation(); } }} style={{ width: board.canvasSize?.width ?? DEFAULT_CANVAS_SIZE.width, height: board.canvasSize?.height ?? DEFAULT_CANVAS_SIZE.height, transform: 'translate3d(var(--world-x), var(--world-y), 0) scale(var(--world-zoom))', '--world-x': `${viewport.x}px`, '--world-y': `${viewport.y}px`, '--world-zoom': viewport.zoom } as CSSProperties}>
           {(board.sections ?? []).map((section) => <div key={section.id}
             data-section-id={section.id}
             className={`canvas-section section-style-${section.style} ${activeSectionId === section.id ? 'is-active' : ''}`}
@@ -3713,17 +4423,18 @@ export const App = () => {
                 </>}
               </div>
             </div>
-            {activeSectionId === section.id && <button type="button" className="section-resize corner-grip" aria-label={`Resize section ${section.title}`}
-              onPointerDown={(event) => startSectionResize(event, section)} onPointerMove={moveSectionPointer}
+            {editingMode && !board.locked && activeSectionId === section.id && (section.width*viewport.zoom>=88 && section.height*viewport.zoom>=88 ? ['nw','ne','sw','se'] as const : ['se'] as const).map(corner=><button key={corner} type="button" className={`section-resize corner-grip corner-${corner}`} aria-label={`Resize section ${section.title} from ${corner}`}
+              onPointerDown={(event) => startSectionResize(event, section,corner)} onPointerMove={moveSectionPointer}
               onPointerUp={endSectionPointer} onPointerCancel={(event) => endSectionPointer(event, true)} onLostPointerCapture={(event) => endSectionPointer(event, true)}
               onKeyDown={(event) => { if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return; event.preventDefault();
-                updateSection(section.id, { width: Math.max(240, section.width + (event.key === 'ArrowLeft' ? -16 : event.key === 'ArrowRight' ? 16 : 0)),
-                  height: Math.max(160, section.height + (event.key === 'ArrowUp' ? -16 : event.key === 'ArrowDown' ? 16 : 0)) }); }} />}
+                resizeSectionTo(section,corner,event.key === 'ArrowLeft' ? -16 : event.key === 'ArrowRight' ? 16 : 0,event.key === 'ArrowUp' ? -16 : event.key === 'ArrowDown' ? 16 : 0); }} />)}
           </div>)}
           {board.outfits.map((outfit) => {
-            const hiddenDuringDetach = detachIntent?.sourceOutfitId === outfit.id ? new Set(detachIntent.itemIds) : null;
-            const bounds = getOutfitBounds(outfit, hiddenDuringDetach ? board.items.filter((item) => !hiddenDuringDetach.has(item.id)) : board.items, layoutHeights) ?? (detachIntent?.sourceOutfitId === outfit.id ? { ...detachIntent.sourceBounds, members: [] } : null);
+            const bounds = getOutfitBounds(outfit, board.items, layoutHeights);
             if (!bounds) return null;
+            const headerFrame={x:bounds.left,y:bounds.top,width:bounds.width,height:bounds.height};
+            const headerLane=boardHeaderLayout(outfit,headerFrame,layoutHeights[`header:${outfit.id}`]);
+            const fittedHeader=headerLane?fitBoardHeader(headerFrame,headerLane):undefined;
             const containingSection = board.sections?.find((section) => section.boardIds.includes(outfit.id));
             const isTemplateBoard = Boolean(containingSection || outfit.presentation?.templateId && outfit.presentation.templateId !== 'default'
               || outfit.itemIds.some((itemId) => board.items.find((item) => item.id === itemId)?.placeholder));
@@ -3737,54 +4448,89 @@ export const App = () => {
             const total = priceSummary(itemsForBoard, userSettings.preferredCurrency, exchangeRates);
             const spent = spentSummary(itemsForBoard, userSettings.preferredCurrency, exchangeRates);
             const budgetCurrency = outfit.budgetCurrency || userSettings.preferredCurrency;
-            const convertedBudget = outfit.budget === null ? null : convertKnownCurrencyAmount(outfit.budget, budgetCurrency, userSettings.preferredCurrency, exchangeRates);
+            const budgetTotal = priceSummary(itemsForBoard, budgetCurrency, exchangeRates);
+            const convertedBudget = outfit.budget;
             const isOverBudget = outfit.budget !== null
-              && !total.conversionMissing
+              && !budgetTotal.conversionMissing
               && convertedBudget !== null
               && Number.isFinite(convertedBudget)
-              && total.amount > convertedBudget;
+              && budgetTotal.amount > convertedBudget;
             return (
               <div
-                className={`outfit-frame board-background-${outfit.presentation?.backgroundPreset ?? 'paper'} board-pattern-${outfit.presentation?.patternPreset ?? 'none'} board-heading-${outfit.presentation?.headingPreset ?? 'sans'} board-template-${outfit.presentation?.templateId ?? 'default'} ${isTemplateBoard ? 'template-composition-board' : ''} ${containingSection ? `in-template-section section-parent-${containingSection.style}` : ''} ${activeOutfitId === outfit.id ? 'is-active' : ''} ${validSelectedBoardIds.includes(outfit.id) ? 'is-board-selected' : ''}`}
+                className={`outfit-frame board-background-${outfit.presentation?.backgroundPreset ?? 'paper'} board-pattern-${outfit.presentation?.patternPreset ?? 'none'} board-heading-${outfit.presentation?.headingPreset ?? 'sans'} board-template-${outfit.presentation?.templateId ?? 'default'} ${outfit.presentation?.visualTemplate ? 'visual-reference-template' : ''} ${outfit.presentation?.layeredTemplate ? 'layered-template-board' : ''} ${outfit.presentation?.hasAuthoredTitle ? 'has-authored-title' : ''} ${isTemplateBoard ? 'template-composition-board' : ''} ${containingSection ? `in-template-section section-parent-${containingSection.style}` : ''} ${outfit.locked ? 'is-locked' : ''} ${activeOutfitId === outfit.id ? 'is-active' : ''} ${validSelectedBoardIds.includes(outfit.id) ? 'is-board-selected' : ''}`}
                 key={outfit.id}
                 data-outfit-id={outfit.id}
+                data-drop-state={(dropPreview?.targetId===outfit.id||externalDropTarget===outfit.id||(isAdding&&addDestinationId===outfit.id)||quickAdd?.boardId===outfit.id)?(outfit.locked?'locked':'target'):undefined}
+                data-compact-resize={Math.min(bounds.width,bounds.height)*viewport.zoom<88}
+                data-manual-frame={Boolean(outfit.clipContents)}
+                role={outfit.presentation?.hasAuthoredTitle ? 'group' : undefined}
+                aria-label={outfit.presentation?.hasAuthoredTitle ? `Board: ${outfit.name}` : undefined}
+                tabIndex={outfit.presentation?.hasAuthoredTitle ? 0 : undefined}
+                onKeyDown={(event) => {
+                  if (shouldIgnoreCanvasKey(event) || !outfit.presentation?.hasAuthoredTitle || event.target !== event.currentTarget) return;
+                  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); selectBoard(outfit.id); }
+                  if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){event.preventDefault();event.stopPropagation();setContextInput('pointer');selectBoard(outfit.id);const r=event.currentTarget.getBoundingClientRect();setBoardMenu({id:outfit.id,x:r.left,y:r.top});}
+                  if (event.shiftKey && event.key === 'F10') { event.preventDefault(); event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); setBoardMenu({ id: outfit.id, x: rect.left + 20, y: rect.top + 20 }); }
+                  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) { event.preventDefault(); event.stopPropagation(); const d = event.shiftKey ? 16 : 8; nudgeBoard(outfit.id, event.key === 'ArrowLeft' ? -d : event.key === 'ArrowRight' ? d : 0, event.key === 'ArrowUp' ? -d : event.key === 'ArrowDown' ? d : 0); }
+                }}
+                onPointerDown={(event) => {
+                  if (event.button === 2) { event.stopPropagation(); return; }
+                  const target = event.target instanceof Element ? event.target : null;
+                  if (target?.closest('.sticker, .board-element, button, a, input, select, textarea, [contenteditable="true"]')) return;
+                  startOutfitDrag(event, outfit);
+                }}
                 onPointerMove={moveOutfit}
                 onPointerUp={endOutfitDrag}
                 onPointerCancel={cancelOutfitDrag}
                 onLostPointerCapture={cancelOutfitDrag}
                 onClick={(event) => { if (itemMovedRef.current) { itemMovedRef.current = false; return; } const target = event.target instanceof Element ? event.target : null; if (!target?.closest('.outfit-header, .sticker, .board-element, .outfit-label, button, a, input, select, textarea, [contenteditable="true"]')) selectBoard(outfit.id, event.metaKey || event.ctrlKey || event.shiftKey); }}
-                style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height, borderColor: templateBoardBorder ?? effectiveStyle.borderColor ?? outfit.color ?? boardPalette[0], borderStyle: isTemplateBoard && !outfit.styleOverrides?.borderStyle && effectiveStyle.borderStyle !== 'none' ? 'solid' : effectiveStyle.borderStyle, borderWidth: effectiveStyle.borderStyle === 'none' ? 0 : isTemplateBoard && !outfit.styleOverrides?.borderWidth ? 1 : effectiveStyle.borderWidth === 'regular' ? 2 : 1, borderRadius: isTemplateBoard && !outfit.styleOverrides?.corners ? 'var(--radius-medium)' : effectiveStyle.corners === 'square' ? 2 : effectiveStyle.corners === 'soft' ? 10 : 18, ...boardBackgroundStyle(outfit), backgroundColor: effectiveStyle.backgroundColor ?? templateBoardSurface ?? boardBackgroundStyle(outfit).backgroundColor }}
+                style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height, borderColor: templateBoardBorder ?? effectiveStyle.borderColor ?? outfit.color ?? boardPalette[0], borderStyle: isTemplateBoard && !outfit.styleOverrides?.borderStyle && effectiveStyle.borderStyle !== 'none' ? 'solid' : effectiveStyle.borderStyle, borderWidth: effectiveStyle.borderStyle === 'none' || Math.min(bounds.width,bounds.height)<2 ? 0 : isTemplateBoard && !outfit.styleOverrides?.borderWidth ? 1 : effectiveStyle.borderWidth === 'regular' ? 2 : 1, borderRadius: isTemplateBoard && !outfit.styleOverrides?.corners ? 'var(--radius-medium)' : effectiveStyle.corners === 'square' ? 2 : effectiveStyle.corners === 'soft' ? 10 : 18, ...boardBackgroundStyle(outfit), backgroundColor: effectiveStyle.backgroundColor ?? templateBoardSurface ?? boardBackgroundStyle(outfit).backgroundColor }}
                 >
-                <div className="outfit-header" data-layout-key={`header:${outfit.id}`} style={{ transform: `scale(${1 / viewport.zoom})` }} onPointerDown={(event) => startOutfitDrag(event, outfit)} onClick={(event) => {
+                <div className="outfit-header" data-layout-key={`header:${outfit.id}`} style={fittedHeader?{top:fittedHeader.top,left:fittedHeader.left,right:"auto",width:fittedHeader.width,maxWidth:"none",maxHeight:"none",overflow:"visible",transform:`scale(${fittedHeader.scale})`,transformOrigin:"top left"}:{ transform: outfit.presentation?.layeredTemplate && !outfit.clipContents ? `scale(${1 / viewport.zoom})` : undefined, ...(outfit.clipContents?{maxHeight:Math.max(0,bounds.height-16),overflow:"hidden"}:{}) }} onPointerDown={(event) => startOutfitDrag(event, outfit)} onClick={(event) => {
                   if (itemMovedRef.current) { itemMovedRef.current = false; return; }
                   const target = event.target instanceof Element ? event.target : null;
                   if (target?.closest('input, select, textarea, .board-edit-action, .outfit-select-toggle, .set-budget-label')) return;
                   activateOutfitTitle(event, outfit);
                 }}>
                 {renamingOutfitId === outfit.id
-                  ? <input className="outfit-label outfit-name-edit" autoFocus aria-label="Board title" value={outfitNameDraft} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => setOutfitNameDraft(event.target.value)} onBlur={() => finishOutfitRename(outfit.id, true)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); finishOutfitRename(outfit.id, true); } if (event.key === 'Escape') { event.preventDefault(); finishOutfitRename(outfit.id, false); } }} />
+                  ? <input ref={outfitTitleInputRef} className="outfit-label outfit-name-edit" aria-label="Board title" value={outfitNameDraft} onPointerDown={(event) => event.stopPropagation()} onClick={event=>event.stopPropagation()} onChange={(event) => updateTitleDraft(event.target.value)} onBlur={() => finishOutfitRename(outfit.id, true)} onKeyDown={(event) => {
+                    event.stopPropagation();
+                    if(event.nativeEvent.isComposing)return;
+                    if (event.key === 'Enter') { event.preventDefault(); finishOutfitRename(outfit.id, true, true); }
+                    else if (event.key === 'Escape') { event.preventDefault(); finishOutfitRename(outfit.id, false, true); }
+                  }} />
                   : <button type="button"
                     className="outfit-label"
                     data-canvas-keyboard-object={`board:${outfit.id}`}
                     tabIndex={canvasObjectTabStop === `board:${outfit.id}` ? 0 : -1}
                     aria-describedby="canvas-keyboard-help"
+                    onPointerDown={(event) => { event.stopPropagation(); startOutfitDrag(event,outfit); }}
                     onClick={(event) => { event.preventDefault(); }}
+                    onDoubleClick={(event) => { event.preventDefault(); event.stopPropagation(); if (!itemMovedRef.current) startOutfitRename(outfit); }}
+                    title="Double-click to rename"
                     onKeyDown={(event) => {
+                      if (shouldIgnoreCanvasKey(event)) return;
                       const selected = validSelectedBoardIds.includes(outfit.id);
-                      if (event.key === 'Enter') {
+                      if (event.key === 'F2') { event.preventDefault(); event.stopPropagation(); startOutfitRename(outfit); }
+                      else if (event.key === 'Enter') {
                         event.preventDefault();
-                        if (selected) startOutfitRename(outfit);
-                        else selectBoard(outfit.id);
+                        selectBoard(outfit.id);
+                      } else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                        setContextInput('pointer');
+                        event.preventDefault();
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        selectBoard(outfit.id); setBoardMenu({ id:outfit.id,x:rect.left,y:rect.bottom });
                       } else if (event.key === ' ') {
                         event.preventDefault();
                         selectBoard(outfit.id, true);
                       } else if ((event.key === 'Delete' || event.key === 'Backspace') && selected) {
                         event.preventDefault();
-                        requestDeleteSelectedBoardsAndContents();
+                        event.stopPropagation(); requestDeleteSelectedBoardsAndContents();
                       } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
                         event.preventDefault();
                         if (selected) {
                           const step = event.shiftKey ? 16 : 8;
+                          if(event.altKey){resizeBoardByKey(outfit,event.key,step);return;}
                           nudgeBoard(outfit.id, event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0,
                             event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0);
                         } else focusAdjacentCanvasObject(event.currentTarget, event.key);
@@ -3798,51 +4544,46 @@ export const App = () => {
                     onPointerDown={(event) => event.stopPropagation()} onClick={() => selectBoard(outfit.id, true)}
                     aria-label={`${validSelectedBoardIds.includes(outfit.id) ? 'Remove' : 'Add'} ${outfit.name} ${validSelectedBoardIds.includes(outfit.id) ? 'from' : 'to'} board selection`}
                     aria-pressed={validSelectedBoardIds.includes(outfit.id)}>{validSelectedBoardIds.includes(outfit.id) ? 'Selected' : 'Select'}</button>}
-                  {showPrices && <div className={`outfit-price ${isOverBudget ? 'over-budget' : ''}`}>
-                    <strong>{trackerAmount(total, userSettings.preferredCurrency)} <i>/</i> {trackerAmount(spent, userSettings.preferredCurrency)} <span>spent</span></strong>
+                  <div className={`outfit-price ${isOverBudget ? 'over-budget' : ''}`}>
+                    <strong>{trackerAmount(total, userSettings.preferredCurrency)} <span>total</span></strong>
+                    {spent.convertedCount > 0 && <small>{trackerAmount(spent, userSettings.preferredCurrency)} spent</small>}
+                    {total.conversionMissing && <small>Original currencies shown</small>}
                     {(total.missing > 0 || spent.missing > 0) && <small>{total.missing > 0 ? `${total.missing} total ${total.missing === 1 ? 'price' : 'prices'} missing` : ''}{total.missing > 0 && spent.missing > 0 ? ' · ' : ''}{spent.missing > 0 ? `${spent.missing} purchased ${spent.missing === 1 ? 'price' : 'prices'} missing` : ''}</small>}
                     {outfit.budget !== null && <small>Budget: {formatCurrency(outfit.budget, budgetCurrency, budgetCurrency)} {budgetCurrency}{isOverBudget ? ' · Over budget' : ''}</small>}
-                  </div>}
+                  </div>
                 </div>
-                {!outfit.itemIds.length && <p className="empty-board-copy">No products added yet.</p>}
-                <button className="outfit-resize corner-grip"
-                  tabIndex={-1}
-                  onPointerDown={(event) => startOutfitResize(event, outfit, bounds)}
-                  onPointerCancel={cancelOutfitDrag}
-                  onLostPointerCapture={cancelOutfitDrag}
-                  onDoubleClick={() => updateOutfit(outfit.id, outfit.itemIds.length ? { customWidth: undefined, customHeight: undefined, customLeft: undefined, customTop: undefined } : { customWidth: 600, customHeight: 460 })}
-                  onKeyDown={(event) => {
-                    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-                    event.preventDefault(); event.stopPropagation();
-                    updateOutfit(outfit.id, { customWidth: Math.max(300, bounds.width + (event.key === 'ArrowRight' ? 16 : event.key === 'ArrowLeft' ? -16 : 0)), customHeight: Math.max(250, bounds.height + (event.key === 'ArrowDown' ? 16 : event.key === 'ArrowUp' ? -16 : 0)) });
-                  }}
-                  title="Drag to resize; double-click to fit products"
-                  aria-label={`Resize board ${outfit.name}`} />
+                {(dropPreview?.targetId===outfit.id||externalDropTarget===outfit.id) && <div className="board-drop-badge" role="status">{outfit.locked?'Board locked':'Drop into '+outfit.name}</div>}
+                {!outfit.itemIds.length && (!outfit.clipContents||bounds.width>100&&bounds.height>100) && <p className="empty-board-copy">No products added yet.</p>}
+                {editingMode && !board.locked && !outfit.locked && selectedBoardElement?.outfitId!==outfit.id && (activeOutfitId === outfit.id || validSelectedBoardIds.includes(outfit.id)) && resizeHandles(bounds.width*viewport.zoom,bounds.height*viewport.zoom,outfitResizeRef.current?.id===outfit.id?outfitResizeRef.current.corner:undefined).map((corner) => <button key={corner}
+                  className={`outfit-resize corner-grip corner-${corner}`} tabIndex={-1}
+                  onPointerDown={(event) => startOutfitResize(event, outfit, bounds, corner)}
+                  onPointerCancel={cancelOutfitDrag} onLostPointerCapture={cancelOutfitDrag}
+                  title={`Drag to resize board from ${corner.toUpperCase()}`} aria-label={`Resize board ${outfit.name} from ${corner}`} />)}
               </div>
             );
           })}
 
           {board.outfits.flatMap((outfit) => {
-            const hiddenDuringDetach = detachIntent?.sourceOutfitId === outfit.id ? new Set(detachIntent.itemIds) : null;
-            const bounds = getOutfitBounds(outfit, hiddenDuringDetach ? board.items.filter((item) => !hiddenDuringDetach.has(item.id)) : board.items, layoutHeights) ?? (detachIntent?.sourceOutfitId === outfit.id ? { ...detachIntent.sourceBounds, members: [] } : null);
+            const bounds = getOutfitBounds(outfit, board.items, layoutHeights);
             if (!bounds) return [];
             return (outfit.elements ?? []).map((element) => {
               const selected = selectedBoardElement?.outfitId === outfit.id && selectedBoardElement.elementId === element.id;
               return <div
                 key={element.id}
-                className={`board-element board-element-${element.type} element-shape-${element.shape ?? 'none'} text-preset-${element.textPreset ?? 'clean'} text-size-${element.textSize ?? 'medium'} ${selected ? 'is-selected' : ''}`}
+                className={`board-element board-element-${element.type} element-shape-${element.shape ?? 'none'} text-preset-${element.textPreset ?? 'clean'} text-size-${element.textSize ?? 'medium'} ${outfit.presentation?.visualTemplate ? 'visual-template-element' : ''} ${outfit.presentation?.layeredTemplate ? 'layered-template-element' : ''} ${element.textFrame ? `text-frame-${element.textFrame}` : ''} ${selected ? 'is-selected' : ''}`}
                 data-canvas-keyboard-object={`element:${outfit.id}:${element.id}`}
-                style={{ left: bounds.left + element.x, top: bounds.top + element.y, width: element.width, height: element.height, zIndex: selected ? 6 : Math.max(1, element.zIndex ?? 1), transform: `rotate(${element.rotation ?? 0}deg)`, color: element.color, '--element-color': element.color } as React.CSSProperties}
-                onPointerDown={(event) => startBoardElementDrag(event, outfit, element)}
+                style={{ left: bounds.left + element.x, top: bounds.top + element.y, width: element.width, height: element.height, ...(outfit.clipContents?{clipPath:`inset(${Math.max(0,-element.y)}px ${Math.max(0,element.x+element.width-bounds.width)}px ${Math.max(0,element.y+element.height-bounds.height)}px ${Math.max(0,-element.x)}px)`}:{}), zIndex: selected ? 6 : Math.max(1, element.zIndex ?? 1), transform: `rotate(${element.rotation ?? 0}deg)`, backgroundColor: element.textFrameFill, '--text-frame-fill': element.textFrameFill, borderWidth: element.textFrame ? 1.3 * (element.textScale ?? 1) : undefined, color: element.color, fontFamily: element.fontFamily, fontSize: element.fontSize, fontWeight: element.fontWeight, fontStyle: element.fontStyle, letterSpacing: element.letterSpacing, lineHeight: element.lineHeight, '--element-color': element.color, '--ordinary-text-scale': element.textScale ?? 1 } as React.CSSProperties}
+                onPointerDown={(event) => { if (inlineTextEdit?.elementId === element.id) { event.stopPropagation(); return; } startBoardElementDrag(event, outfit, element); }}
                 onPointerMove={moveBoardElement}
                 onPointerUp={endBoardElementMove}
                 onPointerCancel={cancelBoardElementMove}
                 onLostPointerCapture={cancelBoardElementMove}
-                onDoubleClick={() => { setInspectorTab('details'); setBoardElementInspectorOpen(true); }}
+                onDoubleClick={(event) => { event.stopPropagation(); editTemplateText(outfit, element, event.currentTarget); }}
+                onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); setQuickAdd(null); setActiveOutfitId(outfit.id); setSelectedBoardElement({ outfitId: outfit.id, elementId: element.id }); setSelectedIds([]); setBoardElementInspectorOpen(false); setTextMenu({ outfitId: outfit.id, elementId: element.id, x: event.clientX, y: event.clientY }); }}
                 onKeyDown={(event) => {
-                  if (event.target !== event.currentTarget) return;
+                  if (shouldIgnoreCanvasKey(event) || event.target !== event.currentTarget) return;
                   if (event.key === ' ') { event.preventDefault(); setSelectedBoardElement(selected ? null : { outfitId: outfit.id, elementId: element.id }); return; }
-                  if (event.key === 'Enter') { event.preventDefault(); setInspectorTab('details'); setBoardElementInspectorOpen(true); return; }
+                  if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); editTemplateText(outfit, element, event.currentTarget); return; }
                   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Delete', 'Backspace'].includes(event.key)) return;
                   event.preventDefault();
                   if (event.key === 'Delete' || event.key === 'Backspace') removeBoardElement(outfit.id, element.id);
@@ -3855,12 +4596,19 @@ export const App = () => {
                 tabIndex={canvasObjectTabStop === `element:${outfit.id}:${element.id}` ? 0 : -1}
                 role="group"
                 aria-describedby="canvas-keyboard-help"
-                aria-label={element.type === 'text' ? `Board text: ${element.content}` : `${element.type} board decoration`}
+                aria-label={element.type === 'text' ? `Board text: ${element.content}${element.locked?', locked':''}` : `${element.type} board decoration${element.locked?', locked':''}`}
               >
                 {element.type === 'image' && element.imageUrl && <img src={element.imageUrl} alt="" />}
-                {element.type === 'text' && <span style={{ textAlign: element.textAlign ?? 'left' }}>{element.content}</span>}
+                {element.type === 'text' && <span style={{ textAlign: element.textAlign ?? 'left', ...(outfit.presentation?.layeredTemplate ? {
+                  width: element.width / (element.textScale ?? 1), height: element.height / (element.textScale ?? 1), boxSizing: 'border-box', padding: element.textFrame ? `${(element.fontSize ?? 21) * .375}px ${(element.fontSize ?? 21) * .95}px` : 0,
+                  transform: `scale(${element.textScale ?? 1})`, transformOrigin: 'center', display: 'flex', alignItems: 'center',
+                  justifyContent: element.textAlign === 'center' ? 'center' : element.textAlign === 'right' ? 'flex-end' : 'flex-start',
+                } : {}) }}>{inlineTextEdit?.elementId === element.id ? <textarea className="inline-template-editor" aria-label="Edit template text" autoFocus value={element.content ?? ''}
+                  onFocus={(event) => event.currentTarget.select()} onChange={(event) => changeInlineText({ content: event.target.value.slice(0, 500) })}
+                  onPointerDown={(event) => event.stopPropagation()} onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); finishInlineText(true); } if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); finishInlineText(); } }}
+                  style={{ textAlign: element.textAlign ?? 'left', padding: 0 }} /> : element.textCurve === 'arch' ? <svg className="curved-template-text" viewBox={`0 0 ${element.width / (element.textScale ?? 1)} ${element.height / (element.textScale ?? 1)}`} aria-hidden="true"><defs><path id={`curve-${element.id}`} d={`M0 ${element.height / (element.textScale ?? 1) * .8} Q${element.width / (element.textScale ?? 1) / 2} ${-element.height / (element.textScale ?? 1) * .45} ${element.width / (element.textScale ?? 1)} ${element.height / (element.textScale ?? 1) * .8}`} /></defs><text fill="currentColor" textAnchor="middle"><textPath href={`#curve-${element.id}`} startOffset="50%">{element.content}</textPath></text></svg> : element.content}</span>}
                 {!['image', 'text'].includes(element.type) && <span aria-hidden="true" />}
-                {selected && <button className="board-element-resize corner-grip" onPointerDown={(event) => startBoardElementResize(event, outfit, element)} onPointerCancel={cancelBoardElementMove} onLostPointerCapture={cancelBoardElementMove} aria-label="Resize selected board element" />}
+                {editingMode && !board.locked && !outfit.locked && !element.locked && selected && inlineTextEdit?.elementId !== element.id && (element.width*viewport.zoom>=88 && element.height*viewport.zoom>=88 ? ['nw','ne','sw','se'] as const : ['se'] as const).map(corner=><button key={corner} className={`board-element-resize corner-grip corner-${corner}`} onPointerDown={(event) => startBoardElementResize(event, outfit, element,corner)} onPointerCancel={cancelBoardElementMove} onLostPointerCapture={cancelBoardElementMove} aria-label={`Resize selected board element from ${corner}`} />)}
               </div>;
             });
           })}
@@ -3870,48 +4618,89 @@ export const App = () => {
             const presentation = resolveItemPresentation(containingOutfit?.presentation, item.presentation);
             const availability = visibleAvailability(item);
             const layout = containingOutfit?.presentation?.layoutPreset ?? 'freeform';
-            const sectionLabel = layout === 'routine-steps' ? `${presentation.routinePhase === 'none' ? '' : `${presentation.routinePhase} · `}Step ${(containingOutfit?.itemIds.indexOf(item.id) ?? 0) + 1}`
+            const sectionLabel = layout === 'routine-steps' ? `Step ${(containingOutfit?.itemIds.indexOf(item.id) ?? 0) + 1}`
               : layout === 'category-rows' || layout === 'capsule' ? productCategory(item.title) : '';
+            const rect=itemRect(item);
+            const parentBounds=containingOutfit?.clipContents?getOutfitBounds(containingOutfit,board.items,layoutHeights):null;
+            const crop=parentBounds&&!dropPreview?.itemIds.includes(item.id)?{top:Math.max(0,parentBounds.top-rect.y),right:Math.max(0,rect.x+rect.width-parentBounds.left-parentBounds.width),bottom:Math.max(0,rect.y+rect.height-parentBounds.top-parentBounds.height),left:Math.max(0,parentBounds.left-rect.x)}:null;
+            const clipped=Boolean(crop&&Object.values(crop).some(v=>v>0));
+            const fullyCropped=Boolean(crop&&(crop.left+crop.right>=rect.width||crop.top+crop.bottom>=rect.height));
+            const showsMetadata = Boolean(sectionLabel || presentation.showName || presentation.showPrice || presentation.showBrand || presentation.showAvailability
+              || containingOutfit?.presentation?.templateId === 'reveal');
             return (
             <article
-              className={`sticker product-style-${presentation.preset} product-board-${containingOutfit?.presentation?.templateId ?? 'none'} image-shape-${presentation.shape} label-${presentation.labelPlacement} title-${presentation.titleSize} price-${presentation.priceSize} ${item.placeholder ? 'template-placeholder' : ''} ${selectedIds.includes(item.id) ? 'is-selected' : ''} ${item.bought ? 'is-bought' : ''} ${detachIntent?.itemIds.includes(item.id) ? 'is-detaching' : ''}`}
+              className={`sticker ${item.cardSize?.height!==undefined?"fixed-card-size":""} ${clipped?"parent-cropped-card":""} product-style-${presentation.preset} product-board-${containingOutfit?.presentation?.templateId ?? 'none'} image-shape-${presentation.shape} label-${presentation.labelPlacement} title-${presentation.titleSize} price-${presentation.priceSize} ${showsMetadata ? '' : 'metadata-hidden'} ${containingOutfit?.presentation?.visualTemplate ? 'visual-template-hotspot' : ''} ${containingOutfit?.presentation?.layeredTemplate ? 'layered-template-product' : ''} ${item.placeholder ? 'template-placeholder' : ''} ${selectedIds.includes(item.id) ? 'is-selected' : ''} ${item.bought ? 'is-bought' : ''} ${dropPreview?.itemIds.includes(item.id) ? 'is-dragging' : ''} ${dropPreview?.removing&&dropPreview.itemIds.includes(item.id) ? 'is-detaching' : ''}`}
               data-canvas-keyboard-object={`item:${item.id}`}
               aria-describedby="canvas-keyboard-help"
               key={item.id}
               data-item-id={item.id}
+              data-compact-resize={Math.min(rect.width,rect.height)*viewport.zoom<88}
               data-layout-key={`item:${item.id}`}
               draggable={false}
               onDragStart={(event) => event.preventDefault()}
-              style={{ left: item.x, top: item.y, width: itemCardWidth(item, containingOutfit) * itemScale(item) }}
-              onPointerDown={(event) => startItemDrag(event, item)}
-              onPointerMove={moveItem}
-              onPointerUp={endItemDrag}
-              onPointerCancel={cancelItemDrag}
-              onLostPointerCapture={cancelItemDrag}
-              onClick={(event) => { if (itemMovedRef.current) { itemMovedRef.current = false; return; } if (item.placeholder) { openPlaceholder(item); return; } const now=Date.now(),previous=itemTapRef.current,doubleActivate=event.detail>1||(previous?.id===item.id&&now-previous.at<400); itemTapRef.current=doubleActivate?null:{id:item.id,at:now}; if(doubleActivate&&selectedIds.includes(item.id)){setInspectorTab('details');setItemDetailsOpenId(item.id);} }}
-              onDoubleClick={() => { if(!item.placeholder&&selectedIds.includes(item.id)){setInspectorTab('details');setItemDetailsOpenId(item.id);} }}
+              style={{ left: item.x, top: item.y, width: itemCardWidth(item, containingOutfit) * itemScale(item), height:item.cardSize?.height!==undefined?rect.height:undefined, '--layout-item-scale':itemScale(item), '--product-label-unit': `${productLabelUnit(item.cardSize?.height!==undefined?rect.height:undefined)}px`, visibility:fullyCropped?"hidden":undefined, ...(containingOutfit?.presentation?.layeredTemplate ? { '--template-label-width': `${Math.max(item.cardSize?.width ?? item.templateCardSize?.width ?? 164, 164) * itemScale(item)}px`, '--template-label-size': `${11 * itemScale(item)}px`, '--template-label-gap': `${Math.max(3, (item.templateMarker && item.templateMarker.y >= itemArtworkHeight(item, containingOutfit) - 2 ? item.templateMarker.y + item.templateMarker.height - itemArtworkHeight(item, containingOutfit) + 3 : 3)) * itemScale(item)}px` } : {}) } as React.CSSProperties}
+              onPointerDown={(event) => {
+                lastItemPointerTypeRef.current = event.pointerType;
+                if (event.button === 2) { event.stopPropagation(); return; }
+                if (containingOutfit?.presentation?.visualTemplate && item.placeholder) startOutfitDrag(event, containingOutfit);
+                else startItemDrag(event, item);
+              }}
+              onPointerMove={(event) => containingOutfit?.presentation?.visualTemplate && item.placeholder ? moveOutfit(event as unknown as React.PointerEvent<HTMLDivElement>) : moveItem(event)}
+              onPointerUp={(event) => containingOutfit?.presentation?.visualTemplate && item.placeholder ? endOutfitDrag(event as unknown as React.PointerEvent<HTMLDivElement>) : endItemDrag(event)}
+              onPointerCancel={(event) => containingOutfit?.presentation?.visualTemplate && item.placeholder ? cancelOutfitDrag(event as unknown as React.PointerEvent<HTMLDivElement>) : cancelItemDrag(event)}
+              onLostPointerCapture={(event) => containingOutfit?.presentation?.visualTemplate && item.placeholder ? cancelOutfitDrag(event as unknown as React.PointerEvent<HTMLDivElement>) : cancelItemDrag(event)}
+              onClick={(event) => {
+                if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea')) return;
+                if (itemMovedRef.current) { itemMovedRef.current = false; return; }
+                const url = productLink(item.sourceUrl);
+                if (!editingMode) { if (url && !item.placeholder && event.detail <= 1) window.open(url, '_blank', 'noopener,noreferrer'); return; }
+                if (multiSelectMode) {
+                  if (lastItemPointerTypeRef.current === 'touch' && !(containingOutfit?.presentation?.visualTemplate && item.placeholder)) toggleProductSelection(item);
+                  return;
+                }
+                if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                const now = Date.now(), previous = productTapRef.current;
+                const doubleTap = previous?.id === item.id && now - previous.at < 320;
+                productTapRef.current = doubleTap ? null : { id: item.id, at: now };
+                if (doubleTap && url && !item.placeholder) { setItemMenu(null); window.open(url, '_blank', 'noopener,noreferrer'); return; }
+                if (item.placeholder) { openPlaceholder(item); return; }
+                setSelectedIds((current) => current.includes(item.id) ? current : [item.id]); setItemMenu(null);
+              }}
+              title={!editingMode ? productLink(item.sourceUrl) ? 'Open product' : 'No product link added' : undefined}
               tabIndex={canvasObjectTabStop === `item:${item.id}` ? 0 : -1}
               onKeyDown={(event) => {
-                if (event.target !== event.currentTarget) return;
+                if (shouldIgnoreCanvasKey(event) || event.target !== event.currentTarget) return;
+                if (!editingMode) { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); const url = productLink(item.sourceUrl); if (shouldOpenProductLink(editingMode, 'enter', Boolean(url) && !item.placeholder)) window.open(url, '_blank', 'noopener,noreferrer'); } return; }
+                if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                  event.preventDefault(); event.stopPropagation(); setContextInput('pointer');
+                  const r=event.currentTarget.getBoundingClientRect(); showItemMenu(event.currentTarget,r.left+12,r.top+12); return;
+                }
                 const selected = selectedIds.includes(item.id);
-                if (event.key === 'Enter') { event.preventDefault(); if (item.placeholder) openPlaceholder(item); else if(canvasActivationIntent('enter', selected)==='edit'){setInspectorTab('details');setItemDetailsOpenId(item.id);} else { setSelectedIds([item.id]); setActiveOutfitId(null); } return; }
+                if (event.key === 'Enter') { event.preventDefault(); if (item.placeholder) openPlaceholder(item); else if(canvasActivationIntent('enter', selected)==='edit'&&!item.locked&&!board.locked&&!containingOutfit?.locked){setInspectorTab('details');setItemDetailsOpenId(item.id);} else { setSelectedIds([item.id]); setActiveOutfitId(null); } return; }
                 if (event.key === ' ') { event.preventDefault(); if (item.placeholder) openPlaceholder(item); else setSelectedIds((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id]); return; }
-                if ((event.key === 'Delete' || event.key === 'Backspace') && selected) { event.preventDefault(); requestDeletion(selectedIds); return; }
+                if ((event.key === 'Delete' || event.key === 'Backspace') && selected) { event.preventDefault(); event.stopPropagation(); requestDeletion(selectedIds); return; }
                 if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
                   event.preventDefault();
                   if (!selected) { focusAdjacentCanvasObject(event.currentTarget, event.key); return; }
-                  if (item.locked) return;
+                  if (item.locked || board.locked) return;
                   const step = event.shiftKey ? 16 : 8;
+                  if(event.altKey){
+                    const horizontal=event.key==='ArrowLeft'||event.key==='ArrowRight';
+                    const delta={x:event.key==='ArrowRight'?step:event.key==='ArrowLeft'?-step:0,y:event.key==='ArrowDown'?step:event.key==='ArrowUp'?-step:0};
+                    updateItem(item.id,resizeProductEdge(itemRect(item),horizontal?'e':'s',delta,itemScale(item),itemArtworkHeight(item,containingOutfit)*itemScale(item),pageRect(),24)); return;
+                  }
                   updateItem(item.id, { x: item.x + (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0), y: item.y + (event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0) });
                 }
               }}
-              aria-label={item.placeholder ? `Replace ${item.placeholder.label}` : `${item.title}, ${itemPriceLabel(item, userSettings.preferredCurrency, userSettings.convertItemPrices, exchangeRates)}`}
+              aria-label={item.placeholder ? `Replace ${item.placeholder.label}` : `${item.title}${item.locked ? ', locked' : ''}, ${itemPriceLabel(item, userSettings.preferredCurrency, userSettings.convertItemPrices, exchangeRates)}`}
             >
-              {item.placeholder ? <div className="placeholder-card" style={{ minHeight: itemArtworkHeight(item, containingOutfit) + 96 }}>
+              <div className="sticker-content" style={clipped&&crop?{clipPath:`inset(${crop.top}px ${crop.right}px ${crop.bottom}px ${crop.left}px)`}:undefined}>
+              {item.templateMarker && <span className="template-product-marker" style={{ left: item.templateMarker.x * itemScale(item), top: item.templateMarker.y * itemScale(item), width: item.templateMarker.width * itemScale(item), height: item.templateMarker.height * itemScale(item), fontSize: item.templateMarker.fontSize * itemScale(item) }}>{item.templateMarker.content}</span>}
+              {item.placeholder ? <div className="placeholder-card" style={{ minHeight: itemArtworkHeight(item, containingOutfit) * itemScale(item) + 96 }}>
                 <span className="placeholder-card-icon" aria-hidden="true">+</span>
                 <strong>{item.placeholder.label}</strong>
               </div> : <>
-              {detachIntent?.itemIds.includes(item.id) && <span className="detach-feedback" role="status">Remove from board</span>}
+              {dropPreview?.removing&&dropPreview.itemId===item.id && <span className="detach-feedback" role="status">Remove from board</span>}
               {presentation.showAvailability && availability && <span className={`stock-dot ${availability === 'Sold out' ? 'out-of-stock' : availability === 'Low stock' ? 'low-in-stock' : 'plenty-in-stock'}`} role="img" aria-label={`Availability: ${availability}`} />}
               <div className="sticker-art" style={{ height: itemArtworkHeight(item, containingOutfit) * itemScale(item) }}>
                 <div className="product-image-shell">{item.isLoading && !item.imageUrl
@@ -3928,12 +4717,12 @@ export const App = () => {
                 {item.imageIsGuess && <span className="best-guess-tag">Best guess image</span>}
                 {item.unsure && <span className="unsure-tag">Unsure</span>}
                 {item.bought && <span className="bought-tag">Bought</span>}
-                {item.locked && <span className="locked-tag">Locked</span>}
+
               </div>
-              <div className="sticker-meta" style={{ textAlign: presentation.textAlign }}>
+              {showsMetadata && <div className="sticker-meta" style={{ textAlign: presentation.textAlign }}>
                 {sectionLabel && <small className="product-section-label" style={{ color: presentation.textColor || undefined }}>{sectionLabel}</small>}
-                <strong className="product-name" style={{ color: presentation.textColor || undefined }} title={cardProductTitle(item)}>{cardProductTitle(item)}</strong>
-                <strong className="product-price" style={{ color: presentation.textColor || undefined }}>{showPrices ? itemPriceLabel(item, userSettings.preferredCurrency, userSettings.convertItemPrices, exchangeRates) : 'Price hidden'}</strong>
+                {presentation.showName && <strong className="product-name" style={{ color: presentation.textColor || undefined }} title={cardProductTitle(item)}>{displayProductTitle(cardProductTitle(item))}</strong>}
+                {showPrices && presentation.showPrice && <strong className="product-price" style={{ color: presentation.textColor || undefined }}>{itemPriceLabel(item, userSettings.preferredCurrency, userSettings.convertItemPrices, exchangeRates)}</strong>}
                 {item.priceStale && <small className="resolution-status">Price may be out of date</small>}
                 {item.isLoading && <small className="resolution-status" role="status">Finding product details…</small>}
                 {presentation.showBrand && item.brand && <small className="product-brand" style={{ color: presentation.textColor || undefined }}>{item.brand}</small>}
@@ -3945,15 +4734,16 @@ export const App = () => {
                   {item.notes && <small className="reveal-notes" style={{ color: presentation.textColor || undefined }}>{item.notes}</small>}
                   {productLink(item.sourceUrl) && <a href={productLink(item.sourceUrl)} target="_blank" rel="noreferrer" onPointerDown={(event) => event.stopPropagation()}>Open product ↗</a>}
                 </div>}
-                {!hasValidProductPrice(item.price, item.currency) && !item.isLoading && <button className="add-price-action" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setSelectedIds([item.id]); setActiveOutfitId(null); setInspectorTab('details'); setItemDetailsOpenId(item.id); }}>Add price</button>}
+                {editingMode && selectedIds.includes(item.id) && showPrices && presentation.showPrice && !hasValidProductPrice(item.price, item.currency) && !item.isLoading && <button className="add-price-action" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); openProductPriceEditor(item.id); }}>Add price</button>}
+              </div>}
+              </>}
               </div>
-              {!item.locked && <button className="sticker-resize corner-grip" tabIndex={-1} onPointerDown={(event) => startItemResize(event, item)} onPointerCancel={cancelItemDrag} onLostPointerCapture={cancelItemDrag}
+              {editingMode && !item.locked && !board.locked && !containingOutfit?.locked && selectedIds.includes(item.id) && resizeHandles(itemRect(item).width * viewport.zoom,itemRect(item).height * viewport.zoom,resizeRef.current?.id===item.id?resizeRef.current.corner:undefined).map((corner) => <button key={corner} className={`sticker-resize corner-grip corner-${corner}`} tabIndex={-1} onPointerDown={(event) => startItemResize(event, item, corner)} onPointerCancel={cancelItemDrag} onLostPointerCapture={cancelItemDrag}
                 onKeyDown={(event) => {
                   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
                   event.preventDefault(); event.stopPropagation();
-                  updateItem(item.id, { scale: Math.min(2, Math.max(0.75, itemScale(item) + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 0.05 : -0.05))) });
-                }} title="Drag to resize product" aria-label={`Resize ${item.title}`} />}
-              </>}
+                  updateItem(item.id, { scale: Math.min(2.5, Math.max(Number.EPSILON, itemScale(item) + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 0.05 : -0.05))) });
+                }} title="Drag to resize product" aria-label={`Resize ${item.title} from ${corner}`} />)}
             </article>
           ); })}
 
@@ -3987,27 +4777,11 @@ export const App = () => {
 
         {selectionBox && <div className="selection-box" style={{ left: Math.min(selectionBox.start.x, selectionBox.current.x), top: Math.min(selectionBox.start.y, selectionBox.current.y), width: Math.abs(selectionBox.current.x - selectionBox.start.x), height: Math.abs(selectionBox.current.y - selectionBox.start.y) }} />}
 
-        <div className="legacy-zoom-controls" aria-label="Canvas navigation controls">
+        {false && <div className="legacy-zoom-controls" aria-label="Canvas navigation controls">
           <button onClick={() => zoomBy(0.1)} aria-label="Zoom in">+</button>
           <button onClick={() => zoomBy(-0.1)} aria-label="Zoom out">−</button>
           <button className="fit-canvas" onClick={fitCanvas} aria-label="Fit canvas">Fit</button>
           <button className={`pan-canvas ${navigationMode ? 'is-active' : ''}`} onClick={() => setNavigationMode(!navigationMode)} aria-pressed={navigationMode} aria-label={navigationMode ? 'Finish moving canvas' : 'Grab canvas'}>{navigationMode ? 'Done' : 'Pan'}</button>
-        </div>
-        {(selectedIds.length > 0 || multiSelectMode) && !inspectorOpen && !itemMenu && !boardMenu && !selectionMenu && <div className="legacy-selection-actions" onPointerDown={(event) => event.stopPropagation()} aria-label="Selected product actions">
-          <span className="selection-count">{multiSelectMode ? `Select products · ${selectedIds.length} selected` : `${selectedIds.length} selected`}</span>
-          {selectedIds.length > 0 && <>
-            {selectedIds.length === 1 && <button onClick={() => { setInspectorTab('details'); setItemDetailsOpenId(selectedIds[0]); setActiveOutfitId(null); setItemMenu(null); }}>Edit</button>}
-            {board.outfits.length > 0 && <label className="selection-action-select"><span className="sr-only">Add or move selected products to a board</span><select defaultValue="" onChange={(event) => { if (event.target.value) moveSelectedToBoard(event.target.value); event.target.value = ''; }}><option value="" disabled>Add / Move</option>{board.outfits.map((outfit) => <option key={outfit.id} value={outfit.id}>{outfit.name}</option>)}</select></label>}
-            {selectedIds.length === 1 && <button onClick={() => { if(selectedItem)toggleBought(selectedItem); }}>Bought</button>}
-          </>}
-          <details className="selection-more"><summary>More</summary><div>
-            <button onClick={() => setMultiSelectMode(!multiSelectMode)}>{multiSelectMode ? 'Finish selecting' : 'Select multiple'}</button>
-            <button onClick={createOutfit}>Create board with {selectedIds.length} selected</button>
-            {board.outfits.some(outfit=>outfit.itemIds.some(id=>selectedIds.includes(id))) && <button onClick={()=>removeItemsFromBoards(selectedIds)}>Remove from board</button>}
-            <button onClick={duplicateSelected}>Duplicate {selectedIds.length===1?'product':'products'}</button>
-            {selectedIds.length===1 && selectedItem?.sourceUrl && <a href={productLink(selectedItem.sourceUrl)} target="_blank" rel="noreferrer">Open product</a>}
-            <button className="menu-danger" onClick={deleteMultiple}>{selectedIds.length>1?'Delete products':'Delete product'}</button>
-          </div></details>
         </div>}
         {boardSelectionOpen && board.outfits.length > 0 && <div className="board-bulk-actions" role="group" aria-label="Board selection" onPointerDown={(event) => event.stopPropagation()}>
           <div className="board-bulk-heading"><strong>{validSelectedBoardIds.length} {validSelectedBoardIds.length === 1 ? 'board' : 'boards'} selected</strong><button type="button" onClick={() => { setBoardSelectionOpen(false); setSelectedBoardIds([]); setActiveOutfitId(null); }} aria-label="Finish selecting boards">Done</button></div>
@@ -4016,56 +4790,32 @@ export const App = () => {
               className={validSelectedBoardIds.includes(outfit.id) ? 'is-selected' : ''} onClick={() => selectBoard(outfit.id, true, true)}>{outfit.name}</button>)}
           </div>
           <div className="board-bulk-footer"><button type="button" onClick={selectAllBoards} disabled={validSelectedBoardIds.length === board.outfits.length}>Select all boards</button>
-            {boardDeleteLabel && <button type="button" className="board-bulk-delete" onClick={deleteSelectedBoardContainers}>{boardDeleteLabel}</button>}
+            {boardDeleteLabel && <button type="button" className="board-bulk-delete" onClick={deleteSelectedBoardContainers}>Dissolve boards, keep items</button>}
             {boardDeleteLabel && <button type="button" className="board-bulk-delete" onClick={requestDeleteSelectedBoardsAndContents}>{validSelectedBoardIds.length === board.outfits.length ? 'Delete all boards and contents' : 'Delete selected boards and contents'}</button>}</div>
           {boardDeleteLabel && <small>Deleting boards alone keeps their items. Deleting boards and contents removes their items from this canvas.</small>}
         </div>}
-        <button className="canvas-add" onClick={openAddLink} aria-label="Add a product link">+</button>
         <div className="zoom-controls canvas-toolbar" aria-label="Canvas controls" onPointerDown={(event) => event.stopPropagation()}>
-          <button type="button" className="canvas-add" onClick={openAddLink}>Add</button>
-          <button type="button" className="canvas-mode-select" aria-pressed={canvasMode === 'select'} onClick={() => canvasMode === 'select' ? clearCanvasSelection() : setCanvasMode('select')}>{canvasMode === 'select' ? 'Done' : 'Select'}</button>
-          <button type="button" className="pan-canvas" aria-pressed={canvasMode === 'pan'} onClick={() => setCanvasMode('pan')}>Pan</button>
-          <button type="button" className="fit-canvas" onClick={fitCanvas}>Fit</button>
-          <button type="button" className="zoom-to-selection" aria-label="Zoom to selection" title="Zoom to selection" disabled={!selectedIds.length && !selectedBoardIds.length && !canvasSelection.sectionIds.length} onClick={zoomToSelection}><span aria-hidden="true">⌖</span></button>
-          <details className="canvas-zoom-more" onToggle={(event) => {
-            const popup = event.currentTarget.querySelector<HTMLDivElement>(':scope > div[popover]');
-            if (!popup) return;
-            if (event.currentTarget.open && !popup.matches(':popover-open')) popup.showPopover();
-            else if (!event.currentTarget.open && popup.matches(':popover-open')) popup.hidePopover();
-          }}><summary aria-label={`Zoom level ${Math.round(viewport.zoom * 100)} percent`}>{Math.round(viewport.zoom * 100)}%</summary><div popover="auto" onToggle={(event) => {
-            if (!event.currentTarget.matches(':popover-open')) {
-              const details = event.currentTarget.closest('details');
-              if (details) details.open = false;
-            }
-          }}>
-            <label className="zoom-preset-label">Zoom level<select aria-label="Set zoom level" value={[0.25, 0.5, 1, 2].find((level) => Math.abs(viewport.zoom - level) < 0.001)?.toString() ?? ''} onChange={(event) => { if (event.target.value) setZoomLevel(Number(event.target.value)); }}>
-              <option value="">Custom</option><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option>
-            </select></label>
-            <button type="button" onClick={() => zoomBy(0.1)} aria-label="Zoom in">+</button><button type="button" onClick={() => zoomBy(-0.1)} aria-label="Zoom out">−</button>
-            <button type="button" onClick={fitCanvas}>Fit</button>
-            <small className="zoom-key-hint">+ / − zoom · 0 actual size · 1 Fit</small>
+          {editingMode && <><button type="button" className="canvas-add" onClick={openAddLink} title="Add item or paste a product link"><span className="toolbar-full-label">+ Add item</span><span className="toolbar-compact-label">+ Add</span></button>
+          {selectedIds.length === 1 && <button type="button" className="canvas-item-options" onClick={(event) => { const sticker = boardRef.current?.querySelector<HTMLElement>(`.sticker[data-item-id="${CSS.escape(selectedIds[0])}"]`); if (!sticker) return; const rect = event.currentTarget.getBoundingClientRect(); showItemMenu(sticker, rect.left, rect.top); }}>Options</button>}
+          <button type="button" className={`canvas-select-mode ${canvasMode === 'select' ? 'is-active' : ''}`} onClick={() => setCanvasMode('select')} aria-pressed={canvasMode === 'select'}>Select</button>
+          </>}
+          <button type="button" className={`pan-canvas ${navigationMode ? 'is-active' : ''}`} onClick={() => setNavigationMode(!navigationMode)} aria-pressed={navigationMode} aria-label={navigationMode ? 'Stop moving canvas' : 'Move canvas'}><span className="toolbar-full-label">{navigationMode ? 'Hand' : 'Hand / Pan'}</span><span className="toolbar-compact-label">Pan</span></button>
+          <button type="button" onClick={() => zoomBy(-1)} aria-label="Zoom out">−</button>
+          <button type="button" className="zoom-level-button" onClick={() => setZoomLevel(1)} aria-label={`Reset zoom from ${Math.round(viewport.zoom * 100)} percent to 100 percent`}>{Math.round(viewport.zoom * 100)}%</button>
+          <button type="button" onClick={() => zoomBy(1)} aria-label="Zoom in">+</button>
+          <button type="button" onClick={fitCanvas} aria-label="Fit canvas">Fit</button>
+          <details className="canvas-more"><summary>More</summary><div className="canvas-more-menu" onClick={e=>{if(e.target instanceof Element&&e.target.closest('button'))e.currentTarget.parentElement?.removeAttribute('open');}}>
+          <button className="compact-zoom-reset" type="button" onClick={()=>setZoomLevel(1)}>Reset zoom ({Math.round(viewport.zoom*100)}%)</button>
+          {editingMode && <><button type="button" className={multiSelectMode ? 'is-active' : ''} onClick={() => { setCanvasMode('select'); setMultiSelectMode(!multiSelectMode); }} aria-pressed={multiSelectMode}>{multiSelectMode ? 'Done selecting' : 'Select multiple'}</button>{multiSelectMode && <button type="button" onClick={()=>setSelectedIds(board.items.map((item) => item.id))}>Select all</button>}</>}
+          <button type="button" onClick={overviewCanvas} aria-label="View all boards">Overview</button>
+          {(selectedIds.length>0||selectedBoardIds.length>0) && <button type="button" onClick={zoomToSelection} aria-label="Zoom to selection">Zoom to selection</button>}
+          {editingMode && <><button type="button" onClick={()=>{dispatchHistory({type:"undo"});clearCanvasSelection();}} disabled={!history.past.length}>Undo</button><button type="button" onClick={()=>{dispatchHistory({type:"redo"});clearCanvasSelection();}} disabled={!history.future.length}>Redo</button><button type="button" onClick={expandCanvasPage} disabled={Boolean(board.locked) || (board.canvasSize?.width ?? DEFAULT_CANVAS_SIZE.width) >= MAX_CANVAS_SIZE.width && (board.canvasSize?.height ?? DEFAULT_CANVAS_SIZE.height) >= MAX_CANVAS_SIZE.height} title="Add more room to this page">Expand page</button></>}
+          {editingMode && <button type="button" className="board-lock-toggle" aria-pressed={Boolean(board.locked)} onClick={() => setBoard((current) => ({ ...current, locked: !current.locked }))}>{board.locked ? 'Unlock board' : 'Lock board'}</button>}
           </div></details>
         </div>
-        <span id="canvas-keyboard-help" className="sr-only">Use Enter to select, then Enter again to edit. Space toggles selection. Arrow keys move between unselected objects and nudge a selected object; Shift and an arrow nudges farther. Delete or Backspace removes the selected object. Escape clears selection.</span>
-        <span className="sr-only" role="status" aria-live="polite">{canvasSelectionAnnouncement(canvasSelection)}</span>
+        <span id="canvas-keyboard-help" className="sr-only">Click to select a product. Right-click or touch and hold for actions. Use Enter to select or edit. Space toggles selection. Arrow keys move between unselected objects and nudge a selected object; Shift and an arrow nudges farther. Alt and an arrow resizes a selected product or board. Shift+F10 opens the selected product or board context menu. Delete or Backspace removes the selected object. Escape clears selection.</span>
+        <span className="sr-only" role="status" aria-live="polite">{canvasSelectionAnnouncement(canvasSelection)}</span><span className={saveStatus.startsWith('Could')?'save-error':'sr-only'} role="status">{saveStatus}</span>
         <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{canvasActionAnnouncement}</span>
-        {(selectedIds.length > 0 || validSelectedBoardIds.length > 0) && !inspectorOpen && !itemMenu && !boardMenu && !selectionMenu && <div className="selection-actions unified-selection-bar" onPointerDown={(event) => event.stopPropagation()} role="toolbar" aria-label="Selection actions">
-          <span className="selection-count">{selectionSummary}</span>
-          {selectedIds.length === 1 && selectedItem && <button type="button" onClick={() => { setInspectorTab('details'); setItemDetailsOpenId(selectedItem.id); setActiveOutfitId(null); }}>Edit</button>}
-          {selectedIds.length > 0 && board.outfits.length > 0 && <label className="selection-action-select"><span className="sr-only">Move selected products to a board</span><select defaultValue="" onChange={(event) => { if (event.target.value) moveSelectedToBoard(event.target.value); event.target.value = ''; }}><option value="" disabled>Move to board</option>{board.outfits.map((outfit) => <option key={outfit.id} value={outfit.id}>{outfit.name}</option>)}</select></label>}
-          {selectedIds.length > 0 && <button type="button" onClick={createOutfit}>Make board</button>}
-          {(selectedIds.length > 0 || validSelectedBoardIds.length > 0) && <button type="button" className="delete-selection" onClick={requestDeleteCanvasSelection}>Delete</button>}
-          <details className="selection-more"><summary>More</summary><div>
-            {selectedIds.length > 0 && <button type="button" onClick={duplicateSelected}>Duplicate products</button>}
-            {selectedIds.length === 1 && <button type="button" onClick={() => { if (selectedItem) toggleBought(selectedItem); }}>Mark as bought</button>}
-            {selectedIds.length === 1 && selectedItem?.sourceUrl && <a href={productLink(selectedItem.sourceUrl)} target="_blank" rel="noreferrer">Open product</a>}
-            {selectedBoardForToolbar && <button type="button" onClick={() => { setInspectorTab('details'); setActiveOutfitId(selectedBoardForToolbar.id); }}>Edit board</button>}
-            {selectedBoardForToolbar && <button type="button" onClick={() => startOutfitRename(selectedBoardForToolbar)}>Rename board</button>}
-            {selectedBoardForToolbar && <button type="button" onClick={() => openBudgetEditor(selectedBoardForToolbar)}>Set budget</button>}
-            {selectedBoardForToolbar && <button type="button" onClick={() => dissolveBoard(selectedBoardForToolbar.id)}>Dissolve board, keep products</button>}
-          </div></details>
-          <button type="button" onClick={clearCanvasSelection}>Done</button>
-        </div>}
       </section>
       {activeSection && !inspectorOpen && !itemMenu && !boardMenu && <div className="section-toolbar" aria-label={`${activeSection.title} section actions`}>
         <button type="button" onClick={() => startSectionRename(activeSection)}>Rename</button>
@@ -4073,17 +4823,34 @@ export const App = () => {
         {sectionStyleOpenId === activeSection.id && !compactSectionViewport() && <select aria-label="Section style" autoFocus value={activeSection.style} onChange={(event) => { updateSection(activeSection.id, { style: event.target.value as SectionStyle }); setSectionStyleOpenId(null); }} onKeyDown={(event) => { if (event.key === 'Escape') setSectionStyleOpenId(null); }} onBlur={() => setSectionStyleOpenId(null)}>
           <option value="paper">Paper</option><option value="sage">Sage</option><option value="blush">Blush</option><option value="cream">Cream</option><option value="outline">Outline</option>
         </select>}
-        <details className="section-more"><summary>More</summary><div>
-          <button type="button" onClick={() => { setBoard((current) => removeSection(current, activeSection.id)); setActiveSectionId(null); setSectionMobileEditorId(null); }}>Remove frame</button>
-          <button type="button" className="menu-danger" onClick={() => { setBoard((current) => removeSection(current, activeSection.id, true)); setActiveSectionId(null); setSectionMobileEditorId(null); }}>Delete group</button>
+        <details className="section-more"><summary>Actions</summary><div>
+          <button type="button" onClick={() => { if (board.locked) return; setBoard((current) => removeSection(current, activeSection.id)); setActiveSectionId(null); setSectionMobileEditorId(null); }}>Remove frame</button>
+          <button type="button" className="menu-danger" onClick={() => { if (!editingMode) return; if (!userSettings.skipBoardDeleteConfirmation && !window.confirm(`Delete ${activeSection.title} and its boards and products?`)) return; setBoard((current) => removeSection(current, activeSection.id, true)); setActiveSectionId(null); setSectionMobileEditorId(null); }}>Delete group</button>
         </div></details>
       </div>}
-      {activeBoardElement && selectedBoardElement && !boardElementInspectorOpen && !itemMenu && !boardMenu && <div className="element-toolbar" aria-label="Board element actions">
+      {activeBoardElement && selectedBoardElement && !boardElementInspectorOpen && !itemMenu && !boardMenu && !textMenu && !inlineTextEdit && <div className="element-toolbar" aria-label="Board element actions">
         <button type="button" onClick={()=>{setInspectorTab('details');setBoardElementInspectorOpen(true);}}>Edit</button>
-        <details className="board-toolbar-more"><summary>More</summary><div>
+        {activeOutfit&&<button type="button" disabled={board.locked||activeOutfit.locked} onClick={()=>updateBoardElement(activeOutfit.id,activeBoardElement.id,{locked:!activeBoardElement.locked})}>{activeBoardElement.locked?'Unlock':'Lock'}</button>}
+        <details className="board-toolbar-more"><summary>Actions</summary><div>
           {activeOutfit&&<button type="button" onClick={()=>duplicateBoardElement(activeOutfit,activeBoardElement)}>Duplicate</button>}
           <button type="button" className="menu-danger" onClick={()=>removeBoardElement(selectedBoardElement.outfitId,selectedBoardElement.elementId)}>Delete</button>
         </div></details>
+      </div>}
+      {textMenu && activeBoardElement && activeOutfit && <div className="item-menu text-context-menu" role="group" aria-label="Text actions" style={floatingPosition(textMenu.x, textMenu.y, 190, 230)}>{contextSheetGrip()}
+        <button onClick={() => { const target = document.querySelector<HTMLElement>(`[data-canvas-keyboard-object="element:${activeOutfit.id}:${activeBoardElement.id}"]`); if (target) editTemplateText(activeOutfit, activeBoardElement, target); setTextMenu(null); }}>Edit</button>
+        <button onClick={() => { updateBoardElement(activeOutfit.id, activeBoardElement.id, { locked: !activeBoardElement.locked }); setTextMenu(null); }}>{activeBoardElement.locked ? 'Unlock' : 'Lock'}</button>
+        {activeBoardElement.type==='text'&&<button onClick={async()=>{try{await navigator.clipboard.writeText(activeBoardElement.content??'');announceCanvasAction('Text copied.');setTextMenu(null);}catch{announceCanvasAction('Clipboard unavailable. Open Edit to select and copy the text.');}}}>Copy text</button>}
+        <button onClick={() => { duplicateBoardElement(activeOutfit, activeBoardElement); setTextMenu(null); }}>Duplicate</button>
+        <button className="menu-danger" onClick={() => { removeBoardElement(activeOutfit.id, activeBoardElement.id); setTextMenu(null); }}>Delete</button>
+      </div>}
+      {inlineTextEdit && activeBoardElement && <div className="inline-text-tools" role="toolbar" aria-label="Text formatting" style={floatingPosition(inlineTextEdit.x, inlineTextEdit.y, 280, 40)} onKeyDown={(event) => { if (event.key === 'Escape') finishInlineText(true); }}>
+        <select aria-label="Text font" value={activeBoardElement.fontFamily ?? 'Arial, sans-serif'} onChange={(event) => changeInlineText({ fontFamily: event.target.value })}>
+          <option value={activeBoardElement.fontFamily ?? 'Arial, sans-serif'}>Font</option><option value="Arial, sans-serif">Sans serif</option><option value={'CuraPinkSerif, "Times New Roman", serif'}>Serif</option>
+        </select>
+        <input aria-label="Text size" type="number" min="6" max="160" value={Math.round((activeBoardElement.fontSize ?? 21) * 10) / 10} onChange={(event) => changeInlineText({ fontSize: Math.max(6, Math.min(160, Number(event.target.value) || 21)) })} />
+        <input aria-label="Text colour" type="color" value={activeBoardElement.color ?? '#1b1b19'} onChange={(event) => changeInlineText({ color: event.target.value })} />
+        <select aria-label="Text alignment" value={activeBoardElement.textAlign ?? 'left'} onChange={(event) => changeInlineText({ textAlign: event.target.value as BoardElement['textAlign'] })}><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select>
+        <button type="button" aria-label="Finish editing" title="Done" onClick={() => finishInlineText()}>✓</button>
       </div>}
       {activeSection && sectionMobileEditorId === activeSection.id && <aside className="section-mobile-editor" aria-label={`Edit section ${activeSection.title}`}>
         <div><strong>Section</strong><button type="button" onClick={() => setSectionMobileEditorId(null)} aria-label="Close section editor">×</button></div>
@@ -4093,8 +4860,8 @@ export const App = () => {
           <option value="paper">Paper</option><option value="sage">Sage</option><option value="blush">Blush</option><option value="cream">Cream</option><option value="outline">Outline</option>
         </select></label>
         <div className="section-mobile-actions">
-          <button type="button" onClick={() => { setBoard((current) => removeSection(current, activeSection.id)); setActiveSectionId(null); setSectionMobileEditorId(null); }}>Remove frame</button>
-          <button type="button" onClick={() => { setBoard((current) => removeSection(current, activeSection.id, true)); setActiveSectionId(null); setSectionMobileEditorId(null); }}>Delete group</button>
+          <button type="button" onClick={() => { if (board.locked) return; setBoard((current) => removeSection(current, activeSection.id)); setActiveSectionId(null); setSectionMobileEditorId(null); }}>Remove frame</button>
+          <button type="button" onClick={() => { if (!editingMode) return; if (!userSettings.skipBoardDeleteConfirmation && !window.confirm(`Delete ${activeSection.title} and its boards and products?`)) return; setBoard((current) => removeSection(current, activeSection.id, true)); setActiveSectionId(null); setSectionMobileEditorId(null); }}>Delete group</button>
         </div>
       </aside>}
 
@@ -4139,7 +4906,7 @@ export const App = () => {
             ))}
             {!closetFilteredItems.length && (
               <div className="closet-empty">
-                <p>No acquired products in this category yet. Right-click a card to mark it as bought.</p>
+                <p>No acquired products in this category yet. Right-click or touch and hold a card to mark it as bought.</p>
               </div>
             )}
           </div>
@@ -4173,7 +4940,7 @@ export const App = () => {
             </div>
 
             <label className="switch-row"><input type="checkbox" checked={userSettings.convertItemPrices} onChange={(event) => setUserSettings((settings) => ({ ...settings, convertItemPrices: event.target.checked }))} /> Display item prices in my preferred currency</label>
-            <p className="modal-note">When enabled, individual product prices are converted for display. When disabled, products keep their original currency while board and canvas totals are shown in your preferred currency.</p>
+            <p className="modal-note">Imported prices use a saved exchange-rate estimate. Original listing prices and currencies are preserved. If a rate is unavailable, the original currency is shown separately.</p>
 
             <label>Location
               <input autoComplete="address-level2" value={userSettings.location} onChange={(e) => setUserSettings((s) => ({ ...s, location: e.target.value }))} placeholder="e.g. New York, US" />
@@ -4181,8 +4948,12 @@ export const App = () => {
 
             <button className="sizing-settings-button" type="button" onClick={() => { setIsSettingsOpen(false); setIsSizingOpen(true); }}>Sizing preferences</button>
             <p className="modal-note">Set category-specific clothing and shoe sizes for more relevant availability.</p>
+            <div className="planned-setting" aria-disabled="true"><span><strong>Turn into template</strong><small>Save this board as a reusable template</small></span><span className="coming-soon-badge">Coming soon</span></div>
 
+            <label className="switch-row"><input type="checkbox" checked={Boolean(board.locked)} onChange={event=>setBoard(c=>({...c,locked:event.target.checked}))} /> Lock entire canvas</label>
             <label className="switch-row"><input type="checkbox" checked={!userSettings.skipBulkDeleteConfirmation} onChange={(event) => setUserSettings((settings) => ({ ...settings, skipBulkDeleteConfirmation: !event.target.checked }))} /> Confirm before deleting multiple items</label>
+            <label className="switch-row"><input type="checkbox" checked={!userSettings.skipBoardDeleteConfirmation} onChange={(event) => setUserSettings((settings) => ({ ...settings, skipBoardDeleteConfirmation: !event.target.checked }))} /> Confirm before removing a board and its items</label>
+            <label className="switch-row"><input type="checkbox" checked={!userSettings.skipExternalLinkConfirmation} onChange={(event) => setUserSettings((settings) => ({ ...settings, skipExternalLinkConfirmation: !event.target.checked }))} /> Confirm before opening external product websites</label>
 
             <button className="submit-button" type="submit">Save settings</button>
             <button className="clear-board-button" type="button" onClick={confirmClearBoard ? clearEntireBoard : () => setConfirmClearBoard(true)}>
@@ -4210,13 +4981,49 @@ export const App = () => {
         </div>
       </div>}
 
-      {inspectorOpen && <aside className="inspector" aria-label={activeBoardElement ? 'Board element inspector' : activeOutfit && !selectedItem ? 'Board inspector' : 'Product inspector'}>
+      {inspectorOpen && <aside className={`inspector ${selectedItem ? 'selected-product-inspector' : ''} ${compactTemplateProduct ? 'compact-template-inspector' : ''}`} aria-label={activeBoardElement ? 'Board element inspector' : activeOutfit && !selectedItem ? 'Board inspector' : 'Product inspector'}>
         <div className="inspector-heading"><span>{activeBoardElement ? 'Element details' : activeOutfit && !selectedItem ? 'Board details' : 'Product details'}</span><button type="button" onClick={closeInspectorSurface} aria-label="Close inspector">×</button></div>
-        <div className="inspector-tabs" role="tablist" aria-label="Inspector sections">
+        <div className={`inspector-tabs ${compactTemplateProduct ? 'compact-hidden-tabs' : ''}`} role="tablist" aria-label="Inspector sections">
           <button id="inspector-tab-details" type="button" role="tab" aria-controls="inspector-panel-details" aria-selected={inspectorTab==='details'} tabIndex={inspectorTab==='details'?0:-1} className={inspectorTab==='details'?'is-active':''} onClick={()=>setInspectorTab('details')} onKeyDown={(event) => handleInspectorTabKeyDown(event, 'details')}>Details</button>
           <button id="inspector-tab-look" type="button" role="tab" aria-controls="inspector-panel-look" aria-selected={inspectorTab==='look'} tabIndex={inspectorTab==='look'?0:-1} className={inspectorTab==='look'?'is-active':''} onClick={()=>setInspectorTab('look')} onKeyDown={(event) => handleInspectorTabKeyDown(event, 'look')}>Look</button>
         </div>
-        {selectedItem && itemDetailsOpenId === selectedItem.id && inspectorTab === 'details' && (
+        {selectedItem && compactTemplateProduct && itemDetailsOpenId === selectedItem.id && inspectorTab === 'details' && <section className="compact-product-fields" aria-label="Template product details">
+            <button type="button" className="compact-lock-action" onClick={() => updateItem(selectedItem.id, { locked: !selectedItem.locked })} aria-pressed={Boolean(selectedItem.locked)}>{selectedItem.locked ? 'Unlock position' : 'Lock position'}</button>
+            <label>Name<input value={selectedItem.title} onChange={(event) => updateItem(selectedItem.id, { title: event.target.value, titleManual: true, fieldSources: { ...selectedItem.fieldSources, title: 'user_edit' } })} /></label>
+            <div className="two-col">
+              <label>Price
+                <input type="number" min="0" step="any" inputMode="decimal" value={selectedItem.price ?? ''} onChange={(event) => {
+                  const value = event.target.value;
+                  const price = value === '' ? null : Number(value);
+                  if (price !== null && (!Number.isFinite(price) || price < 0)) return;
+                  const updatedAt = new Date().toISOString();
+                  updateItem(selectedItem.id, { price, priceManual: price !== null, priceStale: false, currencyAssumed: false, priceEstimated: false, estimateLow: undefined, estimateHigh: undefined, priceReference: price === null ? undefined : 'Manually entered price', priceInfo: price === null ? undefined : { ...(selectedItem.priceInfo ?? {}), amount: price, currency: selectedItem.currency, source: 'user', updatedAt, verifiedAt: updatedAt, currencyAssumed: false, variantVerified: true }, resolutionStatus: price !== null && selectedItem.title && selectedItem.currency ? 'RESOLVED' : selectedItem.title || selectedItem.imageUrl ? 'PARTIAL' : 'UNRESOLVED', fieldSources: { ...selectedItem.fieldSources, ...(price === null ? {} : { price: 'user_edit', currency: 'user_edit' }) } });
+                }} placeholder="Enter product price" />
+              </label>
+              <label>Currency
+                <select value={selectedItem.currency} onChange={(event) => updateItem(selectedItem.id, { currency: event.target.value, currencyAssumed: false, priceManual: selectedItem.price !== null, fieldSources: { ...selectedItem.fieldSources, currency: 'user_edit' } })}>
+                  <option value="">Choose currency</option>{currencyOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+            </div>
+            <details className="compact-product-replace"><summary>Replace product</summary>
+            <label>New product link<input type="url" placeholder="https://…" value={selectedItem.sourceUrl} onChange={(event) => updateItem(selectedItem.id, { sourceUrl: event.target.value })} /></label>
+            <button type="button" onClick={() => { if (normaliseProductUrl(selectedItem.sourceUrl)) void hydrateItemFromUrl(selectedItem.id, selectedItem.sourceUrl); }}>Use product link</button>
+            </details>
+            <details className="compact-product-more"><summary>More details</summary>
+            <label>Brand<input value={selectedItem.brand} onChange={(event) => updateItem(selectedItem.id, { brand: event.target.value, brandManual: true })} onBlur={(event) => updateItem(selectedItem.id, { brand: normalizeBrandDisplay(event.target.value), brandManual: true })} placeholder="Optional" /></label>
+            <div className="two-col">
+              <label>Colour{selectedItem.colorOptions.length > 0 ? <select value={selectedItem.color} onChange={(event) => updateItem(selectedItem.id, { color: event.target.value, colorManual: true })}>{selectedItem.colorOptions.map((color) => <option key={color} value={color}>{color}</option>)}</select> : <input value={selectedItem.color} onChange={(event) => updateItem(selectedItem.id, { color: event.target.value, colorManual: true })} placeholder="Optional" />}</label>
+              <label>Size{selectedItem.sizeOptions.length > 0 ? <select value={selectedItem.size} onChange={(event) => updateItem(selectedItem.id, { size: event.target.value, sizeManual: true })}>{selectedItem.sizeOptions.map((size) => <option key={size} value={size}>{size}</option>)}</select> : <input value={selectedItem.size} onChange={(event) => updateItem(selectedItem.id, { size: event.target.value, sizeManual: true })} placeholder="Optional" />}</label>
+            </div>
+            {selectedItem.size && <small className="size-hint">{convertSize(selectedItem.size, 'US')}</small>}
+            <label>Product link<input type="url" inputMode="url" autoComplete="url" aria-invalid={Boolean(editProductUrlError)} aria-describedby={editProductUrlError ? 'edit-product-url-error' : 'edit-product-url-hint'} value={selectedItem.sourceUrl} onChange={(event) => { setEditProductUrlError(''); updateItem(selectedItem.id, { sourceUrl: event.target.value }); }} onBlur={(event) => setEditProductUrlError(event.target.value.trim() && !normaliseProductUrl(event.target.value) ? 'Enter a valid http or https product page URL.' : '')} placeholder="https://..." />{editProductUrlError ? <span id="edit-product-url-error" className="field-error" role="alert">{editProductUrlError}</span> : <small id="edit-product-url-hint" className="form-hint">Use the retailer product page address.</small>}</label>
+            <label>Notes<textarea value={selectedItem.notes} onChange={(event) => updateItem(selectedItem.id, { notes: event.target.value })} placeholder="Fit, fabric, what you’d wear it with…" /></label>
+            <label className="switch-row"><input type="checkbox" checked={selectedItem.unsure} onChange={(event) => updateItem(selectedItem.id, { unsure: event.target.checked })} /> Still unsure</label>
+            <label className="switch-row"><input type="checkbox" checked={Boolean(selectedItem.bought)} onChange={() => toggleBought(selectedItem)} /> Bought (Purchased)</label>
+            <button type="button" onClick={() => setInspectorTab('look')}>Appearance</button></details>
+        </section>}
+        {selectedItem && !compactTemplateProduct && itemDetailsOpenId === selectedItem.id && inspectorTab === 'details' && (
           <section id="inspector-panel-details" className="inspector-tabpanel" role="tabpanel" aria-labelledby="inspector-tab-details">
             <details className="inspector-advanced"><summary>Move and size</summary><div className="board-format-section manipulation-alternatives"><div className="nudge-controls">
               <button type="button" onClick={() => updateItem(selectedItem.id, { x: selectedItem.x - 16 })} aria-label="Move product left">←</button>
@@ -4239,24 +5046,11 @@ export const App = () => {
               </label>
               <label>Currency
                 <select value={selectedItem.currency} onChange={(event) => updateItem(selectedItem.id, { currency: event.target.value, currencyAssumed: false, priceManual: selectedItem.price !== null, fieldSources: { ...selectedItem.fieldSources, currency: 'user_edit' } })}>
-                  {currencyOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+                  <option value="">Choose currency</option>{currencyOptions.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </label>
             </div>
             <small>Changes save automatically. A manually entered price shows exactly and updates your totals. Clear it to allow store updates again.</small>
-            <label className="upload-action">Listing image
-              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={async (event) => {
-                const file = event.target.files?.[0];
-                if (!file) return;
-                try {
-                  const imageUrl = await fileToDataUrl(file);
-                  updateItem(selectedItem.id, { imageUrl, imageIsGuess: false, imageOptions: [imageUrl, ...(selectedItem.imageOptions ?? []).filter((url) => url !== imageUrl)], isUserImage: true, fieldSources: { ...selectedItem.fieldSources, imageUrl: 'user_edit' } });
-                } finally {
-                  event.target.value = '';
-                }
-              }} />
-              <span>{selectedItem.imageUrl ? 'Upload a replacement image' : 'Upload your own image'}</span>
-            </label>
             <div className="two-col">
               <label>Colour{selectedItem.colorOptions.length > 0 ? <select value={selectedItem.color} onChange={(event) => updateItem(selectedItem.id, { color: event.target.value, colorManual: true })}>{selectedItem.colorOptions.map((color) => <option key={color} value={color}>{color}</option>)}</select> : <input value={selectedItem.color} onChange={(event) => updateItem(selectedItem.id, { color: event.target.value, colorManual: true })} placeholder="Optional" />}</label>
               <label>Size{selectedItem.sizeOptions.length > 0 ? <select value={selectedItem.size} onChange={(event) => updateItem(selectedItem.id, { size: event.target.value, sizeManual: true })}>{selectedItem.sizeOptions.map((size) => <option key={size} value={size}>{size}</option>)}</select> : <input value={selectedItem.size} onChange={(event) => updateItem(selectedItem.id, { size: event.target.value, sizeManual: true })} placeholder="Optional" />}</label>
@@ -4265,13 +5059,13 @@ export const App = () => {
             <label>Product link<input type="url" inputMode="url" autoComplete="url" aria-invalid={Boolean(editProductUrlError)} aria-describedby={editProductUrlError ? 'edit-product-url-error' : 'edit-product-url-hint'} value={selectedItem.sourceUrl} onChange={(event) => { setEditProductUrlError(''); updateItem(selectedItem.id, { sourceUrl: event.target.value }); }} onBlur={(event) => setEditProductUrlError(event.target.value.trim() && !normaliseProductUrl(event.target.value) ? 'Enter a valid http or https product page URL.' : '')} placeholder="https://..." />{editProductUrlError ? <span id="edit-product-url-error" className="field-error" role="alert">{editProductUrlError}</span> : <small id="edit-product-url-hint" className="form-hint">Use the retailer product page address.</small>}</label>
             <label>Notes<textarea value={selectedItem.notes} onChange={(event) => updateItem(selectedItem.id, { notes: event.target.value })} placeholder="Fit, fabric, what you’d wear it with…" /></label>
             <label className="switch-row"><input type="checkbox" checked={selectedItem.unsure} onChange={(event) => updateItem(selectedItem.id, { unsure: event.target.checked })} /> Still unsure</label>
-            <label className="switch-row"><input type="checkbox" checked={Boolean(selectedItem.locked)} onChange={(event) => updateItem(selectedItem.id, { locked: event.target.checked })} /> Lock position</label>
+            <label className="switch-row"><input type="checkbox" checked={Boolean(selectedItem.locked)} onChange={(event) => updateItem(selectedItem.id, { locked: event.target.checked })} /> {board.outfits.some((outfit) => outfit.itemIds.includes(selectedItem.id)) ? 'Lock item to board' : 'Lock position'}</label>
             <label className="switch-row"><input type="checkbox" checked={Boolean(selectedItem.bought)} onChange={() => toggleBought(selectedItem)} /> Bought (Purchased)</label>
           </section>
         )}
 
         {selectedItem && itemDetailsOpenId === selectedItem.id && inspectorTab === 'look' && <section id="inspector-panel-look" className="inspector-look inspector-tabpanel" role="tabpanel" aria-labelledby="inspector-tab-look">
-          <h3>Style</h3>
+          {compactTemplateProduct && <button type="button" onClick={() => setInspectorTab('details')}>← Product details</button>}<h3>Style</h3>
           <div className="format-options">{itemStyles.map(style=><button key={style.id} className={selectedItemPresentation?.preset===style.id?'is-active':''} onClick={()=>updateItemPresentation(selectedItem,{preset:style.id})}>{style.name}</button>)}</div>
           <label>Image shape<select value={selectedItemPresentation?.shape??'none'} onChange={event=>updateItemPresentation(selectedItem,{shape:event.target.value as ItemPresentation['shape']})}>{imageShapes.map(shape=><option key={shape.id} value={shape.id}>{shape.name}</option>)}</select></label>
           <label>Text alignment<select value={selectedItemPresentation?.textAlign??'center'} onChange={event=>updateItemPresentation(selectedItem,{textAlign:event.target.value==='left'?'left':'center'})}><option value="left">Left</option><option value="center">Centre</option></select></label>
@@ -4280,10 +5074,8 @@ export const App = () => {
             <label>Font colour<input type="color" value={selectedItemPresentation?.textColor||'#2f2925'} onChange={event=>updateItemPresentation(selectedItem,{textColor:event.target.value})}/></label>
             <button type="button" onClick={()=>updateItemPresentation(selectedItem,{textColor:''})}>Use style default</button>
             <label>Image fit<select value={selectedItemPresentation?.imageFit??'contain'} onChange={event=>updateItemPresentation(selectedItem,{imageFit:event.target.value==='cover'?'cover':'contain'})}><option value="contain">Natural fit</option><option value="cover">Fill frame</option></select></label>
-            <label>Label placement<select value={selectedItemPresentation?.labelPlacement??'below'} onChange={event=>updateItemPresentation(selectedItem,{labelPlacement:event.target.value==='overlay'?'overlay':'below'})}><option value="below">Below image</option><option value="overlay">On image</option></select></label>
             <label><input type="checkbox" checked={Boolean(selectedItemPresentation?.showBrand)} onChange={event=>updateItemPresentation(selectedItem,{showBrand:event.target.checked})}/> Show brand</label>
             <label><input type="checkbox" checked={Boolean(selectedItemPresentation?.showAvailability)} onChange={event=>updateItemPresentation(selectedItem,{showAvailability:event.target.checked})}/> Show availability</label>
-            <label>Routine phase<select value={selectedItemPresentation?.routinePhase??'none'} onChange={event=>updateItemPresentation(selectedItem,{routinePhase:event.target.value==='AM'?'AM':event.target.value==='PM'?'PM':'none'})}><option value="none">None</option><option value="AM">AM</option><option value="PM">PM</option></select></label>
           </div></details>
           {selectedItem.imageOptions&&selectedItem.imageOptions.length>1&&<details className="inspector-advanced"><summary>Image options</summary><div><button className="match-button" onClick={()=>setImagePicker({itemId:selectedItem.id,imageUrls:selectedItem.imageOptions??[],status:'ready',message:'Choose the product image you want on your board.'})}>Choose image</button></div></details>}
           {selectedItem.sourceUrl&&<details className="inspector-advanced"><summary>Advanced product actions</summary><div><button className="match-button" onClick={()=>void hydrateItemFromUrl(selectedItem.id,selectedItem.sourceUrl)}>Refresh product details</button><button className="match-button" onClick={()=>setAlternativeItemId(selectedItem.id)}>Find alternatives</button></div></details>}
@@ -4292,11 +5084,12 @@ export const App = () => {
         {activeBoardElement && selectedBoardElement && activeOutfit && inspectorTab === 'details' && (
           <section id="inspector-panel-details" className="inspector-tabpanel" role="tabpanel" aria-labelledby="inspector-tab-details">
             {activeBoardElement.type === 'text' && <>
-              <label>Text<textarea value={activeBoardElement.content ?? ''} maxLength={180} onChange={(event) => updateBoardElement(activeOutfit.id, activeBoardElement.id, { content: event.target.value })} /></label>
+              <label>Text<textarea disabled={board.locked||activeOutfit.locked||activeBoardElement.locked} value={activeBoardElement.content ?? ''} maxLength={180} onChange={(event) => updateBoardElement(activeOutfit.id, activeBoardElement.id, { content: event.target.value })} /></label>
             </>}
+            <label className="switch-row"><input type="checkbox" disabled={board.locked||activeOutfit.locked} checked={Boolean(activeBoardElement.locked)} onChange={(event) => updateBoardElement(activeOutfit.id, activeBoardElement.id, { locked: event.target.checked })} /> Lock position to board</label>
             <details className="inspector-advanced"><summary>Advanced</summary><div>
-            <div className="two-col"><label>Width<input type="number" min="44" value={Math.round(activeBoardElement.width)} onChange={(event) => updateBoardElement(activeOutfit.id, activeBoardElement.id, { width: Math.max(44, Number(event.target.value) || 44) })} /></label><label>Height<input type="number" min="34" value={Math.round(activeBoardElement.height)} onChange={(event) => updateBoardElement(activeOutfit.id, activeBoardElement.id, { height: Math.max(34, Number(event.target.value) || 34) })} /></label></div>
-            <label>Rotation<input type="range" min="-180" max="180" value={activeBoardElement.rotation ?? 0} onChange={(event) => updateBoardElement(activeOutfit.id, activeBoardElement.id, { rotation: Number(event.target.value) })} /></label>
+            <div className="two-col"><label>Width<input type="number" disabled={board.locked||activeOutfit.locked||activeBoardElement.locked} min="44" value={Math.round(activeBoardElement.width)} onChange={(event) => updateBoardElement(activeOutfit.id, activeBoardElement.id, { width: Math.max(44, Number(event.target.value) || 44) })} /></label><label>Height<input type="number" disabled={board.locked||activeOutfit.locked||activeBoardElement.locked} min="34" value={Math.round(activeBoardElement.height)} onChange={(event) => updateBoardElement(activeOutfit.id, activeBoardElement.id, { height: Math.max(34, Number(event.target.value) || 34) })} /></label></div>
+            <label>Rotation<input type="range" disabled={board.locked||activeOutfit.locked||activeBoardElement.locked} min="-180" max="180" value={activeBoardElement.rotation ?? 0} onChange={(event) => updateBoardElement(activeOutfit.id, activeBoardElement.id, { rotation: Number(event.target.value) })} /></label>
             <div className="element-actions">
               <button onClick={() => updateBoardElement(activeOutfit.id, activeBoardElement.id, { zIndex: Math.min(20, (activeBoardElement.zIndex ?? 1) + 1) })}>Move forward</button>
               <button onClick={() => updateBoardElement(activeOutfit.id, activeBoardElement.id, { zIndex: Math.max(0, (activeBoardElement.zIndex ?? 1) - 1) })}>Move backward</button>
@@ -4310,8 +5103,8 @@ export const App = () => {
         {activeBoardElement && selectedBoardElement && activeOutfit && inspectorTab === 'look' && <section id="inspector-panel-look" className="inspector-look inspector-tabpanel" role="tabpanel" aria-labelledby="inspector-tab-look">
           <h3>Look</h3>
           {activeBoardElement.type==='text'&&<>
-            <label>Font style<select value={activeBoardElement.textPreset??'clean'} onChange={event=>updateBoardElement(activeOutfit.id,activeBoardElement.id,{textPreset:event.target.value as BoardElement['textPreset']})}><option value="clean">Clean</option><option value="soft">Soft</option><option value="bold">Bold</option><option value="technical">Technical</option><option value="elegant">Elegant</option></select></label>
-            <label>Text size<select value={activeBoardElement.textSize??'medium'} onChange={event=>updateBoardElement(activeOutfit.id,activeBoardElement.id,{textSize:event.target.value as BoardElement['textSize']})}><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label>
+            <label>Font style<select disabled={board.locked||activeOutfit.locked||activeBoardElement.locked} value={activeBoardElement.textPreset??'clean'} onChange={event=>updateBoardElement(activeOutfit.id,activeBoardElement.id,{textPreset:event.target.value as BoardElement['textPreset']})}><option value="clean">Clean</option><option value="soft">Soft</option><option value="bold">Bold</option><option value="technical">Technical</option><option value="elegant">Elegant</option></select></label>
+            <label>Text size<select disabled={board.locked||activeOutfit.locked||activeBoardElement.locked} value={activeBoardElement.textSize??'medium'} onChange={event=>updateBoardElement(activeOutfit.id,activeBoardElement.id,{textSize:event.target.value as BoardElement['textSize']})}><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label>
             <label>Alignment<select value={activeBoardElement.textAlign??'left'} onChange={event=>updateBoardElement(activeOutfit.id,activeBoardElement.id,{textAlign:event.target.value as BoardElement['textAlign']})}><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label>
           </>}
           {activeBoardElement.type!=='image'&&<label>Colour<input type="color" value={activeBoardElement.color??'#51473f'} onChange={event=>updateBoardElement(activeOutfit.id,activeBoardElement.id,{color:event.target.value})}/></label>}
@@ -4326,9 +5119,14 @@ export const App = () => {
               <button type="button" onClick={() => nudgeBoard(activeOutfit.id, 16, 0)} aria-label="Move board right">→</button>
             </div></div>
             <label>Board title<input value={activeOutfit.name} onChange={(event) => updateOutfit(activeOutfit.id, { name: event.target.value })} /></label>
+            {(activeOutfit.elements ?? []).some((element) => element.type === 'text') && <div className="board-format-section template-text-fields"><strong>Template text</strong><small>Edit any text included with this template.</small>
+              {(activeOutfit.elements ?? []).filter((element) => element.type === 'text').map((element) => <label key={element.id}>Text<textarea value={element.content ?? ''} onChange={(event) => updateBoardElement(activeOutfit.id, element.id, { content: event.target.value })} /></label>)}
+            </div>}
             <div className="board-format-section"><strong>Add board elements</strong><small>These stay independent and editable.</small>
-              <div className="element-actions"><button onClick={() => addTextElement(activeOutfit)}>Add text</button><label className="upload-action">Decorative image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; addDecorativeImage(activeOutfit, await fileToDataUrl(file)); event.target.value = ''; }} /><span>Upload decoration</span></label></div>
+              <div className="element-actions"><button onClick={() => addTextElement(activeOutfit)}>Add text</button></div>
             </div>
+            <div className="board-format-section"><strong>Board total</strong><span>{priceSummary(board.items.filter(i=>activeOutfit.itemIds.includes(i.id)),userSettings.preferredCurrency,exchangeRates).value}</span></div>
+            <div className="board-format-section"><strong>Scale contents</strong><small>Change sizes and spacing without resizing the board. Unlock all contents first.</small><div className="element-actions"><button type="button" disabled={board.locked||activeOutfit.locked} onClick={()=>scaleBoardContents(activeOutfit,.9)}>Scale down 10%</button><button type="button" disabled={board.locked||activeOutfit.locked} onClick={()=>scaleBoardContents(activeOutfit,1.1)}>Scale up 10%</button></div></div>
             <div className="board-format-section"><strong>Re-layout products</strong><small>Moves products only when you click Re-layout.</small>
               <select aria-label="Board layout" value={layoutChoice} onChange={(event) => setLayoutChoice(event.target.value as LayoutPreset)}>{layoutPresets.map((layout) => <option key={layout.id} value={layout.id}>{layout.name}</option>)}</select>
               <button className="relayout-button" onClick={() => relayoutBoard(activeOutfit, layoutChoice)}>Re-layout</button>
@@ -4347,35 +5145,35 @@ export const App = () => {
         {activeOutfit && !selectedItem && !activeBoardElement && inspectorTab === 'look' && <section id="inspector-panel-look" className="inspector-look inspector-tabpanel" role="tabpanel" aria-labelledby="inspector-tab-look">
           <h3>Board look</h3>
           <label>Theme<select value={activeOutfit.presentation?.templateId ?? 'default'} onChange={event=>restyleBoard(activeOutfit,event.target.value as BoardTemplateId)}>{boardTemplates.map(template=><option key={template.id} value={template.id}>{template.name}</option>)}</select></label>
-          <label>Background<select value={activeOutfit.presentation?.backgroundPreset ?? 'paper'} onChange={event=>updateOutfit(activeOutfit.id,{presentation:{...activeOutfit.presentation,backgroundPreset:event.target.value as BoardPresentation['backgroundPreset'],customBackgroundColor:undefined}})}><option value="paper">Paper</option><option value="white">White</option><option value="blush">Pale pink</option><option value="cream">Cream</option><option value="grey">Soft grey</option><option value="charcoal">Charcoal</option><option value="sage">Muted green</option><option value="blue">Pale blue</option><option value="lavender">Lavender</option><option value="yellow">Soft yellow</option></select></label>
+          <label>Background<select aria-label="Background" value={activeOutfit.presentation?.backgroundPreset ?? 'paper'} onChange={event=>updateOutfit(activeOutfit.id,{presentation:{...activeOutfit.presentation,backgroundPreset:event.target.value as BoardPresentation['backgroundPreset'],customBackgroundColor:undefined}})}><option value="paper">Paper</option><option value="white">White</option><option value="blush">Pale pink</option><option value="cream">Cream</option><option value="grey">Soft grey</option><option value="charcoal">Charcoal</option><option value="sage">Muted green</option><option value="blue">Pale blue</option><option value="lavender">Lavender</option><option value="yellow">Soft yellow</option></select></label>
           <label>Pattern<select value={activeOutfit.presentation?.patternPreset ?? 'none'} onChange={event=>updateOutfit(activeOutfit.id,{presentation:{...activeOutfit.presentation,patternPreset:event.target.value as BoardPresentation['patternPreset']}})}><option value="none">None</option><option value="dots">Tiny dots</option><option value="grid">Fine grid</option><option value="stripes">Thin stripes</option><option value="checks">Subtle checks</option><option value="sparkles">Tiny sparkles</option><option value="paper">Paper texture</option></select></label>
           <details className="inspector-advanced"><summary>Advanced</summary><div>
             <div className="two-col"><label>Title font<select value={activeOutfit.styleOverrides?.titleFont ?? ''} onChange={event=>updateBoardStyleOverride(activeOutfit,'titleFont',event.target.value?event.target.value as BoardStyleOverrides['titleFont']:undefined)}><option value="">Theme default</option><option value="sans">Clean sans</option><option value="soft">Soft sans</option><option value="serif">Elegant serif</option><option value="mono">Technical mono</option></select></label><label>Title size<select value={activeOutfit.styleOverrides?.titleSize ?? ''} onChange={event=>updateBoardStyleOverride(activeOutfit,'titleSize',event.target.value?event.target.value as BoardStyleOverrides['titleSize']:undefined)}><option value="">Theme default</option><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label></div>
-            <label>Title alignment<select value={activeOutfit.styleOverrides?.titleAlign ?? ''} onChange={event=>updateBoardStyleOverride(activeOutfit,'titleAlign',event.target.value?event.target.value as BoardStyleOverrides['titleAlign']:undefined)}><option value="">Theme default</option><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label>
+            <label>Title alignment<select aria-label="Title alignment" value={activeOutfit.styleOverrides?.titleAlign ?? ''} onChange={event=>updateBoardStyleOverride(activeOutfit,'titleAlign',event.target.value?event.target.value as BoardStyleOverrides['titleAlign']:undefined)}><option value="">Theme default</option><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label>
             <div className="board-color-row"><label>Title colour<input type="color" value={activeOutfit.styleOverrides?.titleColor ?? '#342d29'} onChange={event=>updateBoardStyleOverride(activeOutfit,'titleColor',event.target.value)}/></label><button onClick={()=>updateBoardStyleOverride(activeOutfit,'titleColor',undefined)}>Use theme</button></div>
             <div className="board-color-row"><label>Border colour<input type="color" value={activeOutfit.styleOverrides?.borderColor ?? activeOutfit.color ?? boardPalette[0]} onChange={event=>updateBoardStyleOverride(activeOutfit,'borderColor',event.target.value)}/></label><button onClick={()=>updateBoardStyleOverride(activeOutfit,'borderColor',undefined)}>Use theme</button></div>
             <div className="two-col"><label>Border<select value={activeOutfit.styleOverrides?.borderStyle ?? ''} onChange={event=>updateBoardStyleOverride(activeOutfit,'borderStyle',event.target.value?event.target.value as BoardStyleOverrides['borderStyle']:undefined)}><option value="">Theme default</option><option value="none">None</option><option value="solid">Solid</option><option value="dashed">Dashed</option></select></label><label>Corners<select value={activeOutfit.styleOverrides?.corners ?? ''} onChange={event=>updateBoardStyleOverride(activeOutfit,'corners',event.target.value?event.target.value as BoardStyleOverrides['corners']:undefined)}><option value="">Theme default</option><option value="square">Square</option><option value="soft">Soft</option><option value="rounded">Rounded</option></select></label></div>
             <label>Default product style<select value={activeOutfit.presentation?.defaultItemPresentation?.preset ?? 'compact'} onChange={event=>updateOutfit(activeOutfit.id,{presentation:{...activeOutfit.presentation,defaultItemPresentation:{...activeOutfit.presentation?.defaultItemPresentation,preset:event.target.value as ItemPresentation['preset']}}})}>{itemStyles.map(style=><option key={style.id} value={style.id}>{style.name}</option>)}</select></label>
             <label>Default image shape<select value={activeOutfit.presentation?.defaultItemPresentation?.shape ?? 'none'} onChange={event=>updateOutfit(activeOutfit.id,{presentation:{...activeOutfit.presentation,defaultItemPresentation:{...activeOutfit.presentation?.defaultItemPresentation,shape:event.target.value as ItemPresentation['shape']}}})}>{imageShapes.map(shape=><option key={shape.id} value={shape.id}>{shape.name}</option>)}</select></label>
-            <label className="upload-action">Board background image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={async event=>{const file=event.target.files?.[0];if(!file)return;const backgroundImage=await fileToDataUrl(file);updateOutfit(activeOutfit.id,{presentation:{...activeOutfit.presentation,backgroundImage}});event.target.value='';}}/><span>{activeOutfit.presentation?.backgroundImage?'Replace background image':'Upload background image'}</span></label>
             {activeOutfit.presentation?.backgroundImage&&<button type="button" onClick={()=>updateOutfit(activeOutfit.id,{presentation:{...activeOutfit.presentation,backgroundImage:undefined}})}>Remove background image</button>}
           </div></details>
         </section>}
 
         {selectedIds.length > 0 && (
-          <button className="make-look" onClick={createOutfit}>✦ Make a board with {selectedIds.length} pieces</button>
+          <button className={`make-look ${compactTemplateProduct ? 'compact-hidden-action' : ''}`} onClick={createOutfit}>✦ Make a board with {selectedIds.length} pieces</button>
         )}
       </aside>}
 
       {isAdding && (
         <div className="modal-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setIsAdding(false); }}>
-          <div className="add-modal" role="dialog" aria-modal="true" aria-labelledby="add-product-title" onMouseDown={(event) => event.stopPropagation()}>
-          <form noValidate onSubmit={(event) => { event.preventDefault(); addItem(); }}>
+          <div className="add-modal add-product-modal" role="dialog" aria-modal="true" aria-labelledby="add-product-title" onMouseDown={(event) => event.stopPropagation()}>
+          <form className="add-product-form" noValidate onSubmit={(event) => { event.preventDefault(); void addItem(); }}>
             <div className="modal-heading"><div><span className="eyebrow">ADD A PRODUCT</span><h2 id="add-product-title">Paste a product link.</h2></div><button type="button" aria-label="Close add product" onClick={() => setIsAdding(false)}>×</button></div>
-            <label className="primary-link-field">Product link<input autoFocus required type="url" inputMode="url" autoComplete="url" aria-invalid={Boolean(addUrlError)} aria-describedby={addUrlError ? 'add-url-error' : 'add-url-hint'} value={draft.sourceUrl} onChange={(event) => { setAddUrlError(''); setDraft((current) => ({ ...current, sourceUrl: event.target.value })); }} placeholder="https://www.zara.com/…" />{addUrlError ? <span id="add-url-error" className="field-error" role="alert">{addUrlError}</span> : <span id="add-url-hint" className="form-hint">Paste or type the full retailer product page link.</span>}</label>
-            {'clipboard' in navigator && typeof navigator.clipboard?.readText === 'function' && <button className="clipboard-paste-button" type="button" onClick={() => void pasteLinkFromClipboard()}>Paste link</button>}
+            <label className="primary-link-field">Paste product link<input className="paste-link-field" required type="text" inputMode="url" autoComplete="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-label="Paste product link" aria-invalid={Boolean(addUrlError)} aria-describedby={addUrlError ? 'add-url-error' : 'add-url-hint'} value={draft.sourceUrl}  onPaste={(event) => { const text = event.clipboardData.getData('text/uri-list') || event.clipboardData.getData('text/plain'); const value = text.trim().replace(/\s+/g,' '); if (value) { event.preventDefault(); setAddUrlError(''); setDraft((current) => ({ ...current, sourceUrl: value })); } }} onChange={(event) => { setAddUrlError(''); setDraft((current) => ({ ...current, sourceUrl: event.target.value })); }} placeholder="Tap here to paste your copied link" />{addUrlError ? <span id="add-url-error" className="field-error" role="alert">{addUrlError}</span> : <span id="add-url-hint" className="form-hint">Tap to paste, or use iPhone’s Paste command in this field.</span>}</label>
+            <button className="paste-clipboard-button" type="button" onClick={() => void pasteLinkFromClipboard()}>Paste from clipboard</button>
             <p className="modal-note">We’ll read product details automatically. You can also edit details manually below.</p>
-            <button className="submit-button" type="submit">Add to board</button>
+            {board.outfits.length>0 && <label className="add-destination">Place on<select aria-label="Place product on" value={addDestinationId} onChange={event=>setAddDestinationId(event.target.value)}><option value="">Free canvas</option>{board.outfits.map(o=><option key={o.id} value={o.id} disabled={o.locked}>{o.name}{o.locked?' (locked)':''}</option>)}</select></label>}
+            <button className="submit-button" type="submit">{addDestinationId?'Add to board':'Add product'}</button>
             <button className="manual-toggle" type="button" onClick={() => setIsManual((current) => !current)}>{isManual ? 'Hide manual details' : 'Add details manually instead'}</button>
             {isManual && <div className="manual-fields">
               <div className="two-col"><label>Name<input autoComplete="off" value={draft.title} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} placeholder="Linen trousers" /></label><label>Brand<input autoComplete="organization" value={draft.brand} onChange={(event) => setDraft((current) => ({ ...current, brand: event.target.value }))} placeholder="Zara" /></label></div>
@@ -4396,61 +5194,111 @@ export const App = () => {
               <label className="primary-link-field">Paste product link<input autoFocus value={placeholderDraft.url} onChange={(event) => setPlaceholderDraft((current) => ({ ...current, url: event.target.value }))} placeholder="https://retailer.com/product" /></label>
               <button className="submit-button" type="submit" disabled={!normaliseProductUrl(placeholderDraft.url)}>Use product link</button>
             </form>
-            <div className="placeholder-manual-fields">
-              <strong>Or add manually</strong>
-              <label>Product name<input value={placeholderDraft.title} onChange={(event) => setPlaceholderDraft((current) => ({ ...current, title: event.target.value }))} placeholder="Product name" /></label>
-              <label>Brand<input value={placeholderDraft.brand} onChange={(event) => setPlaceholderDraft((current) => ({ ...current, brand: event.target.value }))} placeholder="Optional" /></label>
-              <label>Price<input inputMode="decimal" value={placeholderDraft.price} onChange={(event) => setPlaceholderDraft((current) => ({ ...current, price: event.target.value }))} placeholder="Optional" /></label>
-              <label className="upload-action">Product image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={async (event) => { const file = event.target.files?.[0]; if (file) { const imageUrl = await fileToDataUrl(file); setPlaceholderDraft((current) => ({ ...current, imageUrl })); } }} /><span>{placeholderDraft.imageUrl ? 'Image ready' : 'Upload image'}</span></label>
-              <button className="submit-button" type="button" disabled={!placeholderDraft.title.trim()} onClick={replacePlaceholderManually}>Add manually</button>
-            </div>
           </div>
         </div>;
       })()}
       {processingLabel && <div className="processing-toast" role="status" aria-live="polite">✦ {processingLabel}</div>}
-      {quickAdd && <form className="quick-add" style={floatingPosition(quickAdd.x, quickAdd.y, 310, 60)} onSubmit={(event) => { event.preventDefault(); addLink(quickAddUrl, quickAdd.position); setQuickAdd(null); }}>
-        <input autoFocus value={quickAddUrl} onChange={(event) => setQuickAddUrl(event.target.value)} placeholder="Paste product link" onBlur={() => { if (!quickAddUrl) setQuickAdd(null); }} />
-        <button type="submit">Add link</button>
+      {quickAdd && <form className="quick-add" aria-label="Add a product link" style={{...floatingPosition(quickAdd.x, quickAdd.y, 340, 230), '--quick-left': floatingPosition(quickAdd.x,quickAdd.y,340,230).left+'px', '--quick-top': floatingPosition(quickAdd.x,quickAdd.y,340,230).top+'px'} as CSSProperties} onPointerDown={(event) => event.stopPropagation()} onPointerMove={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onSubmit={submitQuickAdd}>
+        <div className="quick-add-heading"><strong>Add a product</strong><button type="button" aria-label="Close paste panel" onClick={() => setQuickAdd(null)}>×</button></div>
+        <label className="sr-only" htmlFor="quick-add-url">Product link</label>
+        {clipboard && <button className="paste-products-action" type="button" onClick={()=>applyClipboard(quickAdd.position,quickAdd.boardId)}>{clipboard.cut?'Paste cut products':'Paste copied products'}</button>}
+        <input id="quick-add-url" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} value={quickAddUrl} onChange={(event) => { setQuickAddError(''); setQuickAddUrl(event.target.value); }} onPaste={(event) => { const text = event.clipboardData.getData('text/uri-list') || event.clipboardData.getData('text/plain'); const value = text.trim().replace(/\s+/g,' '); if (value) { event.preventDefault(); setQuickAddError(''); setQuickAddUrl(value); } }} placeholder="Paste product link" aria-label="Paste product link" aria-describedby={quickAddError ? 'quick-add-error' : undefined} aria-invalid={Boolean(quickAddError)} />
+        {quickAddError && <small id="quick-add-error" className="quick-add-error" role="alert">{quickAddError}</small>}
+        {board.outfits.length>0 && <label className="add-destination">Place on<select aria-label="Place product on" value={quickAdd.boardId??''} onChange={event=>setQuickAdd(q=>q?{...q,boardId:event.target.value}:q)}><option value="">Free canvas</option>{board.outfits.map(o=><option key={o.id} value={o.id} disabled={o.locked}>{o.name}{o.locked?' (locked)':''}</option>)}</select></label>}
+        <div className="quick-add-actions"><button type="button" onClick={() => void pasteQuickAddClipboard()}>Paste from clipboard</button>
+        <button type="submit" disabled={!quickAddUrl.trim()}>Add item</button></div>
+        <div className="quick-add-secondary"><button type="button" onClick={()=>{createNewBoard(quickAdd.position);setQuickAdd(null);}}>New board</button><button type="button" onClick={()=>{setMultiSelectMode(true);setQuickAdd(null);}}>Select multiple</button></div>
       </form>}
       {itemMenu && (() => {
         const item = board.items.find((candidate) => candidate.id === itemMenu.id);
         if (!item) return null;
         if (item.placeholder) return <div className="item-menu" role="group" aria-label="Empty product actions" style={floatingPosition(itemMenu.x, itemMenu.y, 240, 200)}>
-          <span>{item.placeholder.label}</span>
-          <button onClick={() => openPlaceholder(item)}>Replace item</button>
+          {contextSheetGrip()}<span>{item.placeholder.label}</span>
+          {board.locked?<button onClick={()=>setBoard(c=>({...c,locked:false}))}>Unlock canvas</button>:board.outfits.some(o=>o.locked&&o.itemIds.includes(item.id))?<button onClick={()=>{const parent=board.outfits.find(o=>o.locked&&o.itemIds.includes(item.id));if(parent)updateOutfit(parent.id,{locked:false});}}>Unlock board</button>:item.locked?<button onClick={()=>{updateItem(item.id,{locked:false});setItemMenu(null);}}>Unlock</button>:null}
+          <button disabled={Boolean(item.locked||board.locked||board.outfits.some(o=>o.locked&&o.itemIds.includes(item.id)))} onClick={() => openPlaceholder(item)}>Replace item</button>
+          {!board.locked&&!board.outfits.some(o=>o.locked&&o.itemIds.includes(item.id))&&<details className="menu-advanced compact-item-actions"><summary>More actions</summary><div>
+            <button onClick={createBoardFromSelection}>Make board</button>
+            {board.outfits.some(o=>!o.locked&&!o.itemIds.includes(item.id))&&<label className="board-select"><select aria-label="Move to board" defaultValue="" onChange={event=>{if(event.target.value)addToBoard(item.id,event.target.value);}}><option value="" disabled>Move to board</option>{board.outfits.filter(o=>!o.locked&&!o.itemIds.includes(item.id)).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
+            {!item.locked&&board.outfits.some(o=>o.itemIds.includes(item.id))&&<button onClick={()=>removeFromCurrentBoard(item.id)}>Remove from board</button>}
+            <button onClick={()=>copySelection([item.id])}>Copy</button><button onClick={()=>duplicateItem(item)}>Duplicate</button>
+          </div></details>}
           <button className="delete-selection" onClick={() => { removeItem(item.id); setItemMenu(null); }}>Delete placeholder</button>
         </div>;
         const currentBoard = board.outfits.find((outfit) => outfit.itemIds.includes(item.id));
         const isInBoard = Boolean(currentBoard);
-        const scale = itemScale(item);
+        const protectedItem=Boolean(item.locked||currentBoard?.locked||board.locked);
+        const itemPresentation = resolveItemPresentation(currentBoard?.presentation, item.presentation);
         const availableBoards = board.outfits.filter((outfit) => !outfit.itemIds.includes(item.id));
-        return <div className="item-menu" role="group" aria-label="Product actions" style={floatingPosition(itemMenu.x, itemMenu.y, 240, 420)}>
-          <span>{item.title}</span>
-          <button onClick={() => { setSelectedIds([item.id]); setInspectorTab('details'); setItemDetailsOpenId(item.id); setItemMenu(null); }}>Edit details</button>
-          <button onClick={() => duplicateItem(item)}>Duplicate</button>
-          {isInBoard ? <button onClick={() => removeFromCurrentBoard(item.id)}>Remove from board</button> : availableBoards.length > 0 && <label className="board-select"><select aria-label="Add to board" defaultValue="" onChange={(event) => { if (event.target.value) { addToBoard(item.id, event.target.value); setItemMenu(null); } }}><option value="" disabled>Add to board</option>{availableBoards.map((outfit) => <option key={outfit.id} value={outfit.id}>{outfit.name}</option>)}</select></label>}
+        return <div className="item-menu" role="group" aria-label="Product actions" style={floatingPosition(itemMenu.x, itemMenu.y, 220, 320)}>
+          {contextSheetGrip()}<span>{item.title}</span>
+          {board.locked?<button onClick={()=>setBoard(c=>({...c,locked:false}))}>Unlock canvas</button>:currentBoard?.locked?<button onClick={()=>updateOutfit(currentBoard.id,{locked:false})}>Unlock board</button>:item.locked?<button onClick={()=>{updateItem(item.id,{locked:false});setItemMenu(null);}}>Unlock</button>:null}
+          <button className="purchase-state-action" onClick={() => { toggleBought(item); setItemMenu(null); }}>{item.bought ? 'Mark as unbought' : 'Mark as bought'}</button>
+          <div className="context-primary">{!protectedItem&&<button onClick={() => { updateItem(item.id, { locked: true }); setItemMenu(null); }}>Lock</button>}<button disabled={protectedItem} onClick={()=>{setSelectedIds([item.id]);setInspectorTab('details');setItemDetailsOpenId(item.id);setItemMenu(null);}}>Edit</button></div>
+          {!board.locked && !currentBoard?.locked && availableBoards.length > 0 && <label className="board-select"><select aria-label="Move to board" defaultValue="" onChange={(event) => { if (event.target.value) { addToBoard(item.id, event.target.value); setItemMenu(null); } }}><option value="" disabled>{isInBoard?'Move to board':'Add to board'}</option>{availableBoards.map((outfit) => <option key={outfit.id} value={outfit.id}>{outfit.name}</option>)}</select></label>}
+          {!protectedItem && !hasValidProductPrice(item.price, item.currency) && !item.isLoading && <button onClick={() => openProductPriceEditor(item.id)}>Add price</button>}
+          {!protectedItem && isInBoard && <button onClick={() => {removeFromCurrentBoard(item.id);setItemMenu(null);}}>Remove from board</button>}
+          <details className="menu-advanced compact-item-actions"><summary>More actions</summary><div>
+          <button disabled={Boolean(board.locked||currentBoard?.locked)} onClick={createBoardFromSelection}>Make board</button>
+          <button disabled={Boolean(item.locked||board.locked||currentBoard?.locked)} onClick={()=>copySelection([item.id],true)}>Cut</button><button onClick={()=>copySelection([item.id])}>Copy</button><button disabled={board.locked} onClick={()=>duplicateItem(item)}>Duplicate</button>
+          <div className="item-size-stepper" aria-label="Resize product"><button type="button" aria-label="Make item smaller" disabled={Boolean(item.locked || board.locked)} onClick={() => updateItem(item.id, { scale: itemScale(item) * .85 })}>− Size</button><button type="button" aria-label="Make item larger" disabled={Boolean(item.locked || board.locked)} onClick={() => updateItem(item.id, { scale: Math.min(2.5, itemScale(item) + .1) })}>+ Size</button></div>
+          <button disabled={protectedItem} onClick={() => { setSelectedIds([item.id]); setInspectorTab('details'); setItemDetailsOpenId(item.id); setItemMenu(null); if(currentBoard?.presentation?.layeredTemplate) requestAnimationFrame(()=>document.querySelector<HTMLDetailsElement>('.compact-product-replace')?.setAttribute('open','')); }}>Replace product</button>
+          <button disabled={protectedItem} onClick={() => { updateItemPresentation(item, { showName: !itemPresentation.showName }); setItemMenu(null); }}>{itemPresentation.showName ? 'Hide name' : 'Show name'}</button>
+          <button disabled={protectedItem} onClick={() => { updateItemPresentation(item, { showPrice: !itemPresentation.showPrice }); setItemMenu(null); }}>{itemPresentation.showPrice ? 'Hide price' : 'Show price'}</button>
           {productLink(item.sourceUrl) && <a href={productLink(item.sourceUrl)} target="_blank" rel="noreferrer">Open product</a>}
-          <button onClick={() => { toggleBought(item); setItemMenu(null); }}>{item.bought ? 'Move to wishlist' : 'Mark as bought'}</button>
-          <button onClick={() => { updateItem(item.id, { locked: !item.locked }); setItemMenu(null); }}>{item.locked ? 'Unlock' : 'Lock'}</button>
-          <details className="menu-advanced"><summary>More</summary><div>
-            {item.imageUrl && <button onClick={() => { void navigator.clipboard.writeText(item.imageUrl); setItemMenu(null); }}>Copy image address</button>}
-            {item.sourceUrl && <button onClick={() => { void navigator.clipboard.writeText(item.sourceUrl); setItemMenu(null); }}>Copy raw product link</button>}
+          <details className="menu-advanced"><summary>Link and image</summary><div>
+            {item.imageUrl && <button onClick={() => { void (navigator.clipboard?.writeText(item.imageUrl)??Promise.reject(new Error("Clipboard unavailable"))).catch(()=>announceCanvasAction('Clipboard unavailable.')); setItemMenu(null); }}>Copy image address</button>}
+            {item.sourceUrl && <button onClick={() => { void (navigator.clipboard?.writeText(item.sourceUrl)??Promise.reject(new Error("Clipboard unavailable"))).catch(()=>announceCanvasAction('Clipboard unavailable.')); setItemMenu(null); }}>Copy raw product link</button>}
           </div></details>
-          <button className="menu-danger" onClick={() => { selectedIds.length > 1 ? deleteMultiple() : removeItem(item.id); setItemMenu(null); }}>Delete</button>
+          </div></details>
+          <button className="menu-danger" onClick={() => { selectedIds.length > 1 ? deleteMultiple() : requestDeletion([item.id]); setItemMenu(null); }}>Delete</button>
         </div>;
       })()}
       {boardMenu && (() => {
         const outfit = board.outfits.find((candidate) => candidate.id === boardMenu.id);
         if (!outfit) return null;
-        return <div className="board-menu" role="group" aria-label="Board actions" style={floatingPosition(boardMenu.x, boardMenu.y, 250, 190)}>
-          <span>{outfit.name}</span>
-          <button onClick={() => { startOutfitRename(outfit); setBoardMenu(null); }}>Rename</button>
-          <button onClick={() => { openBudgetEditor(outfit); setBoardMenu(null); }}>{outfit.budget === null ? 'Set budget' : 'Set budget'}</button>
+        const defaults = resolveItemPresentation(outfit.presentation, outfit.presentation?.defaultItemPresentation);
+        const members=board.items.filter(item=>outfit.itemIds.includes(item.id));
+        const pricesVisible=members.length?members.some(item=>resolveItemPresentation(outfit.presentation,item.presentation).showPrice):defaults.showPrice;
+        const updateBoardLabels = (change: ItemPresentation) => setBoard((current) => ({
+          ...current,
+          outfits: current.outfits.map((candidate) => candidate.id === outfit.id ? { ...candidate, presentation: { ...candidate.presentation,
+            defaultItemPresentation: { ...candidate.presentation?.defaultItemPresentation, ...change } } } : candidate),
+          items: current.items.map((candidate) => outfit.itemIds.includes(candidate.id)
+            ? { ...candidate, presentation: { ...candidate.presentation, ...change } }
+            : candidate),
+        }));
+        return <div className="board-menu" role="group" aria-label="Board actions" style={floatingPosition(boardMenu.x, boardMenu.y, 200, 310)}>
+          {contextSheetGrip()}<span>{validSelectedBoardIds.length>1?`${validSelectedBoardIds.length} boards selected`:outfit.name}</span>
+          {board.locked?<button onClick={()=>setBoard(c=>({...c,locked:false}))}>Unlock canvas</button>:outfit.locked?<button onClick={()=>{updateOutfit(outfit.id,{locked:false});setBoardMenu(null);}}>Unlock board</button>:null}
+          {validSelectedBoardIds.length>1 && <button className="menu-danger" onClick={()=>{setBoardMenu(null);requestDeleteSelectedBoardsAndContents();}}>Delete selected boards</button>}
+          <details className="menu-advanced board-edit-menu"><summary>Edit</summary><div>
+            <button disabled={Boolean(outfit.locked||board.locked)} onClick={() => { setSelectedIds([]); setSelectedBoardElement(null); setActiveOutfitId(outfit.id); setInspectorTab('details'); setBoardMenu(null); }}>Edit board</button>
+            <button disabled={Boolean(outfit.locked||board.locked)} onClick={() => { updateBoardLabels({ showPrice: !pricesVisible }); setBoardMenu(null); }}>{pricesVisible ? 'Hide all prices' : 'Show all prices'}</button>
+          </div></details>
+          {!outfit.locked&&!board.locked&&<button onClick={() => { updateOutfit(outfit.id, { locked: true }); setBoardMenu(null); }}>Lock board</button>}
+          <button disabled={board.locked} onClick={()=>duplicateBoard(outfit)}>Duplicate board</button>
+          <button disabled={Boolean(outfit.locked||board.locked)} onClick={() => { updateBoardLabels({ showName: !defaults.showName }); setBoardMenu(null); }}>{defaults.showName ? 'Hide all names' : 'Show all names'}</button>
+          <button disabled={Boolean(outfit.locked||board.locked)} onClick={() => { startOutfitRename(outfit); setBoardMenu(null); }}>Rename</button>
+          <button disabled={Boolean(outfit.locked||board.locked)} onClick={() => { openBudgetEditor(outfit); setBoardMenu(null); }}>{outfit.budget === null ? 'Set budget' : 'Edit budget'}</button>
+          <details className="menu-advanced"><summary>More</summary><div>
+          <button disabled={Boolean(outfit.locked||board.locked)} onClick={() => { openPasteAt(boardMenu.x, boardMenu.y); setQuickAdd(q => q ? {...q, boardId:outfit.id} : q); }}>Add product here</button>
           <button onClick={() => { dissolveBoard(outfit.id); setBoardMenu(null); }}>Dissolve board, keep products</button>
-          <button className="menu-danger" onClick={() => { deleteBoardAndContents(outfit.id); setBoardMenu(null); }}>Delete board and products</button>
+          </div></details>
+          <button className="menu-danger" onClick={() => { deleteBoardAndContents(outfit.id); setBoardMenu(null); }}>Delete board</button>
         </div>;
       })()}
-      {selectionMenu && <div className="selection-menu" role="group" aria-label="Selected product actions" style={floatingPosition(selectionMenu.x, selectionMenu.y, 220, 280)}><span>{selectedIds.length} {selectedIds.length === 1 ? 'item' : 'items'} selected</span><button onClick={createBoardFromSelection}>Make board</button>{board.outfits.length > 0 && <label className="board-select"><select defaultValue="" onChange={(event) => { if (event.target.value) moveSelectedToBoard(event.target.value); }}><option value="" disabled>Move to board…</option>{board.outfits.map((outfit) => <option key={outfit.id} value={outfit.id}>{outfit.name}</option>)}</select></label>}<button onClick={duplicateSelected}>Duplicate {selectedIds.length === 1 ? 'item' : 'selected'}</button><button className="delete-selection" onClick={deleteMultiple}>{selectedIds.length > 1 ? 'Delete all items' : 'Delete this item'}</button></div>}
+      {selectionMenu && <div className="selection-menu" role="group" aria-label="Selected product actions" style={floatingPosition(selectionMenu.x, selectionMenu.y, 220, 370)}>
+        {contextSheetGrip()}<span>{selectedIds.length} products selected</span>
+        <div className="context-primary"><button disabled={board.locked||board.items.some(i=>selectedIds.includes(i.id)&&(i.locked||board.outfits.some(o=>o.locked&&o.itemIds.includes(i.id))))} onClick={()=>copySelection(selectedIds,true)}>Cut</button><button onClick={()=>copySelection(selectedIds)}>Copy</button></div>
+        {board.items.some(i=>selectedIds.includes(i.id)&&i.locked)&&<button onClick={()=>{const selected=new Set(selectedIds);setBoard(c=>({...c,items:c.items.map(i=>selected.has(i.id)?{...i,locked:false}:i)}));setSelectionMenu(null);}}>Unlock selected</button>}
+        <button disabled={Boolean(board.locked||board.outfits.some(o=>o.locked&&o.itemIds.some(id=>selectedIds.includes(id))))} onClick={createBoardFromSelection}>Make board</button>
+        {board.outfits.length > 0 && <label className="board-select"><select aria-label="Move selected products to a board" defaultValue="" disabled={Boolean(board.locked)} onChange={(event) => { if (event.target.value) moveSelectedToBoard(event.target.value); }}><option value="" disabled>Move to board…</option>{board.outfits.map((outfit) => <option key={outfit.id} value={outfit.id} disabled={Boolean(outfit.locked)}>{outfit.name}</option>)}</select></label>}
+        {selectedIds.some(id=>board.outfits.some(o=>o.itemIds.includes(id)))&&<button disabled={Boolean(board.locked||board.items.some(i=>selectedIds.includes(i.id)&&i.locked)||board.outfits.some(o=>o.locked&&o.itemIds.some(id=>selectedIds.includes(id))))} onClick={()=>{if(removeItemsFromBoards(selectedIds))setSelectionMenu(null);}}>Remove from board</button>}
+        <button onClick={() => { const selected = new Set(selectedIds); setBoard((current) => ({ ...current, items: current.items.map((item) => selected.has(item.id) ? { ...item, locked: true } : item) })); setSelectionMenu(null); }}>Lock selected</button>
+        <button disabled={Boolean(board.locked)} onClick={duplicateSelected}>Duplicate selected</button>
+        <button className="delete-selection" onClick={deleteMultiple}>Delete all selected items</button>
+        <button onClick={clearCanvasSelection}>Done</button>
+      </div>}
       {budgetEditorId && (() => {
         const outfit = board.outfits.find((candidate) => candidate.id === budgetEditorId);
         if (!outfit) return null;
@@ -4473,20 +5321,41 @@ export const App = () => {
           </div>
         </div>;
       })()}
-      {deletionRequest && <div className="modal-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setDeletionRequest(null); }}>
-        <section className="add-modal delete-confirmation" role="alertdialog" aria-modal="true" aria-labelledby="delete-confirmation-title" onMouseDown={(event) => event.stopPropagation()}>
-          <div className="modal-heading"><div><span className="eyebrow">CONFIRM DELETION</span><h2 id="delete-confirmation-title">{deletionRequest.boardIds ? 'Delete selected boards?' : deletionRequest.outfitId ? 'Delete board and items?' : 'Delete all selected items?'}</h2></div><button onClick={() => setDeletionRequest(null)} aria-label="Cancel deletion">×</button></div>
-          <p>{deletionRequest.boardIds ? `Choose what to do with ${deletionRequest.boardIds.length} selected ${deletionRequest.boardIds.length === 1 ? 'board' : 'boards'}.${deletionRequest.itemIds.length ? ` ${deletionRequest.itemIds.length} separately selected ${deletionRequest.itemIds.length === 1 ? 'product' : 'products'} will also be removed.` : ''}` : deletionRequest.outfitId ? `This will remove the board and its ${deletionRequest.itemIds.length} items from this canvas.` : 'This will remove the selected items from this canvas.'}</p>
-          {!deletionRequest.boardIds && <label className="switch-row"><input type="checkbox" checked={neverAskBulkDelete} onChange={(event) => setNeverAskBulkDelete(event.target.checked)} /> Never ask again</label>}
-          {deletionRequest.boardIds
-            ? <div className="delete-confirmation-actions board-delete-choices"><button onClick={() => setDeletionRequest(null)}>Cancel</button><button onClick={() => deleteBoardsKeepProducts(deletionRequest)}>Delete board(s), keep products</button><button className="confirm-delete" onClick={() => deleteBoardsAndSelectedProducts(deletionRequest)}>Delete board(s) and products</button></div>
-            : <div className="delete-confirmation-actions"><button onClick={() => setDeletionRequest(null)}>Cancel</button><button className="confirm-delete" onClick={() => {
-              if (neverAskBulkDelete) setUserSettings((settings) => ({ ...settings, skipBulkDeleteConfirmation: true }));
-              if (deletionRequest.outfitId) performDeletion(deletionRequest.itemIds, deletionRequest.outfitId);
-              else performDeletion(deletionRequest.itemIds);
-            }}>{deletionRequest.outfitId ? 'Delete board and items' : 'Delete all'}</button></div>}
-        </section>
-      </div>}
+      {deletionRequest && (() => {
+        const deletingBoards=Boolean(deletionRequest.outfitId||deletionRequest.boardIds?.length);
+        const targets=board.outfits.filter(o=>o.id===deletionRequest.outfitId||deletionRequest.boardIds?.includes(o.id));
+        const itemCount=new Set([...deletionRequest.itemIds,...targets.flatMap(o=>o.itemIds)]).size+targets.reduce((n,o)=>n+(o.elements?.length??0),0);
+        const confirm=()=>{
+          if(neverAskBulkDelete) setUserSettings(settings=>({...settings,...(deletingBoards?{skipBoardDeleteConfirmation:true}:{skipBulkDeleteConfirmation:true})}));
+          if(deletionRequest.boardIds) deleteBoardsAndSelectedProducts(deletionRequest);
+          else performDeletion(deletionRequest.itemIds,deletionRequest.outfitId);
+        };
+        return <div className="modal-backdrop" role="presentation" onPointerDown={event=>{if(event.target===event.currentTarget)setDeletionRequest(null);}}>
+          <section className="add-modal delete-confirmation" role="alertdialog" aria-modal="true" aria-labelledby="delete-confirmation-title" aria-describedby="delete-confirmation-description" onMouseDown={event=>event.stopPropagation()}>
+            <div className="modal-heading"><h2 id="delete-confirmation-title">{deletingBoards?(targets.length===1?'Are you sure you want to delete this board?':'Delete selected boards?'):'Delete selected items?'}</h2><button onClick={()=>setDeletionRequest(null)} aria-label="Cancel deletion">×</button></div>
+            <p id="delete-confirmation-description">{deletingBoards?(targets.length===1?'Deleting this board will permanently delete all items inside it.':'Deleting these boards will permanently delete all items inside them.'):'This will remove the selected items. Their boards will remain.'}</p>
+            {deletingBoards&&<p><strong>{targets.length===1?targets[0].name:`${targets.length} selected boards`}</strong> · {itemCount} {itemCount===1?'item':'items'}</p>}
+            <label className="switch-row"><input type="checkbox" checked={neverAskBulkDelete} onChange={event=>setNeverAskBulkDelete(event.target.checked)} /> Don't show this again</label>
+            <div className="delete-confirmation-actions"><button autoFocus onClick={()=>setDeletionRequest(null)}>Cancel</button><button className="confirm-delete" onClick={confirm}>{deletingBoards?'Delete board'+(targets.length===1?'':'s')+' and items':'Delete items'}</button></div>
+          </section>
+        </div>;
+      })()}
+      {externalLinkItemId && (() => {
+        const item = board.items.find((candidate) => candidate.id === externalLinkItemId);
+        const url = item ? productLink(item.sourceUrl) : '';
+        if (!item || !url) return null;
+        return <div className="modal-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setExternalLinkItemId(null); }}>
+          <section className="add-modal" role="alertdialog" aria-modal="true" aria-labelledby="external-link-title">
+            <div className="modal-heading"><div><span className="eyebrow">LEAVING CURA</span><h2 id="external-link-title">Open the product website?</h2></div><button type="button" onClick={() => setExternalLinkItemId(null)} aria-label="Cancel">×</button></div>
+            <p className="modal-note">“{item.title}” will open on an external retailer website.</p>
+            <label className="switch-row"><input type="checkbox" checked={neverAskExternalLink} onChange={(event) => setNeverAskExternalLink(event.target.checked)} /> Don’t ask again for any item</label>
+            <div className="delete-confirmation-actions"><button type="button" onClick={() => setExternalLinkItemId(null)}>Cancel</button><button type="button" className="submit-button" onClick={() => {
+              if (neverAskExternalLink) setUserSettings((settings) => ({ ...settings, skipExternalLinkConfirmation: true }));
+              setExternalLinkItemId(null); window.open(url, '_blank', 'noopener,noreferrer');
+            }}>Open website</button></div>
+          </section>
+        </div>;
+      })()}
       {imagePicker && <div className="modal-backdrop match-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setImagePicker(null); }}>
         <section className="match-picker" role="dialog" aria-modal="true" aria-label="Product image picker" tabIndex={-1}>
           <div className="modal-heading"><div><span className="eyebrow">PRODUCT GALLERY</span><h2>Choose the image.</h2></div><button onClick={() => setImagePicker(null)}>×</button></div>

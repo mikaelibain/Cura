@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const [app, styles, matrix] = await Promise.all([
   readFile(new URL('../src/App.tsx', import.meta.url), 'utf8'),
   readFile(new URL('../src/styles.css', import.meta.url), 'utf8'),
-  readFile(new URL('../scratch/ux-matrix.mjs', import.meta.url), 'utf8'),
+  readFile(new URL('../scripts/qa/ux-matrix.mjs', import.meta.url), 'utf8'),
 ]);
 
 test('canvas objects expose one roving Tab stop and keyboard selection, editing, deletion, and nudging', () => {

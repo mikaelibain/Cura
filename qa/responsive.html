@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cura v57 responsive QA</title>
+<style>
+body{font:14px system-ui;color:#16231e;background:#f4f7f6;margin:12px}h1{font-size:21px;margin:0 0 8px}button{padding:8px 10px;cursor:pointer}header{max-width:900px}#results {display:block;white-space:pre-wrap;background:white;padding:10px;max-width:1000px;max-height:170px;overflow:auto}#frame{display:block;border:1px solid #526459;background:white;box-sizing:content-box}#state{font-weight:700}label{display:inline-flex;gap:5px;align-items:center}
+</style></head><body>
+<header><h1>Cura v57 test harness — isolated fixture</h1><div>Actual application inside a resizable same-origin iframe. No edits to saved user data; viewport simulation, not mobile Safari.</div>
+<button id="run">Run viewport matrix</button> <button id="phone">iPhone 12 390 × 844</button> <button id="landscape">Landscape 844 × 390</button> <button id="desktop">Desktop 1050 × 650</button> <button id="reload">Reset fixture</button> <button id="resizeFixture">Load resize fixture</button> <button id="inspectModel">Inspect test model</button> <button id="collapse">Show/hide results</button>
+<span id="state">Ready</span></header><pre id="results"></pre><iframe id="frame" title="Cura QA fixture" src="/qa/fixture.html" width="1050" height="650"></iframe>
+<script>
+const frame=document.querySelector('#frame'), status=document.querySelector('#state'), results=document.querySelector('#results');
+const sizes=[[280,653],[320,568],[360,640],[375,667],[390,844],[430,932],[487,800],[713,805],[760,660],[767,660],[768,1024],[820,1180],[844,390],[667,375],[1024,768],[1100,750],[1180,820],[1280,650],[1440,900],[1920,1080],[2560,1440],[480,300]];
+const pause=(ms=380)=>new Promise(r=>setTimeout(r,ms));
+const select=s=>frame.contentDocument.querySelector(s);
+function resize(w,h){frame.width=w;frame.height=h;status.textContent=w+' × '+h}
+function rect(e){if(!e)return null;const r=e.getBoundingClientRect();return {x:Math.round(r.x*10)/10,y:Math.round(r.y*10)/10,w:Math.round(r.width*10)/10,h:Math.round(r.height*10)/10,right:Math.round(r.right*10)/10,bottom:Math.round(r.bottom*10)/10}}
+const shown=e=>{if(!e)return false;const r=e.getBoundingClientRect(), c=frame.contentWindow.getComputedStyle(e);return r.width>0&&r.height>0&&c.visibility!=='hidden'&&c.display!=='none'};
+function inFrame(e){const r=rect(e),d=frame.contentDocument.documentElement;return shown(e)&&r.x>=-1&&r.y>=-1&&r.right<=d.clientWidth+1&&r.bottom<=d.clientHeight+1}
+function dataGeometry(){const data=frame.contentWindow.qaFixture.current();return JSON.stringify({items:data.items.map(({id,x,y,scale,locked})=>({id,x,y,scale,locked})),outfits:data.outfits.map(({id,customLeft,customTop,customWidth,customHeight,elements,itemIds})=>({id,customLeft,customTop,customWidth,customHeight,elements,itemIds})),sections:data.sections,canvasSize:data.canvasSize})}
+async function click(s){const e=select(s);if(!shown(e))return false;e.click();await pause();return true}
+function check(name,ok,detail){return {check:name,status:ok?'PASS':'FAIL',detail}}
+async function inspect(w,h,baseline){
+  resize(w,h);await pause(170);
+  const d=frame.contentDocument, root=d.documentElement, out=[];
+  const toolbar=select('.canvas-toolbar'), topbar=select('.topbar'), board=select('.board');
+  out.push(check('root horizontal overflow',root.scrollWidth<=root.clientWidth+1,{client:root.clientWidth,scroll:root.scrollWidth}));
+  out.push(check('toolbar in viewport',inFrame(toolbar),rect(toolbar)));
+  out.push(check('header in viewport',inFrame(topbar),rect(topbar)));
+  const principal=[...d.querySelectorAll('.canvas-toolbar > button,.settings-icon-button')].filter(shown);
+  const tiny=principal.filter(e=>{const r=e.getBoundingClientRect();return r.width<43.5||r.height<43.5}).map(e=>[e.textContent.trim()||e.getAttribute('aria-label'),rect(e)]);
+  out.push(check('principal targets ≥44×44 CSS px',tiny.length===0,tiny));
+  const settings=select('.settings-icon-button');
+  out.push(check('settings gear reachable',inFrame(settings),rect(settings)));
+  if(await click('.settings-icon-button')){
+   let modal=select('.settings-modal');out.push(check('settings surface fits',inFrame(modal),rect(modal)));let close=[...modal.querySelectorAll('button')].find(e=>e.getAttribute('aria-label')==='Close settings'||e.textContent.trim()==='×');if(close){close.click();await pause()}
+  }else out.push(check('settings surface fits',false,'Settings action inaccessible'));
+  // Open via the actual visible Add control; check whichever surface it selects.
+  if(await click('.canvas-toolbar .canvas-add')){
+   const panel=select('.quick-add')||select('.add-product-modal')||select('.add-modal');out.push(check('add/paste surface fits',inFrame(panel),rect(panel)));
+   if(panel){const input=panel.querySelector('input');out.push(check('link input within surface',input&&inFrame(input),rect(input)));const close=panel.querySelector('[aria-label="Close paste panel"],[aria-label="Close add product"]');if(close){close.click();await pause()}}
+  }else out.push(check('add/paste surface fits',false,'Add action inaccessible'));
+  out.push(check('saved geometry unchanged after resize',dataGeometry()===baseline,'items, locks, frames, sections and page'));
+  return {width:w,height:h,layout:select('.app-shell')?.getAttribute('data-layout-state'),checks:out};
+}
+document.querySelector('#run').onclick=async function(){this.disabled=true;const arr=[];try{if(!select('.board'))await pause(1000);const base=dataGeometry();for(const [w,h] of sizes){try{arr.push(await inspect(w,h,base))}catch(e){arr.push({width:w,height:h,checks:[check('harness execution',false,String(e))]})}results.textContent=JSON.stringify({completed:arr.length,total:sizes.length,pass:arr.flatMap(r=>r.checks).filter(c=>c.status==='PASS').length,fail:arr.flatMap(r=>r.checks).filter(c=>c.status==='FAIL').length,rows:arr,errors:frame.contentWindow.qaFixture.errors},null,2)}status.textContent='Matrix complete';resize(390,844);status.textContent='Matrix complete — 390×844 fixture';}finally{this.disabled=false}};
+document.querySelector('#phone').onclick=()=>resize(390,844);document.querySelector('#landscape').onclick=()=>resize(844,390);document.querySelector('#desktop').onclick=()=>resize(1050,650);
+document.querySelector('#resizeFixture').onclick=()=>{resize(1050,720);frame.src='/qa/fixture.html?resize=1&reload='+Date.now();status.textContent='Resize fixture'};
+document.querySelector('#inspectModel').onclick=()=>{results.hidden=false;results.textContent=JSON.stringify({geometry:JSON.parse(dataGeometry()),errors:frame.contentWindow.qaFixture.errors},null,2)};
+document.querySelector('#collapse').onclick=()=>{results.hidden=!results.hidden};
+document.querySelector('#reload').onclick=()=>{frame.src='/qa/fixture.html?reload='+Date.now();results.textContent='';status.textContent='Resetting'};
+</script></body></html>

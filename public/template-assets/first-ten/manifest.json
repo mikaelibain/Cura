@@ -1,0 +1,1710 @@
+{
+  "T1": {
+    "source": "sheets/T1.png",
+    "size": [
+      356,
+      603
+    ],
+    "products": [
+      {
+        "label": "Fino hair mask",
+        "file": "product-01.png",
+        "sourceRect": [
+          14,
+          20,
+          92,
+          80
+        ]
+      },
+      {
+        "label": "Pink gua sha",
+        "file": "product-02.png",
+        "sourceRect": [
+          115,
+          20,
+          100,
+          92
+        ]
+      },
+      {
+        "label": "Dry brush",
+        "file": "product-03.png",
+        "sourceRect": [
+          212,
+          0,
+          79,
+          83
+        ]
+      },
+      {
+        "label": "L\u2019Occitane hand cream",
+        "file": "product-04.png",
+        "sourceRect": [
+          296,
+          3,
+          45,
+          128
+        ]
+      },
+      {
+        "label": "L\u2019Occitane hand balm",
+        "file": "product-05.png",
+        "sourceRect": [
+          129,
+          94,
+          51,
+          149
+        ]
+      },
+      {
+        "label": "Pink facial device",
+        "file": "product-06.png",
+        "sourceRect": [
+          238,
+          97,
+          31,
+          158
+        ]
+      },
+      {
+        "label": "Vitamasks lip mask",
+        "file": "product-07.png",
+        "sourceRect": [
+          26,
+          116,
+          83,
+          102
+        ]
+      },
+      {
+        "label": "Pink lip treatment",
+        "file": "product-08.png",
+        "sourceRect": [
+          196,
+          134,
+          31,
+          123
+        ]
+      },
+      {
+        "label": "Lemme Glow gummies",
+        "file": "product-09.png",
+        "sourceRect": [
+          289,
+          148,
+          52,
+          99
+        ]
+      },
+      {
+        "label": "LED hairbrush",
+        "file": "product-10.png",
+        "sourceRect": [
+          14,
+          229,
+          58,
+          146
+        ]
+      },
+      {
+        "label": "Deodorant",
+        "file": "product-11.png",
+        "sourceRect": [
+          285,
+          265,
+          48,
+          99
+        ]
+      },
+      {
+        "label": "Heated foot mat",
+        "file": "product-12.png",
+        "sourceRect": [
+          4,
+          375,
+          139,
+          98
+        ]
+      },
+      {
+        "label": "Pink satin bonnet",
+        "file": "product-13.png",
+        "sourceRect": [
+          153,
+          353,
+          102,
+          104
+        ]
+      },
+      {
+        "label": "Pink eye patches",
+        "file": "product-14.png",
+        "sourceRect": [
+          264,
+          395,
+          89,
+          81
+        ]
+      },
+      {
+        "label": "Hand cream",
+        "file": "product-15.png",
+        "sourceRect": [
+          134,
+          441,
+          49,
+          152
+        ]
+      },
+      {
+        "label": "Eye-care set",
+        "file": "product-16.png",
+        "sourceRect": [
+          14,
+          484,
+          51,
+          119
+        ]
+      },
+      {
+        "label": "Ice roller",
+        "file": "product-17.png",
+        "sourceRect": [
+          72,
+          512,
+          54,
+          91
+        ]
+      },
+      {
+        "label": "Biodance sheet masks",
+        "file": "product-18.png",
+        "sourceRect": [
+          191,
+          497,
+          165,
+          104
+        ]
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif"
+    ]
+  },
+  "T2": {
+    "source": "sheets/T2.png",
+    "size": [
+      447,
+      558
+    ],
+    "products": [
+      {
+        "label": "Dry brush",
+        "file": "product-01.png",
+        "sourceRect": [
+          19,
+          56,
+          92,
+          98
+        ]
+      },
+      {
+        "label": "Tree Hut Coconut Lime Shea Sugar Scrub",
+        "file": "product-02.png",
+        "sourceRect": [
+          157,
+          84,
+          98,
+          66
+        ]
+      },
+      {
+        "label": "Exfoliating gloves",
+        "file": "product-03.png",
+        "sourceRect": [
+          292,
+          56,
+          78,
+          87
+        ]
+      },
+      {
+        "label": "St Ives body scrub",
+        "file": "product-04.png",
+        "sourceRect": [
+          326,
+          102,
+          58,
+          51
+        ]
+      },
+      {
+        "label": "Body wash pump",
+        "file": "product-05.png",
+        "sourceRect": [
+          387,
+          57,
+          36,
+          95
+        ]
+      },
+      {
+        "label": "Dove body wash",
+        "file": "product-06.png",
+        "sourceRect": [
+          36,
+          179,
+          55,
+          107
+        ]
+      },
+      {
+        "label": "The Ordinary glycolic acid",
+        "file": "product-07.png",
+        "sourceRect": [
+          187,
+          181,
+          42,
+          104
+        ]
+      },
+      {
+        "label": "Nivea body lotion",
+        "file": "product-08.png",
+        "sourceRect": [
+          346,
+          181,
+          48,
+          104
+        ]
+      },
+      {
+        "label": "Bio-Oil",
+        "file": "product-09.png",
+        "sourceRect": [
+          18,
+          339,
+          25,
+          64
+        ]
+      },
+      {
+        "label": "Sol de Janeiro 68 mist",
+        "file": "product-10.png",
+        "sourceRect": [
+          43,
+          316,
+          24,
+          86
+        ]
+      },
+      {
+        "label": "Clarins body oil",
+        "file": "product-11.png",
+        "sourceRect": [
+          72,
+          332,
+          33,
+          70
+        ]
+      },
+      {
+        "label": "Body oil",
+        "file": "product-12.png",
+        "sourceRect": [
+          107,
+          336,
+          27,
+          66
+        ]
+      },
+      {
+        "label": "Razor",
+        "file": "product-13.png",
+        "sourceRect": [
+          180,
+          328,
+          32,
+          73
+        ]
+      },
+      {
+        "label": "Veet hair removal cream",
+        "file": "product-14.png",
+        "sourceRect": [
+          208,
+          316,
+          54,
+          86
+        ]
+      },
+      {
+        "label": "Exfoliating mitt",
+        "file": "product-15.png",
+        "sourceRect": [
+          305,
+          317,
+          59,
+          81
+        ]
+      },
+      {
+        "label": "Pink body brush",
+        "file": "product-16.png",
+        "sourceRect": [
+          370,
+          316,
+          50,
+          48
+        ]
+      },
+      {
+        "label": "Spa headband",
+        "file": "product-17.png",
+        "sourceRect": [
+          354,
+          363,
+          76,
+          39
+        ]
+      },
+      {
+        "label": "Jo Malone fragrance",
+        "file": "product-18.png",
+        "sourceRect": [
+          18,
+          452,
+          31,
+          75
+        ]
+      },
+      {
+        "label": "Miss Dior fragrance",
+        "file": "product-19.png",
+        "sourceRect": [
+          50,
+          465,
+          41,
+          63
+        ]
+      },
+      {
+        "label": "Red perfume",
+        "file": "product-20.png",
+        "sourceRect": [
+          91,
+          484,
+          22,
+          45
+        ]
+      },
+      {
+        "label": "Travel fragrance",
+        "file": "product-21.png",
+        "sourceRect": [
+          113,
+          469,
+          18,
+          61
+        ]
+      },
+      {
+        "label": "Pink fragrance mist",
+        "file": "product-22.png",
+        "sourceRect": [
+          176,
+          437,
+          34,
+          93
+        ]
+      },
+      {
+        "label": "Eos body mist",
+        "file": "product-23.png",
+        "sourceRect": [
+          210,
+          428,
+          38,
+          103
+        ]
+      },
+      {
+        "label": "Sol de Janeiro 40 mist",
+        "file": "product-24.png",
+        "sourceRect": [
+          251,
+          463,
+          24,
+          66
+        ]
+      },
+      {
+        "label": "YSL Libre fragrance",
+        "file": "product-25.png",
+        "sourceRect": [
+          324,
+          446,
+          61,
+          84
+        ]
+      },
+      {
+        "label": "Kayali fragrance",
+        "file": "product-26.png",
+        "sourceRect": [
+          385,
+          466,
+          30,
+          63
+        ]
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif"
+    ]
+  },
+  "T3": {
+    "source": "sheets/T3.png",
+    "size": [
+      447,
+      558
+    ],
+    "products": [
+      {
+        "label": "tgin Argan Oil",
+        "file": "product-01.png",
+        "sourceRect": [
+          42,
+          51,
+          34,
+          109
+        ]
+      },
+      {
+        "label": "Mielle Rosemary Mint Oil",
+        "file": "product-02.png",
+        "sourceRect": [
+          89,
+          59,
+          35,
+          103
+        ]
+      },
+      {
+        "label": "African Pride pre-shampoo",
+        "file": "product-03.png",
+        "sourceRect": [
+          178,
+          92,
+          78,
+          70
+        ]
+      },
+      {
+        "label": "Mielle strengthening shampoo",
+        "file": "product-04.png",
+        "sourceRect": [
+          313,
+          59,
+          45,
+          103
+        ]
+      },
+      {
+        "label": "SheaMoisture strengthening shampoo",
+        "file": "product-05.png",
+        "sourceRect": [
+          362,
+          58,
+          48,
+          105
+        ]
+      },
+      {
+        "label": "Mielle conditioner",
+        "file": "product-06.png",
+        "sourceRect": [
+          35,
+          194,
+          46,
+          95
+        ]
+      },
+      {
+        "label": "tgin conditioner",
+        "file": "product-07.png",
+        "sourceRect": [
+          86,
+          197,
+          45,
+          92
+        ]
+      },
+      {
+        "label": "SheaMoisture hair masque",
+        "file": "product-08.png",
+        "sourceRect": [
+          175,
+          220,
+          85,
+          69
+        ]
+      },
+      {
+        "label": "Mielle detangling conditioner",
+        "file": "product-09.png",
+        "sourceRect": [
+          317,
+          194,
+          42,
+          97
+        ]
+      },
+      {
+        "label": "Cantu detangling cream",
+        "file": "product-10.png",
+        "sourceRect": [
+          364,
+          194,
+          42,
+          95
+        ]
+      },
+      {
+        "label": "SheaMoisture leave-in",
+        "file": "product-11.png",
+        "sourceRect": [
+          42,
+          318,
+          40,
+          86
+        ]
+      },
+      {
+        "label": "Camille Rose Curl Love",
+        "file": "product-12.png",
+        "sourceRect": [
+          93,
+          319,
+          30,
+          84
+        ]
+      },
+      {
+        "label": "Cantu curling cream",
+        "file": "product-13.png",
+        "sourceRect": [
+          160,
+          346,
+          60,
+          58
+        ]
+      },
+      {
+        "label": "tgin curl cream",
+        "file": "product-14.png",
+        "sourceRect": [
+          224,
+          348,
+          58,
+          55
+        ]
+      },
+      {
+        "label": "Wide-tooth comb",
+        "file": "product-15.png",
+        "sourceRect": [
+          315,
+          327,
+          35,
+          78
+        ]
+      },
+      {
+        "label": "Black satin bonnet",
+        "file": "product-16.png",
+        "sourceRect": [
+          353,
+          335,
+          75,
+          66
+        ]
+      },
+      {
+        "label": "Mielle curl mousse",
+        "file": "product-17.png",
+        "sourceRect": [
+          43,
+          432,
+          30,
+          97
+        ]
+      },
+      {
+        "label": "The Doux Mousse Def",
+        "file": "product-18.png",
+        "sourceRect": [
+          87,
+          432,
+          29,
+          97
+        ]
+      },
+      {
+        "label": "Eco Styler gel",
+        "file": "product-19.png",
+        "sourceRect": [
+          153,
+          455,
+          67,
+          72
+        ]
+      },
+      {
+        "label": "Curlsmith styling gel",
+        "file": "product-20.png",
+        "sourceRect": [
+          220,
+          473,
+          53,
+          53
+        ]
+      },
+      {
+        "label": "Mielle night-care oil",
+        "file": "product-21.png",
+        "sourceRect": [
+          309,
+          431,
+          43,
+          96
+        ]
+      },
+      {
+        "label": "Pink satin bonnet",
+        "file": "product-22.png",
+        "sourceRect": [
+          352,
+          451,
+          76,
+          73
+        ]
+      }
+    ],
+    "fontMatches": [
+      "CuraCaveat, cursive"
+    ]
+  },
+  "T4": {
+    "source": "sheets/T4.png",
+    "size": [
+      447,
+      558
+    ],
+    "products": [
+      {
+        "label": "Oura ring",
+        "file": "product-01.png",
+        "sourceRect": [
+          62,
+          121,
+          82,
+          68
+        ]
+      },
+      {
+        "label": "Scalp device",
+        "file": "product-02.png",
+        "sourceRect": [
+          177,
+          117,
+          60,
+          145
+        ]
+      },
+      {
+        "label": "Microneedling roller",
+        "file": "product-03.png",
+        "sourceRect": [
+          253,
+          132,
+          35,
+          133
+        ]
+      },
+      {
+        "label": "Hairbrush",
+        "file": "product-04.png",
+        "sourceRect": [
+          320,
+          97,
+          71,
+          200
+        ]
+      },
+      {
+        "label": "Facial roller",
+        "file": "product-05.png",
+        "sourceRect": [
+          51,
+          220,
+          53,
+          101
+        ]
+      },
+      {
+        "label": "Gua-sha",
+        "file": "product-06.png",
+        "sourceRect": [
+          98,
+          242,
+          64,
+          82
+        ]
+      },
+      {
+        "label": "Medicube facial tool",
+        "file": "product-07.png",
+        "sourceRect": [
+          83,
+          346,
+          34,
+          147
+        ]
+      },
+      {
+        "label": "Styling wand set",
+        "file": "product-08.png",
+        "sourceRect": [
+          184,
+          319,
+          84,
+          171
+        ]
+      },
+      {
+        "label": "CurrentBody LED mask",
+        "file": "product-09.png",
+        "sourceRect": [
+          286,
+          342,
+          109,
+          133
+        ]
+      }
+    ],
+    "fontMatches": [
+      "CuraBodoni, serif",
+      "CuraDM Sans, Arial, sans-serif",
+      "CuraSerif, Georgia, serif"
+    ]
+  },
+  "T5": {
+    "source": "sheets/T5.png",
+    "size": [
+      447,
+      558
+    ],
+    "products": [
+      {
+        "label": "mixsoon cleansing oil",
+        "file": "product-01.png",
+        "sourceRect": [
+          33,
+          61,
+          42,
+          110
+        ]
+      },
+      {
+        "label": "haruharu cleansing oil",
+        "file": "product-02.png",
+        "sourceRect": [
+          84,
+          63,
+          39,
+          107
+        ]
+      },
+      {
+        "label": "COSRX gel cleanser",
+        "file": "product-03.png",
+        "sourceRect": [
+          164,
+          65,
+          53,
+          106
+        ]
+      },
+      {
+        "label": "Anua cleansing foam",
+        "file": "product-04.png",
+        "sourceRect": [
+          224,
+          66,
+          54,
+          105
+        ]
+      },
+      {
+        "label": "COSRX exfoliating toner",
+        "file": "product-05.png",
+        "sourceRect": [
+          325,
+          61,
+          36,
+          108
+        ]
+      },
+      {
+        "label": "Anua BHA toner",
+        "file": "product-06.png",
+        "sourceRect": [
+          374,
+          64,
+          39,
+          106
+        ]
+      },
+      {
+        "label": "TIRTIR Milk Skin Toner",
+        "file": "product-07.png",
+        "sourceRect": [
+          34,
+          197,
+          36,
+          107
+        ]
+      },
+      {
+        "label": "Laneige Cream Skin",
+        "file": "product-08.png",
+        "sourceRect": [
+          81,
+          199,
+          43,
+          105
+        ]
+      },
+      {
+        "label": "SK-II essence",
+        "file": "product-09.png",
+        "sourceRect": [
+          176,
+          197,
+          41,
+          107
+        ]
+      },
+      {
+        "label": "mixsoon Bean Essence",
+        "file": "product-10.png",
+        "sourceRect": [
+          231,
+          200,
+          40,
+          104
+        ]
+      },
+      {
+        "label": "Torriden Dive In serum",
+        "file": "product-11.png",
+        "sourceRect": [
+          321,
+          199,
+          43,
+          105
+        ]
+      },
+      {
+        "label": "COSRX Vitamin C serum",
+        "file": "product-12.png",
+        "sourceRect": [
+          378,
+          199,
+          40,
+          106
+        ]
+      },
+      {
+        "label": "Sheet mask duo",
+        "file": "product-13.png",
+        "sourceRect": [
+          17,
+          330,
+          123,
+          89
+        ]
+      },
+      {
+        "label": "Beauty of Joseon eye serum",
+        "file": "product-14.png",
+        "sourceRect": [
+          173,
+          326,
+          36,
+          94
+        ]
+      },
+      {
+        "label": "Laneige lip mask",
+        "file": "product-15.png",
+        "sourceRect": [
+          210,
+          368,
+          59,
+          52
+        ]
+      },
+      {
+        "label": "Etude SoonJung cream",
+        "file": "product-16.png",
+        "sourceRect": [
+          298,
+          356,
+          66,
+          64
+        ]
+      },
+      {
+        "label": "ISOI Cica Cream",
+        "file": "product-17.png",
+        "sourceRect": [
+          370,
+          356,
+          63,
+          63
+        ]
+      },
+      {
+        "label": "Round Lab sunscreen",
+        "file": "product-18.png",
+        "sourceRect": [
+          164,
+          441,
+          50,
+          83
+        ]
+      },
+      {
+        "label": "Beauty of Joseon sunscreen",
+        "file": "product-19.png",
+        "sourceRect": [
+          223,
+          441,
+          53,
+          84
+        ]
+      }
+    ],
+    "fontMatches": [
+      "CuraDM Sans, Arial, sans-serif"
+    ]
+  },
+  "T6": {
+    "source": "sheets/T6.png",
+    "size": [
+      447,
+      558
+    ],
+    "products": [
+      {
+        "label": "Floral mug",
+        "file": "product-01.png",
+        "sourceRect": [
+          36,
+          62,
+          77,
+          64
+        ]
+      },
+      {
+        "label": "Fuzzy socks",
+        "file": "product-02.png",
+        "sourceRect": [
+          135,
+          60,
+          70,
+          68
+        ]
+      },
+      {
+        "label": "Plush keychain set",
+        "file": "product-03.png",
+        "sourceRect": [
+          225,
+          57,
+          93,
+          71
+        ]
+      },
+      {
+        "label": "Miss Dior perfume",
+        "file": "product-04.png",
+        "sourceRect": [
+          355,
+          51,
+          40,
+          77
+        ]
+      },
+      {
+        "label": "If He Had Been With Me book",
+        "file": "product-05.png",
+        "sourceRect": [
+          38,
+          148,
+          61,
+          79
+        ]
+      },
+      {
+        "label": "Leather headphone case",
+        "file": "product-06.png",
+        "sourceRect": [
+          134,
+          159,
+          74,
+          57
+        ]
+      },
+      {
+        "label": "Knit top",
+        "file": "product-07.png",
+        "sourceRect": [
+          241,
+          146,
+          61,
+          79
+        ]
+      },
+      {
+        "label": "Floral tote bag",
+        "file": "product-08.png",
+        "sourceRect": [
+          340,
+          143,
+          69,
+          84
+        ]
+      },
+      {
+        "label": "Plaid scarf",
+        "file": "product-09.png",
+        "sourceRect": [
+          37,
+          245,
+          77,
+          73
+        ]
+      },
+      {
+        "label": "Ballet flats",
+        "file": "product-10.png",
+        "sourceRect": [
+          141,
+          244,
+          55,
+          64
+        ]
+      },
+      {
+        "label": "Instant camera",
+        "file": "product-11.png",
+        "sourceRect": [
+          343,
+          245,
+          61,
+          63
+        ]
+      },
+      {
+        "label": "Gisou hair mask",
+        "file": "product-12.png",
+        "sourceRect": [
+          32,
+          328,
+          72,
+          49
+        ]
+      },
+      {
+        "label": "Slippers",
+        "file": "product-13.png",
+        "sourceRect": [
+          129,
+          326,
+          86,
+          52
+        ]
+      },
+      {
+        "label": "Sunglasses",
+        "file": "product-14.png",
+        "sourceRect": [
+          228,
+          340,
+          90,
+          30
+        ]
+      },
+      {
+        "label": "Makeup bag",
+        "file": "product-15.png",
+        "sourceRect": [
+          337,
+          325,
+          85,
+          52
+        ]
+      },
+      {
+        "label": "Compact mirror",
+        "file": "product-16.png",
+        "sourceRect": [
+          38,
+          396,
+          60,
+          54
+        ]
+      },
+      {
+        "label": "Cardigan",
+        "file": "product-17.png",
+        "sourceRect": [
+          125,
+          393,
+          88,
+          63
+        ]
+      },
+      {
+        "label": "Rhode lip treatment",
+        "file": "product-18.png",
+        "sourceRect": [
+          232,
+          409,
+          86,
+          25
+        ]
+      },
+      {
+        "label": "Neom candle",
+        "file": "product-19.png",
+        "sourceRect": [
+          352,
+          396,
+          56,
+          54
+        ]
+      },
+      {
+        "label": "Essie nail polish",
+        "file": "product-20.png",
+        "sourceRect": [
+          49,
+          466,
+          38,
+          66
+        ]
+      },
+      {
+        "label": "Satin bonnet",
+        "file": "product-21.png",
+        "sourceRect": [
+          128,
+          469,
+          83,
+          59
+        ]
+      },
+      {
+        "label": "Floral notebook",
+        "file": "product-22.png",
+        "sourceRect": [
+          239,
+          463,
+          66,
+          68
+        ]
+      },
+      {
+        "label": "Wooden hairbrush",
+        "file": "product-23.png",
+        "sourceRect": [
+          337,
+          465,
+          69,
+          69
+        ]
+      },
+      {
+        "label": "Silver earrings",
+        "file": "product-24.png",
+        "sourceRect": [
+          241,
+          256,
+          64,
+          40
+        ]
+      }
+    ],
+    "fontMatches": [
+      "CuraSerif, Georgia, serif"
+    ]
+  },
+  "T7": {
+    "source": "sheets/T7.png",
+    "size": [
+      370,
+      674
+    ],
+    "products": [
+      {
+        "label": "iRestore LED face mask",
+        "file": "product-01.png",
+        "sourceRect": [
+          92,
+          65,
+          81,
+          102
+        ]
+      },
+      {
+        "label": "Scalp massager",
+        "file": "product-02.png",
+        "sourceRect": [
+          287,
+          66,
+          80,
+          69
+        ]
+      },
+      {
+        "label": "Laneige lip mask",
+        "file": "product-03.png",
+        "sourceRect": [
+          4,
+          85,
+          53,
+          61
+        ]
+      },
+      {
+        "label": "Eye patches",
+        "file": "product-04.png",
+        "sourceRect": [
+          202,
+          73,
+          66,
+          65
+        ]
+      },
+      {
+        "label": "Body scrub",
+        "file": "product-05.png",
+        "sourceRect": [
+          19,
+          165,
+          45,
+          103
+        ]
+      },
+      {
+        "label": "CryoGlow LED face mask",
+        "file": "product-06.png",
+        "sourceRect": [
+          272,
+          167,
+          84,
+          122
+        ]
+      },
+      {
+        "label": "Silk bonnet",
+        "file": "product-07.png",
+        "sourceRect": [
+          81,
+          191,
+          51,
+          83
+        ]
+      },
+      {
+        "label": "Silk pillowcase",
+        "file": "product-08.png",
+        "sourceRect": [
+          145,
+          187,
+          107,
+          67
+        ]
+      },
+      {
+        "label": "Body oil",
+        "file": "product-09.png",
+        "sourceRect": [
+          312,
+          273,
+          41,
+          127
+        ]
+      },
+      {
+        "label": "Glow drops",
+        "file": "product-10.png",
+        "sourceRect": [
+          13,
+          315,
+          85,
+          122
+        ]
+      },
+      {
+        "label": "Neck and chest LED mask",
+        "file": "product-11.png",
+        "sourceRect": [
+          120,
+          366,
+          90,
+          107
+        ]
+      },
+      {
+        "label": "Retinol",
+        "file": "product-12.png",
+        "sourceRect": [
+          237,
+          354,
+          38,
+          132
+        ]
+      },
+      {
+        "label": "Body butter",
+        "file": "product-13.png",
+        "sourceRect": [
+          296,
+          424,
+          66,
+          55
+        ]
+      },
+      {
+        "label": "Gua sha device",
+        "file": "product-14.png",
+        "sourceRect": [
+          19,
+          482,
+          79,
+          59
+        ]
+      },
+      {
+        "label": "Dry brush",
+        "file": "product-15.png",
+        "sourceRect": [
+          93,
+          526,
+          57,
+          82
+        ]
+      },
+      {
+        "label": "Dr Jart face mask",
+        "file": "product-16.png",
+        "sourceRect": [
+          168,
+          518,
+          82,
+          99
+        ]
+      },
+      {
+        "label": "Face roller",
+        "file": "product-17.png",
+        "sourceRect": [
+          278,
+          517,
+          53,
+          117
+        ]
+      },
+      {
+        "label": "Perfume",
+        "file": "product-18.png",
+        "sourceRect": [
+          17,
+          566,
+          56,
+          74
+        ]
+      }
+    ],
+    "fontMatches": [
+      "Arial, sans-serif",
+      "CuraBodoni, serif",
+      "CuraDM Sans, Arial, sans-serif"
+    ]
+  },
+  "T8": {
+    "source": "sheets/T8.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Phone case",
+        "file": "product-01.png",
+        "sourceRect": [
+          64,
+          202,
+          59,
+          95
+        ]
+      },
+      {
+        "label": "Iced coffee",
+        "file": "product-02.png",
+        "sourceRect": [
+          168,
+          191,
+          83,
+          110
+        ]
+      },
+      {
+        "label": "Emi Jay hair clip",
+        "file": "product-03.png",
+        "sourceRect": [
+          283,
+          182,
+          97,
+          68
+        ]
+      },
+      {
+        "label": "Naturium lip balm",
+        "file": "product-04.png",
+        "sourceRect": [
+          79,
+          321,
+          33,
+          111
+        ]
+      },
+      {
+        "label": "Brown shoulder bag",
+        "file": "product-05.png",
+        "sourceRect": [
+          193,
+          319,
+          81,
+          133
+        ]
+      },
+      {
+        "label": "K\u00e9rastase hair serum",
+        "file": "product-06.png",
+        "sourceRect": [
+          319,
+          274,
+          44,
+          142
+        ]
+      }
+    ],
+    "fontMatches": [
+      "Arial, sans-serif",
+      "CuraPinkSerif, serif"
+    ]
+  },
+  "T9": {
+    "source": "sheets/T9.png",
+    "size": [
+      408,
+      612
+    ],
+    "products": [
+      {
+        "label": "Amber earrings",
+        "file": "product-01.png",
+        "sourceRect": [
+          73,
+          159,
+          33,
+          46
+        ]
+      },
+      {
+        "label": "Gold ring",
+        "file": "product-02.png",
+        "sourceRect": [
+          79,
+          213,
+          26,
+          22
+        ]
+      },
+      {
+        "label": "Brown blouse",
+        "file": "product-03.png",
+        "sourceRect": [
+          156,
+          145,
+          97,
+          99
+        ]
+      },
+      {
+        "label": "Iced coffee",
+        "file": "product-04.png",
+        "sourceRect": [
+          291,
+          162,
+          54,
+          70
+        ]
+      },
+      {
+        "label": "Lavender scrunchie",
+        "file": "product-05.png",
+        "sourceRect": [
+          62,
+          273,
+          61,
+          65
+        ]
+      },
+      {
+        "label": "Green heels",
+        "file": "product-06.png",
+        "sourceRect": [
+          293,
+          266,
+          53,
+          74
+        ]
+      },
+      {
+        "label": "Olive suede tote",
+        "file": "product-07.png",
+        "sourceRect": [
+          50,
+          373,
+          86,
+          85
+        ]
+      },
+      {
+        "label": "Perfume",
+        "file": "product-08.png",
+        "sourceRect": [
+          182,
+          388,
+          44,
+          61
+        ]
+      },
+      {
+        "label": "Plaid scarf",
+        "file": "product-09.png",
+        "sourceRect": [
+          287,
+          373,
+          66,
+          90
+        ]
+      }
+    ],
+    "fontMatches": [
+      "Arial, sans-serif",
+      "CuraCaveat, cursive",
+      "CuraSerif, Georgia, serif"
+    ]
+  },
+  "T10": {
+    "source": "sheets/T10.png",
+    "size": [
+      447,
+      559
+    ],
+    "products": [
+      {
+        "label": "Iced matcha",
+        "file": "product-01.png",
+        "sourceRect": [
+          55,
+          78,
+          109,
+          158
+        ]
+      },
+      {
+        "label": "Collagen eye patches",
+        "file": "product-02.png",
+        "sourceRect": [
+          310,
+          77,
+          92,
+          140
+        ]
+      },
+      {
+        "label": "Silver headphones",
+        "file": "product-03.png",
+        "sourceRect": [
+          192,
+          109,
+          82,
+          97
+        ]
+      },
+      {
+        "label": "Stanley tumbler",
+        "file": "product-04.png",
+        "sourceRect": [
+          356,
+          245,
+          71,
+          133
+        ]
+      },
+      {
+        "label": "Rhode Glazing Milk",
+        "file": "product-05.png",
+        "sourceRect": [
+          45,
+          267,
+          58,
+          177
+        ]
+      },
+      {
+        "label": "Gratitude journal",
+        "file": "product-06.png",
+        "sourceRect": [
+          141,
+          378,
+          83,
+          129
+        ]
+      },
+      {
+        "label": "Silver gua sha",
+        "file": "product-07.png",
+        "sourceRect": [
+          261,
+          388,
+          79,
+          109
+        ]
+      }
+    ],
+    "fontMatches": [
+      "CuraBodoni, serif",
+      "CuraDM Sans, Arial, sans-serif"
+    ]
+  }
+}

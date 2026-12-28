@@ -215,7 +215,10 @@ export const parseProductUrl = (input) => {
 };
 
 const privateAddress = (address) => {
-  const normalized = address.toLowerCase().replace(/^::ffff:/, '');
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(address);
+  const normalized = mapped
+    ? mapped.slice(1).flatMap((word) => { const value = parseInt(word, 16); return [value >> 8, value & 255]; }).join('.')
+    : address.toLowerCase().replace(/^::ffff:/, '');
   if (isIP(normalized) === 4) {
     const [a, b] = normalized.split('.').map(Number);
     return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
@@ -228,7 +231,7 @@ export const createPublicUrlValidator = ({ dnsLookup = lookup } = {}) => async (
   const parsed = new URL(value);
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('INVALID_URL');
   if (parsed.username || parsed.password) throw new Error('INVALID_URL');
-  const hostname = parsed.hostname.toLowerCase();
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (!hostname || hostname.length > 253 || hostname.split('.').some((label) => !label || label.length > 63) || hostname.includes('..')) throw new Error('INVALID_URL');
   if (hostname === 'localhost' || ['.localhost', '.local', '.internal', '.home', '.test'].some((suffix) => hostname.endsWith(suffix))) throw new Error('PRIVATE_ADDRESS');
   if (isIP(hostname)) {

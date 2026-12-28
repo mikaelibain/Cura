@@ -8,7 +8,7 @@ const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'ut
 
 test('new users default to USD while saved settings continue to override defaults', () => {
   assert.match(app, /preferredCurrency:\s*'USD'/);
-  assert.match(app, /return \{ \.\.\.defaultSettings, \.\.\.JSON\.parse\(saved\) \}/);
+  assert.match(app, /return \{ \.\.\.defaultSettings, \.\.\.preferences/);
 });
 
 test('product cards render name before price and keep readable wrapping', () => {
@@ -38,11 +38,11 @@ test('user-facing price source and closet terminology are removed', () => {
 
 test('the product presentation does not expose a planned price total', () => {
   assert.doesNotMatch(app, /planned total|Planned/);
-  assert.match(app, /trackerAmount\(totalSummary, userSettings\.preferredCurrency\)/);
+  assert.match(app, /className="board-total"[\s\S]*?totalSummary\.value[\s\S]*?<span>total<\/span>/);
 });
 
 test('product resizing changes artwork dimensions while keeping text at readable CSS sizes', () => {
-  assert.match(app, /const itemScale = \(item: Item\) => Math\.min\(2, Math\.max\(0\.75, item\.scale \?\? 1\)\)/);
+  assert.match(app, /const itemScale = \(item: Item\) => Math\.min\(8, Math\.max\(Number\.EPSILON, Number\.isFinite\(item\.scale\) \? item\.scale! : 1\)\)/);
   assert.match(app, /height: itemArtworkHeight\(item, containingOutfit\) \* itemScale\(item\)/);
   assert.match(styles, /\.sticker-meta \.product-name[^}]*font-size:\s*var\(--text-sm\)/);
   assert.match(styles, /\.sticker-meta \.product-price[^}]*font-size:\s*var\(--text-sm\)/);
@@ -84,7 +84,8 @@ test('Edit Details protects manual prices and keeps price provenance internal', 
 });
 
 test('product formatting and manual edits persist with the existing board payload', () => {
-  assert.match(app, /window\.localStorage\.setItem\(storageKey, JSON\.stringify\(board\)\)/);
-  assert.match(app, /const \[board, setBoard\] = useState<Board>\(loadBoard\)/);
+  assert.match(app, /window\.localStorage\.setItem\(storageKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
+  assert.match(app, /const creator = loadBoard\(savedTemplates\)/);
+  assert.match(app, /useReducer\(changeHistory, initialBoards\[initialRole\], initialHistory\)/);
   assert.match(app, /items: current\.items\.map\(\(item\) => \(item\.id === id \? \{ \.\.\.item, \.\.\.change \} : item\)\)/);
 });
