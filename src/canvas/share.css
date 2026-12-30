@@ -145,8 +145,8 @@
 .board .world .sticker.price-large:not(.layered-template-product) .sticker-meta .product-price{
   font-size:calc(var(--product-label-unit,16px) * 1.0);
 }
-.board .world .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-price>strong{font-size:17px}
-.board .world .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-price>span{font-size:13px}
+.board .world .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-price>strong{font-size:20px}
+.board .world .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-price>span{font-size:16px}
 .app-shell:not(.dev-visitor-view) .board[data-zoom="far"] .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-price{display:flex!important}
 .app-shell:not(.dev-visitor-view) .board[data-zoom="far"] .sticker-meta .product-price{display:block!important}
 .topbar .board-total strong{font-size:16px}
@@ -280,3 +280,81 @@
 .shared-pick strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:600 14px/1.3 system-ui;overflow-wrap:anywhere}
 .shared-pick-price{font:400 14px/1.3 system-ui}
 .shared-pick small{font-size:12px;color:#4f6156}
+
+/* Leave a gutter between neighbouring captions at canvas zoom. */
+.board .world .sticker:not(.layered-template-product) .sticker-meta {
+  box-sizing: border-box;
+  padding-inline: min(7%, .75rem);
+  padding-top: calc(.32 * var(--product-label-unit,16px));
+  gap: calc(.18 * var(--product-label-unit,16px));
+}
+.board .world .sticker:not(.layered-template-product,.title-large) .sticker-meta .product-name {
+  font-size: calc(.875 * var(--product-label-unit,16px));
+}
+.board .world .sticker:not(.layered-template-product,.price-large) .sticker-meta .product-price {
+  font-size: calc(.78 * var(--product-label-unit,16px));
+}
+.board .world .sticker:not(.layered-template-product) .sticker-meta .product-availability {
+  font-size: calc(.72 * var(--product-label-unit,16px));
+}
+.board .world .sticker:not(.layered-template-product) .sticker-content .sticker-art {
+  padding: min(1cqi, 2px);
+}
+@media (min-width:1321px) and (pointer:fine) {
+  .app-shell .topbar { padding-block: calc(var(--safe-top) + 4px) 4px; }
+  .app-shell .topbar .topbar-inner { min-height: 40px; }
+  .app-shell .topbar .topbar-inner button { min-height: 38px; padding-block: 6px; }
+  .app-shell .topbar .settings-icon-button { width: 38px; height: 38px; }
+}
+
+/* Keep the inset inside each product's existing resize bounds. */
+.app-shell .board .world .sticker .sticker-content .sticker-art {
+  box-sizing: border-box;
+  padding: clamp(4px, 6cqi, 14px) !important;
+}
+.board .world .sticker .sticker-content .sticker-meta {
+  box-sizing: border-box;
+  padding-inline: clamp(5px, 7cqi, 14px);
+  padding-bottom: clamp(5px, 5cqi, 12px);
+}
+.board .outfit-header .board-title-size-small { font-size:calc(var(--text-md) * 1.2) !important; }
+.board .outfit-header .board-title-size-medium { font-size:calc(var(--text-lg) * 1.2) !important; }
+.board .outfit-header .board-title-size-large { font-size:calc(var(--text-xl) * 1.2) !important; }
+.app-shell .board .world .outfit-frame .outfit-header .outfit-price > strong { font-size:20px; }
+.app-shell .board .world .outfit-frame .outfit-header .outfit-price :is(span,small),
+.board .world .outfit-frame .outfit-header .set-budget-label { font-size:16px; }
+
+/* Use the same left edge and type metrics across the board summary. */
+.board .world .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-header {
+  font-family: var(--font-ui);
+  text-align: left;
+  row-gap: 6px;
+}
+.board .outfit-header .outfit-label strong.board-title-font-sans {
+  letter-spacing: normal !important;
+  line-height: 1.22;
+  text-wrap: balance;
+}
+.board .world .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-header .outfit-price {
+  padding: 0 0 6px;
+  margin: 0;
+  text-align: left;
+  justify-content: flex-start;
+  row-gap: 4px;
+}
+.board .world .outfit-header .outfit-price > strong {
+  display: block;
+  font-family: inherit;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.board .world .outfit-header .outfit-price > strong > span {
+  vertical-align: baseline;
+  font-weight: 500;
+}
+.board .world .outfit-header .outfit-price > small {
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  line-height: 1.3;
+}

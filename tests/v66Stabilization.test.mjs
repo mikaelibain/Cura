@@ -9,8 +9,8 @@ const outfit={id:'board',itemIds:['locked','free'],elements:[{id:'text',type:'te
 const members=[{id:'locked',rect:{x:150,y:180,width:180,height:210},scale:1,artHeight:170},{id:'free',rect:{x:380,y:210,width:140,height:220},scale:.8,artHeight:150}];
 const snapshot=captureBoardResize(outfit,frame,members);
 const model={items:[{id:'locked',locked:true},{id:'free',locked:false},{id:'unrelated',x:1100,y:90}],outfits:[outfit]};
-test('all eight parent axes preserve opposite anchors, containment, relative coordinates and locked members',()=>{
- for(const h of ['n','s','e','w','nw','ne','sw','se']){
+test('corner handles preserve opposite anchors, containment, relative coordinates and locked members',()=>{
+ for(const h of ['nw','ne','sw','se']){
   const delta={x:h.includes('w')?200:-200,y:h.includes('n')?160:-160};
   const next=resizeBoardFrame(snapshot,h,delta,page);
   const result=projectBoardResize(snapshot,next);

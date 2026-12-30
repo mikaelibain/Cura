@@ -13,8 +13,8 @@ const members=[
 const model={items:members.map(m=>({id:m.id,locked:m.id==='locked'})),outfits:[outfit]};
 const header=boardHeaderLayout(outfit,frame,116);
 const snapshot=captureBoardResize(outfit,frame,members,header);
-test('every resize handle protects measured title and budget, and scales locked and unlocked cards proportionally',()=>{
- for(const h of ['n','s','e','w','nw','ne','sw','se']){
+test('corner resize protects measured title and budget, and scales locked and unlocked cards proportionally',()=>{
+ for(const h of ['nw','ne','sw','se']){
   for(const factor of [-1,1]){
    const next=resizeBoardFrame(snapshot,h,{x:factor*(h.includes('w')?480:-480),y:factor*(h.includes('n')?404:-404)},page);
    const r=projectBoardResize(snapshot,next);
@@ -47,4 +47,22 @@ test('longer titles and newly visible budgets are fitted within the saved header
 test('authored template artwork does not acquire a default heading lane',()=>{
  assert.equal(boardHeaderLayout({...outfit,presentation:{hasAuthoredTitle:true}},frame,116),undefined);
  assert.equal(boardHeaderLayout({...outfit,presentation:{layeredTemplate:true}},frame,116),undefined);
+});
+
+for(const handle of ['n','s','e','w']) test(handle+' edge changes only the board around fixed products',()=>{
+ const decorated={...outfit,elements:[{id:'label',x:130,y:205,width:90,height:30,rotation:20}]};
+ const snap=captureBoardResize(decorated,frame,members,header);
+ for(const amount of [-420,65]){
+  const next=resizeBoardFrame(snap,handle,{x:amount,y:amount},page);
+  const preview=projectBoardResize(snap,next);
+  const updated=applyBoardResize({...model,outfits:[decorated]},snap,next);
+  assert.equal(updated.items,model.items);
+  assert.equal(updated.outfits[0].customWidth,next.width);
+  assert.equal(updated.outfits[0].customHeight,next.height);
+  assert.equal(next.x+preview.elements[0].x,230);
+  assert.equal(next.y+preview.elements[0].y,305);
+  assert.equal(preview.elements[0].width,90);
+  assert.deepEqual(preview.members.map(m=>m.rect),members.map(m=>m.rect));
+  assert.ok(members.every(m=>contains(preview.content,m.rect)));
+ }
 });

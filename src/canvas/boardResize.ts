@@ -1,5 +1,5 @@
 import type { Board, Item, Outfit } from '../App';
-import { contains, resizeFrame, union, rotatedBounds, type Rect, type ResizeHandle, type Point } from './geometry.ts';
+import { contains, isCorner, resizeFrame, union, rotatedBounds, type Rect, type ResizeHandle, type Point } from './geometry.ts';
 
 /** The measured title and budget have their own protected lane above products. */
 export type BoardHeaderLayout = { inset: number; width: number; height: number };
@@ -45,12 +45,30 @@ export function captureBoardResize(outfit: Outfit, frame: Rect, members: BoardRe
   return {id:outfit.id,frame:{...frame},members:structuredClone(members),elements,header,source:union([contentFrame(frame,header),...members.map(m=>m.rect),...elementBounds])!};
 }
 
-export function resizeBoardFrame(snapshot: BoardResizeSnapshot, handle: ResizeHandle, delta: Point, page: Rect): Rect {
-  // Existing miniature boards can still be expanded. Never create a new subpixel frame.
-  return resizeFrame(snapshot.frame,handle,delta,page,null,Math.min(snapshot.frame.width,120),Math.min(snapshot.frame.height,96));
+type ResizeTarget = Rect & { edgeOnly?: boolean };
+
+export function resizeBoardFrame(snapshot: BoardResizeSnapshot, handle: ResizeHandle, delta: Point, page: Rect): ResizeTarget {
+  const {frame, members, elements, header} = snapshot;
+  const edgeOnly = !isCorner(handle);
+  const bounds = edgeOnly ? union([
+    ...members.map(m => m.rect),
+    ...elements.map(e => rotatedBounds({...e,x:frame.x+e.x,y:frame.y+e.y},e.rotation??0)),
+  ]) : null;
+  // Stop each edge at the artwork, reserving the title lane above it.
+  const inset = header?.inset ?? 0;
+  const limit = bounds ? {...bounds,y:bounds.y-inset,height:bounds.height+inset} : null;
+  const target = resizeFrame(frame,handle,delta,page,limit,Math.min(frame.width,120),
+    Math.min(frame.height,edgeOnly ? Math.max(96,inset*1.25) : 96));
+  return edgeOnly ? {...target,edgeOnly} : target;
 }
 
-export function projectBoardResize(snapshot: BoardResizeSnapshot, next: Rect) {
+export function projectBoardResize(snapshot: BoardResizeSnapshot, next: ResizeTarget) {
+  if (next.edgeOnly) {
+    const elements = snapshot.elements.map(e => ({...e,
+      x:e.x+(snapshot.frame.x-next.x), y:e.y+(snapshot.frame.y-next.y)}));
+    return {members:snapshot.members.map(m=>({...m,cardSize:{width:m.rect.width/m.scale,height:m.rect.height/m.scale,imageHeight:m.artHeight/m.scale}})),elements,
+      uniform:1,headerLayout:snapshot.header,content:contentFrame(next,snapshot.header)};
+  }
   const headerLayout=snapshot.header?{...snapshot.header,inset:Math.min(next.height*.8,snapshot.header.inset*next.height/snapshot.frame.height)}:undefined;
   const content=contentFrame(next,headerLayout);
   const source=snapshot.source, sx=content.width/Math.max(.01,source.width), sy=content.height/Math.max(.01,source.height);
@@ -75,17 +93,17 @@ export function projectBoardResize(snapshot: BoardResizeSnapshot, next: Rect) {
 
 /** Explicit parent transformation: individual item/element locks are retained,
  * while a locked parent or canvas cannot be transformed. No general lock bypass. */
-export function applyBoardResize(current: Board, snapshot: BoardResizeSnapshot, next: Rect): Board {
+export function applyBoardResize(current: Board, snapshot: BoardResizeSnapshot, next: ResizeTarget): Board {
   const outfit=current.outfits.find(o=>o.id===snapshot.id);
   if(current.locked||!outfit||outfit.locked||next.width<=0||next.height<=0) return current;
   const oldIds=new Set(snapshot.members.map(m=>m.id));
   if(outfit.itemIds.length!==oldIds.size||outfit.itemIds.some(id=>!oldIds.has(id)))return current;
   if(next.x===snapshot.frame.x&&next.y===snapshot.frame.y&&next.width===snapshot.frame.width&&next.height===snapshot.frame.height)return current;
   const result=projectBoardResize(snapshot,next);
-  if(!result.members.every(m=>contains(result.content,m.rect)))return current;
+  if(!next.edgeOnly&&!result.members.every(m=>contains(result.content,m.rect)))return current;
   const changed=new Map(result.members.map(m=>[m.id,m]));
   const elementMap=new Map(result.elements.map(e=>[e.id,e]));
-  return {...current,items:current.items.map((item):Item=>{
+  return {...current,items:next.edgeOnly?current.items:current.items.map((item):Item=>{
     const member=changed.get(item.id);return member?{...item,x:member.rect.x,y:member.rect.y,scale:member.scale,cardSize:member.cardSize,autoPlaced:false}:item;
   }),outfits:current.outfits.map(o=>o.id===outfit.id?{...o,customLeft:next.x,customTop:next.y,customWidth:next.width,customHeight:next.height,...(result.headerLayout?{headerLayout:result.headerLayout}:{}),fitGroupedContents:false,clipContents:false,elements:o.elements?.map(e=>{const projected=elementMap.get(e.id);return projected?{...e,x:projected.x,y:projected.y,width:projected.width,height:projected.height,fontSize:projected.fontSize,letterSpacing:projected.letterSpacing,textScale:projected.textScale}:e;})}:o)};
 }
