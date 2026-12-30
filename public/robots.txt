@@ -1,0 +1,3 @@
+# Search engines may list the home page, not the importer or shared boards.
+User-agent: *
+Disallow: /api/

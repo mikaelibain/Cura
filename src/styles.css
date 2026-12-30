@@ -1124,9 +1124,9 @@ button { cursor: pointer; }
   .add-product-modal .modal-note { margin: .25rem 0; line-height: 1.3; }
   .add-product-modal .submit-button { min-height: 3rem; margin: .2rem 0 0; }
   .add-product-modal .manual-toggle { min-height: 2.5rem; margin: .1rem auto 0; }
-  .add-product-modal:has(.primary-link-field input:focus) .form-hint,
-  .add-product-modal:has(.primary-link-field input:focus) .modal-note,
-  .add-product-modal:has(.primary-link-field input:focus) .manual-toggle { display: none; }
+  /* Keep the dialog short, and never hide things on focus: the button moved away just as it was tapped. */
+  .add-product-modal .form-hint,
+  .add-product-modal .modal-note { display: none; }
 }
 
 /* Product cards keep their labels aligned to the image and avoid narrow, stacked prices. */
@@ -2053,9 +2053,6 @@ body .app-shell > .inspector.selected-product-inspector.compact-template-inspect
   .app-shell .quick-add-heading { min-height: 2rem; }
   .app-shell .quick-add input { min-height: 2.75rem; }
   .app-shell .quick-add-actions button { min-height: 2.75rem; }
-  .app-shell .quick-add:has(input:focus) .quick-add-heading,
-  .app-shell .quick-add:has(input:focus) .quick-add-actions button[type="button"] { display: none; }
-  .app-shell .quick-add:has(input:focus) .quick-add-actions { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Responsive interaction system: these rules define layout by available space,
@@ -2241,3 +2238,5 @@ body .app-shell[data-pointer="coarse"] > .inspector.selected-product-inspector.c
 @media (max-width: 40rem) {
   .app-shell[data-layout-state="compact"] .canvas-toolbar { justify-content: space-between; }
 }
+
+.outfit-price > small.budget-over { color: var(--color-danger); font-weight: 600; }

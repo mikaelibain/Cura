@@ -25,5 +25,5 @@ export function summarizeProductCosts(items: readonly PricedProduct[], preferred
     if (!Number.isFinite(rate)) { conversionMissing = true; nativeSubtotals[currency] = (nativeSubtotals[currency] ?? 0) + price; continue; }
     amount += price * rate; convertedCount++;
   }
-  return { amount, missing, estimated, conversionMissing, convertedCount, nativeSubtotals };
+  return { amount: Math.round(amount * 100) / 100, missing, estimated, conversionMissing, convertedCount, nativeSubtotals };
 }

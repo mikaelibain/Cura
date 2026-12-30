@@ -1,7 +1,8 @@
-import { StrictMode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, storageKey, legacyPublicSnapshot } from './App';
 import { ShareView } from './ShareView';
+import { Recovery } from './Recovery';
 import './styles.css';
 import './canvas/editor.css';
 import './canvas/share.css';
@@ -15,11 +16,13 @@ if (!root) {
 async function start(container: HTMLElement) {
   const params=new URLSearchParams(window.location.search);
   const publicId=params.get('share'),legacyId=params.get('collection');
-  if(publicId!==null||legacyId!==null){createRoot(container).render(<StrictMode><ShareView id={publicId??''} legacy={publicId===null&&legacyId?legacyPublicSnapshot(legacyId):undefined}/></StrictMode>);return;}
+  const show=(screen: ReactNode)=>createRoot(container).render(<StrictMode><Recovery storageKey={storageKey}>{screen}</Recovery></StrictMode>);
+  if(publicId!==null||legacyId!==null){show(<ShareView id={publicId??''} legacy={publicId===null&&legacyId?legacyPublicSnapshot(legacyId):undefined}/>);return;}
   // Older saved boards can reference an entire template preview as their background.
-  const saved = window.localStorage.getItem(storageKey);
+  let saved: string | null = null;
+  try { saved = window.localStorage.getItem(storageKey); } catch { /* storage is blocked: start empty */ }
   const savedTemplates = saved?.includes('"backgroundImage"') ? (await import('./templates')).starterTemplates : [];
-  createRoot(container).render(<StrictMode><App savedTemplates={savedTemplates} /></StrictMode>);
+  show(<App savedTemplates={savedTemplates} />);
 }
 
 void start(root);

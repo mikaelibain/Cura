@@ -1,0 +1,27 @@
+// Settings for hosting Cura on your own Cloudflare account. The ChatGPT Sites copy ignores this file.
+// Steps are in DEPLOY.md. Never put keys in this file: add them with "wrangler secret put".
+{
+  "name": "cura",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-12-01",
+  "build": { "command": "npm run build" },
+  // Keep switches you set in the Cloudflare dashboard (for example IMPORTS_OFF) when you deploy again.
+  "keep_vars": true,
+  "preview_urls": false,
+  // Where shared boards are kept.
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "cura-shares" }],
+  // Requests allowed per visitor per minute. These match the fallback limits in worker/index.js.
+  "ratelimits": [
+    { "name": "IMPORT_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } },
+    { "name": "IMAGE_LIMITER", "namespace_id": "1002", "simple": { "limit": 240, "period": 60 } },
+    { "name": "SHARE_LIMITER", "namespace_id": "1003", "simple": { "limit": 6, "period": 60 } },
+    { "name": "READ_LIMITER", "namespace_id": "1004", "simple": { "limit": 120, "period": 60 } },
+    { "name": "SEARCH_LIMITER", "namespace_id": "1005", "simple": { "limit": 10, "period": 60 } }
+  ],
+  // Keep error messages, but do not record the web address of each visit (it can hold product and share links).
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false }
+  }
+}

@@ -237,3 +237,46 @@
   .topbar .settings-icon-button{grid-column:3;grid-row:1;}
   .topbar .topbar-actions{grid-column:1/-1;grid-row:2;flex-wrap:wrap;justify-content:flex-start!important;}
 }
+
+/* Phones: one clean header row. "Viewing" still shows, since that changes what a tap does. */
+@media (max-width:767px) {
+  .topbar .wordmark{font-size:0;gap:0;}
+  .topbar .wordmark i{display:none;}
+  .app-shell .topbar .topbar-inner > .editing-mode-indicator.is-editing{display:none!important;}
+  .app-shell .topbar{background:var(--color-surface);}
+}
+/* Even title lines, with the price a step behind the title. */
+.board .world .sticker:not(.layered-template-product) .sticker-meta .product-name{text-wrap:balance;}
+.board .world .sticker:not(.layered-template-product) .sticker-meta .product-price{font-weight:500;}
+.shared-card-label strong{text-wrap:balance;}
+/* The thin dividers bend around the rounded buttons on small screens, so leave them out. */
+.app-shell[data-layout-state="compact"] .canvas-toolbar > button{border-inline-start:0!important;}
+
+/* Picture search in product details */
+.picture-search{display:grid;gap:8px;margin:8px 0}
+.picture-search-bar{display:flex;gap:8px}
+.picture-search-bar input{flex:1;min-width:0;font-size:16px}
+.picture-search button{min-height:44px;cursor:pointer}
+.picture-search .modal-note{margin:0}
+.picture-search-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:260px;overflow:auto}
+.picture-search-grid button{aspect-ratio:1;padding:4px;background:#fff;border:1px solid #d8d4cc;border-radius:10px}
+.picture-search-grid img{width:100%;height:100%;object-fit:contain}
+.picture-search button{padding:0 14px;background:#fffdfa;border:1px solid #d8d4cc;border-radius:12px;color:#3b5540;font:inherit;font-weight:600}
+.picture-search-grid button{padding:4px}
+.share-input select{min-height:44px;font-size:16px}
+
+.shared-shell header .shared-report{background:none;border:0;padding:6px 4px;min-height:32px;font-size:12px;color:inherit;opacity:.75;text-decoration:underline;cursor:pointer}
+.shared-intro .share-rates{font-size:12px;opacity:.75}
+
+/* Shared boards as a readable list (the default on phones) */
+.shared-list{flex:1;min-height:0;overflow:auto;padding:4px 12px 16px}
+.shared-list section{max-width:900px;margin:0 auto}
+.shared-list h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:14px 2px 8px;font:600 16px/1.3 system-ui}
+.shared-list h2 small{font-weight:500;font-size:13px;color:#4f6156;white-space:nowrap}
+.shared-list-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.shared-pick{display:flex;flex-direction:column;gap:6px;min-width:0;padding:10px;background:#fff;border:1px solid #dce3dc;border-radius:12px;color:#26332c;text-decoration:none;text-align:center}
+.shared-pick-art{display:grid;place-items:center;aspect-ratio:1;color:#8a9a8f;overflow:hidden}
+.shared-pick img{width:100%;height:100%;object-fit:contain}
+.shared-pick strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:600 14px/1.3 system-ui;overflow-wrap:anywhere}
+.shared-pick-price{font:400 14px/1.3 system-ui}
+.shared-pick small{font-size:12px;color:#4f6156}

@@ -35,8 +35,25 @@ export function chooseResponsiveTarget(layout: ResponsiveLayout, center: {x:numb
   return best;
 }
 /** Reflow changes only the view; the normalized model and saved geometry never drift. */
-/** Phones zoom closer so card names and prices stay readable. */
-export const COMPACT_FIT_ZOOM=1.6;
+/** Card names are 16px at 100%, so a phone never needs to zoom past it. */
+export const COMPACT_FIT_ZOOM=1;
+/** A phone-width screen: wide enough for two cards, not for a whole row. */
+export const phoneWidth = (width: number, height: number) => width <= 600 || height <= 480;
+/** Fit two cards across and start at the top, moving just enough to keep `focus` in view. */
+export function columnsCamera(cards: readonly Rect[], area: Rect, columnsWidth: number, focus?: Rect): ViewportTransform|null {
+  if(!cards.length||area.width<=0||area.height<=0) return null;
+  const margin=8,zoom=Math.min(COMPACT_FIT_ZOOM,(area.width-margin*2)/Math.max(1,columnsWidth));
+  const top=Math.min(...cards.map(c=>c.y));
+  // Start from the left-most card of the first screenful, so arrangements made elsewhere never open on blank space.
+  const left=Math.min(...cards.filter(c=>c.y<top+area.height/zoom).map(c=>c.x));
+  let x=area.x+(area.width-columnsWidth*zoom)/2-left*zoom,y=area.y+margin-top*zoom;
+  if(focus){
+    const shift=(start:number,size:number,from:number,visible:number)=>start<from?from-start:start+size>from+visible?from+visible-start-size:0;
+    x+=shift(x+focus.x*zoom,focus.width*zoom,area.x,area.width);
+    y+=shift(y+focus.y*zoom,focus.height*zoom,area.y,area.height-margin);
+  }
+  return {x,y,zoom};
+}
 export function responsiveCamera(layout: ResponsiveLayout, previous: Rect, area: Rect, view: ViewportTransform, selectedId?:string|null, compact=false): {view:ViewportTransform; targetId:string|null} {
   const center={x:(previous.x+previous.width/2-view.x)/view.zoom,y:(previous.y+previous.height/2-view.y)/view.zoom};
   const target=chooseResponsiveTarget(layout,center,selectedId);

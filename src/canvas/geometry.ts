@@ -143,3 +143,14 @@ export function outsideBoardPositions<T extends {id:string;rect:Rect}>(cards:rea
   const next=findOpenPlacement(group,group,page,boards,gap);if(!next)return null;
   return new Map(cards.map(c=>[c.id,{x:c.rect.x+next.x-group.x,y:c.rect.y+next.y-group.y}]));
 }
+
+/** Phones fill two across and then downwards, so a board is read by scrolling. */
+export function findColumnPlacement(origin:Point,size:{width:number;height:number},page:Rect,occupied:readonly Rect[],gap=12,columns=2):Point|null {
+  const start=clampPosition(origin,{width:columns*size.width+(columns-1)*gap,height:size.height},page);
+  const rows=[start.y,...occupied.map(r=>r.y+r.height+gap).filter(y=>y>start.y)].sort((a,b)=>a-b);
+  for(const y of rows) for(let column=0;column<columns;column++){
+    const candidate={x:start.x+column*(size.width+gap),y,width:size.width,height:size.height};
+    if(contains(page,candidate)&&occupied.every(r=>!overlaps(candidate,r,gap))) return {x:candidate.x,y:candidate.y};
+  }
+  return findOpenPlacement(origin,size,page,occupied,gap);
+}

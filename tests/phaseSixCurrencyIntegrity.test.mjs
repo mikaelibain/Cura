@@ -37,8 +37,9 @@ test('conversion defaults on and original listing price and currency remain inta
   assert.match(app, /Est\. \$\{formatCurrency\(convertedPrice/);
 });
 
-test('preferred currency defaults to USD without replacing saved preferences', () => {
+test('new visitors start in their home currency (else USD) without replacing saved preferences', () => {
   assert.match(app, /preferredCurrency: 'USD'/);
+  assert.match(app, /if \(!saved\) return \{ \.\.\.defaultSettings, preferredCurrency: homeCurrency\(navigator\.languages\) \}/);
   assert.match(app, /return \{ \.\.\.defaultSettings, \.\.\.preferences/);
   assert.match(app, /conversionDefaultVersion === 1/);
 });

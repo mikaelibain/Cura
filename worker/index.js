@@ -3,10 +3,84 @@ const RELAY_PATH = '/api/internal/product-import';
 const RELAY_REQUEST_BYTES = 4096;
 const RELAY_RESPONSE_BYTES = 96_000;
 const NO_STORE = { 'Cache-Control': 'no-store' };
+const EXTRACT_REQUEST_BYTES = 64_000;
+// How long the free read of a store's page gets before the paid reader starts alongside it.
+const FREE_READ_WAIT_MS = 2500;
+const PAID_CACHE_SECONDS = 30 * 60;
+
+// --- Protection: visitor limits, off switches, other-website blocking, link filter ---
+const API_HEADERS = { ...NO_STORE, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+const apiError = (error, status, headers = {}) => Response.json({ error }, { status, headers: { ...API_HEADERS, ...headers } });
+
+// Set any off switch to "on" in the host's settings to stop that feature at once.
+const switchedOn = value => /^(?:1|true|yes|on)$/i.test(String(value ?? '').trim());
+
+// Requests allowed per visitor in one minute.
+const PER_MINUTE = { import: 20, image: 240, share: 6, read: 120, relay: 60, search: 10 };
+const LIMIT_BINDINGS = { import: 'IMPORT_LIMITER', image: 'IMAGE_LIMITER', share: 'SHARE_LIMITER', read: 'READ_LIMITER', search: 'SEARCH_LIMITER' };
+const recentCalls = new Map();
+function countLocally(kind, visitor, now = Date.now()) {
+  const key = kind + ' ' + visitor;
+  let entry = recentCalls.get(key);
+  if (!entry || now - entry.since >= 60_000) recentCalls.set(key, entry = { since: now, count: 0 });
+  entry.count += 1;
+  // The table itself must never be a way to fill memory.
+  if (recentCalls.size > 5000) for (const old of recentCalls.keys()) { recentCalls.delete(old); if (recentCalls.size <= 4000) break; }
+  // When the host does not say who is calling, everyone shares one larger allowance.
+  return entry.count > PER_MINUTE[kind] * (visitor === 'unknown' ? 10 : 1);
+}
+// One home or phone connection gets a whole block of IPv6 addresses, so the block is counted, not each address.
+function visitorKey(address) {
+  if (!address.includes(':') || address.includes('.')) return address;
+  const [head, tail] = address.toLowerCase().split('::');
+  const first = head ? head.split(':') : [];
+  const last = tail ? tail.split(':') : [];
+  const parts = tail === undefined ? first : [...first, ...Array(Math.max(0, 8 - first.length - last.length)).fill('0'), ...last];
+  return parts.slice(0, 4).map((part) => part.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
+async function tooMany(request, env, kind) {
+  const visitor = visitorKey(request.headers.get('cf-connecting-ip') || 'unknown');
+  const limiter = env[LIMIT_BINDINGS[kind]];
+  if (limiter && visitor !== 'unknown') {
+    try { if (!(await limiter.limit({ key: visitor })).success) return true; } catch { /* the local count still applies */ }
+  }
+  return countLocally(kind, visitor);
+}
+const slowDown = () => apiError('Too many requests. Please wait a minute and try again.', 429, { 'Retry-After': '60' });
+
+// Another website must not be able to use this server's importer or image loader.
+function fromAnotherSite(request) {
+  const site = request.headers.get('sec-fetch-site');
+  if (site) return site !== 'same-origin' && site !== 'none';
+  const origin = request.headers.get('origin');
+  return Boolean(origin) && origin !== new URL(request.url).origin;
+}
+
+// Adult sites are refused: a short built-in list first, then Cloudflare's family DNS filter,
+// which also blocks known malware sites. Only the site's name is sent to the filter, never the full link.
+const ADULT_HOST = /(?:\.(?:xxx|porn|adult|sex)$)|porn|hentai|(?:^|\.)(?:xvideos|xnxx|xhamster|redtube|chaturbate|onlyfans|fansly|stripchat|spankbang|brazzers|livejasmin|cam4|bongacams|rule34|motherless)\.[a-z.]+$/i;
+const siteVerdicts = new Map();
+async function siteBlocked(hostname, env) {
+  const host = hostname.toLowerCase().replace(/\.+$/, '');
+  if (ADULT_HOST.test(host)) return true;
+  if (env.LINK_FILTER === 'off') return false;
+  const known = siteVerdicts.get(host);
+  if (known && known.until > Date.now()) return known.blocked;
+  try {
+    const response = await fetch('https://family.cloudflare-dns.com/dns-query?type=A&name=' + encodeURIComponent(host), { headers: { Accept: 'application/dns-json' }, signal: AbortSignal.timeout(2500) });
+    if (!response.ok) return false;
+    const answers = (await response.json())?.Answer;
+    const blocked = Array.isArray(answers) && answers.some(answer => answer?.data === '0.0.0.0');
+    if (siteVerdicts.size > 2000) siteVerdicts.clear();
+    siteVerdicts.set(host, { blocked, until: Date.now() + 60 * 60_000 });
+    return blocked;
+  } catch { return false; } // if the filter cannot be reached, the built-in list still applies
+}
 const STATIC_ASSETS = __CURA_STATIC_ASSETS__;
 __CURA_SHARE_SERVICE__
 const PAGE_HEADERS = {
-  'User-Agent': 'Mozilla/5.0 (compatible; CuraShoppingCanvas/1.0; +https://cura.app)',
+  'User-Agent': 'Mozilla/5.0 (compatible; CuraShoppingCanvas/1.0)',
   'Accept-Language': 'en-CA,en-US;q=0.9,en;q=0.8',
 };
 
@@ -21,7 +95,7 @@ function publicUrl(raw) {
   return url;
 }
 
-async function fetchPublic(raw, init = {}, maxRedirects = 4) {
+async function fetchPublic(raw, init = {}, maxRedirects = 4, refuse) {
   let url = publicUrl(raw);
   if (!url) throw new Error('INVALID_URL');
   for (let i = 0; i <= maxRedirects; i += 1) {
@@ -30,7 +104,8 @@ async function fetchPublic(raw, init = {}, maxRedirects = 4) {
     const location = response.headers.get('location');
     if (!location || i === maxRedirects) throw new Error('REDIRECT_LIMIT');
     url = publicUrl(new URL(location, url).href);
-    if (!url) throw new Error('INVALID_REDIRECT');
+    // A redirect is checked like the first link, so it cannot lead somewhere refused.
+    if (!url || (refuse && await refuse(url.hostname))) throw new Error('INVALID_REDIRECT');
   }
   throw new Error('REDIRECT_LIMIT');
 }
@@ -43,22 +118,70 @@ const htmlDecode = (value = '') => value
     return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : _m;
   });
 
+// The page being read may be written to stall the server, so nothing here rescans the whole page:
+// each tag is found once, and oversized tags and lists are ignored.
+const TAG_LIMIT = 4000;
+const PICTURE_TAG_LIMIT = 40_000;
+
+// Every opening <name ...> tag, in one pass. An unfinished tag ends the search.
+function openTags(html, name, limit = TAG_LIMIT, most = 600) {
+  const tags = [];
+  const opener = new RegExp('<' + name + '\\b', 'gi');
+  for (let match; tags.length < most && (match = opener.exec(html));) {
+    const close = html.indexOf('>', match.index);
+    if (close < 0) break;
+    opener.lastIndex = close + 1;
+    if (close - match.index < limit) tags.push({ text: html.slice(match.index, close + 1), end: close + 1 });
+  }
+  return tags;
+}
+
+// The attributes of one tag, names in lower case, in the order written.
+const attributes = tag => Object.fromEntries([...tag.matchAll(/\s([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)]
+  .map(match => [match[1].toLowerCase(), match[2] ?? match[3] ?? match[4] ?? '']));
+
+// What sits between <name ...> and </name>, for the tags that pass the test.
+function contentsOf(html, name, wanted = () => true, most = 40) {
+  const found = [];
+  const closer = new RegExp('</' + name + '\\s*>', 'gi');
+  let from = 0;
+  for (const tag of openTags(html, name)) {
+    if (tag.end < from || !wanted(tag.text)) continue;
+    closer.lastIndex = tag.end;
+    const end = closer.exec(html);
+    if (!end) break;
+    found.push(html.slice(tag.end, end.index));
+    from = closer.lastIndex;
+    if (found.length >= most) break;
+  }
+  return found;
+}
+
 function meta(html, key) {
-  const tags = html.match(/<meta\b[^>]*>/gi) ?? [];
-  for (const tag of tags) {
-    const name = tag.match(/\b(?:property|name|itemprop)\s*=\s*(["'])(.*?)\1/i)?.[2]?.toLowerCase();
-    if (name !== key.toLowerCase()) continue;
-    const value = tag.match(/\bcontent\s*=\s*(["'])(.*?)\1/i)?.[2];
-    if (value) return htmlDecode(value);
+  for (const tag of openTags(html, 'meta')) {
+    const attrs = attributes(tag.text);
+    const name = Object.entries(attrs).find(([attribute]) => /^(?:property|name|itemprop)$/.test(attribute))?.[1]?.toLowerCase();
+    if (name === key.toLowerCase() && attrs.content) return htmlDecode(attrs.content.slice(0, TAG_LIMIT));
   }
   return '';
 }
 
-const plain = (value) => typeof value === 'string' ? value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+const plain = (value) => typeof value === 'string' ? value.slice(0, 5000).replace(/<[^<>]+>/g, ' ').replace(/\s+/g, ' ').trim()
   : typeof value === 'number' ? String(value) : '';
 const list = (value) => Array.isArray(value) ? value : value ? [value] : [];
-const flatten = (value) => Array.isArray(value) ? value.flatMap(flatten)
-  : value && typeof value === 'object' ? [value, ...Object.values(value).flatMap(flatten)] : [];
+// Walks the store's data in page order, stopping at a sensible size.
+function flatten(value) {
+  const found = [];
+  const waiting = [value];
+  for (let seen = 0; waiting.length && seen < 20_000; seen++) {
+    const next = waiting.pop();
+    if (!next || typeof next !== 'object') continue;
+    const children = Array.isArray(next) ? next : Object.values(next);
+    if (!Array.isArray(next)) found.push(next);
+    for (let i = Math.min(children.length, 2000) - 1; i >= 0; i--) waiting.push(children[i]);
+  }
+  return found;
+}
 const safeImageUrl = (value, base) => {
   const raw = typeof value === 'string' ? value : value?.url ?? value?.contentUrl ?? value?.image ?? '';
   if (typeof raw !== 'string' || !raw.trim()) return '';
@@ -82,11 +205,11 @@ function productPhoto(value, base) {
 
 function galleryPhotos(html, pageUrl, title) {
   if (!title || typeof html !== 'string') return [];
-  const words = title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(word => word.length > 2);
+  const words = title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(word => word.length > 2).slice(0, 30);
   if (words.length < 2) return [];
   const photos = [];
-  for (const tag of html.matchAll(/<img\b[^>]*>/gi)) {
-    const attrs = Object.fromEntries([...tag[0].matchAll(/\s([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)].map(match => [match[1].toLowerCase(), match[2] ?? match[3] ?? match[4] ?? '']));
+  for (const tag of openTags(html, 'img', PICTURE_TAG_LIMIT, 400)) {
+    const attrs = attributes(tag.text);
     const attr = name => htmlDecode(attrs[name] || '');
     const alt = attr('alt').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
     if (!words.every(word => alt.includes(word)) || /swatch|logo|icon|recommended|similar product/i.test(alt)) continue;
@@ -188,23 +311,33 @@ function usableTitle(title) {
 
 function parsePage(html, pageUrl) {
   const products = [];
-  for (const match of html.matchAll(/<script\b[^>]*type\s*=\s*(["'])application\/ld\+json\1[^>]*>([\s\S]*?)<\/script>/gi)) {
-    try { products.push(...flatten(JSON.parse(htmlDecode(match[2].trim())))); } catch { /* malformed or dynamic JSON-LD */ }
+  for (const text of contentsOf(html, 'script', tag => /application\/ld\+json/i.test(attributes(tag).type ?? ''))) {
+    try { for (const entry of flatten(JSON.parse(htmlDecode(text.trim())))) products.push(entry); } catch { /* malformed or dynamic JSON-LD */ }
   }
   const product = products.find((entry) => list(entry['@type']).some((type) => /product/i.test(String(type)))) ?? {};
   const name = usableTitle(plain(product.name) || meta(html, 'og:title') || meta(html, 'twitter:title')
-    || plain(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]) || plain(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]));
+    || plain(contentsOf(html, 'h1', undefined, 1)[0]) || plain(contentsOf(html, 'title', undefined, 1)[0])).slice(0, 300);
   const brand = plain(product.brand?.name ?? product.brand) || meta(html, 'product:brand') || meta(html, 'og:site_name');
   const images = [...new Set([
-    ...list(product.image).map((image) => productPhoto(image, pageUrl)),
+    ...list(product.image).slice(0, 40).map((image) => productPhoto(image, pageUrl)),
     productPhoto(meta(html, 'og:image'), pageUrl),
     productPhoto(meta(html, 'twitter:image'), pageUrl),
   ].filter(Boolean))];
-  const offer = list(product.offers).find((item) => item && item.price != null) ?? {};
+  const offers = list(product.offers).slice(0, 500);
+  const productEntries = products.filter((entry) => list(entry['@type']).some((type) => /(?:^|\/)product$/i.test(String(type))));
+  const singleOffer = productEntries.length === 1 && productEntries[0] === product && Boolean(plain(product.name) && product.image)
+    && offers.length > 0 && offers.every((item) => item?.price != null && item.lowPrice == null && !item.offers)
+    && new Set(offers.map((item) => plain(item.price))).size === 1 && Boolean(plain(offers[0].priceCurrency))
+    // Only a plain number is trusted without a second opinion.
+    && /^\d+(?:\.\d{1,2})?$/.test(plain(offers[0].price)) && Number(plain(offers[0].price)) > 0;
+  const offer = offers.find((item) => item && item.price != null) ?? {};
   const priceText = plain(offer.price ?? (meta(html, 'product:price:amount') || meta(html, 'og:price:amount')));
-  const price = (priceText.match(/[0-9][0-9,.]*/)?.[0] ?? '').replace(/,/g, '');
+  const amount = priceText.match(/[0-9][0-9,.]*/)?.[0] ?? '';
+  // "24,50" and "1.299,00" use a comma before the cents; "1,299.00" uses it between thousands.
+  const price = /,\d{1,2}$/.test(amount) ? amount.replace(/\./g, '').replace(',', '.') : amount.replace(/,/g, '');
   const currency = (plain(offer.priceCurrency) || meta(html, 'product:price:currency')).toUpperCase();
   return {
+    singleOffer,
     title: name,
     brand,
     retailer: retailerOf(new URL(pageUrl)),
@@ -257,7 +390,10 @@ async function handleProductRelay(request, env) {
     if (!truncated) url = relayProductUrl(JSON.parse(new TextDecoder().decode(bytes))?.url);
   } catch { /* invalid or oversized request */ }
   if (!url) return Response.json({ error: 'Invalid product URL.' }, { status: 400, headers: NO_STORE });
-  const result = await scrapeWithFirecrawl(url.href, env.FIRECRAWL_API_KEY);
+  if (switchedOn(env.IMPORTS_OFF) || switchedOn(env.PAID_IMPORTS_OFF)) return Response.json({ status: 'unavailable' }, { headers: NO_STORE });
+  if (countLocally('relay', 'relay')) return slowDown();
+  if (await siteBlocked(url.hostname, env)) return Response.json({ status: 'unavailable' }, { headers: NO_STORE });
+  const result = await rememberPaid(request, url.href, () => scrapeWithFirecrawl(url.href, env.FIRECRAWL_API_KEY));
   // Never log the product URL, the API key, the relay credential or provider response bodies.
   console.info('Cura Firecrawl provider', { status: result.status, hasTitle: Boolean(result.title), hasPrice: Boolean(result.price), hasImage: Boolean(result.imageUrl) });
   return Response.json(result, { headers: NO_STORE });
@@ -304,23 +440,78 @@ function resolvePaidImport(pageUrl, env) {
   return scrapeWithFirecrawl(pageUrl, env.FIRECRAWL_API_KEY);
 }
 
-async function extractProduct(request, env) {
-  const payload = await request.json().catch(() => ({}));
-  const pageUrl = publicUrl(payload.url);
-  if (!pageUrl) return Response.json({ error: 'This product link could not be used.' }, { status: 400 });
-  const empty = { title: '', brand: '', retailer: retailerOf(pageUrl), imageUrl: '', imageUrls: [], price: '', currency: '', colors: [], sizes: [], fieldSources: {}, fieldConfidence: {}, imageFallbackTried: false };
-  let direct = empty;
-  // Firecrawl is the primary resolver when configured; direct metadata remains a safe fallback.
-  const scrapePromise = resolvePaidImport(pageUrl.href, env);
+// A recent paid answer for the same link is reused, so repeats cost nothing.
+async function rememberPaid(request, pageUrl, run) {
+  const store = globalThis.caches?.default;
+  if (!store) return run();
+  const key = new URL('/__cura-cache/import?url=' + encodeURIComponent(pageUrl), request.url).href;
+  try { const hit = await store.match(key); if (hit) return await hit.json(); } catch { /* read it afresh */ }
+  const result = await run();
+  if (result.status === 'ok') {
+    try { await store.put(key, Response.json(result, { headers: { 'Cache-Control': 'max-age=' + PAID_CACHE_SECONDS } })); } catch { /* caching is only a saving */ }
+  }
+  return result;
+}
+
+async function readStorePage(pageUrl, env, empty) {
   try {
-    const response = await fetchPublic(pageUrl.href, { headers: { ...PAGE_HEADERS, Accept: 'text/html,application/xhtml+xml' }, signal: AbortSignal.timeout(9_000) });
+    const response = await fetchPublic(pageUrl.href, { headers: { ...PAGE_HEADERS, Accept: 'text/html,application/xhtml+xml' }, signal: AbortSignal.timeout(9_000) }, 4, host => siteBlocked(host, env));
     if (response.ok && /text\/html|application\/xhtml\+xml/i.test(response.headers.get('content-type') ?? '')) {
       const html = new TextDecoder().decode((await readUpTo(response, 3_000_000)).bytes);
-      direct = { ...empty, ...parsePage(html, pageUrl.href) };
+      return { ...empty, ...parsePage(html, pageUrl.href) };
     }
   } catch { /* blocked retailer */ }
+  return empty;
+}
+
+// Skip the paid reader only when the store's own data is unmistakable: one product, one price,
+// and nothing in the link that picks a colour or size.
+const VARIANT_KEY = /colou?r|variant|sku|size|shade|swatch|style|option|dwvar/i;
+const REGION_CURRENCY = { CA: 'CAD', US: 'USD', GB: 'GBP', AU: 'AUD' };
+function freeReadIsEnough(direct, pageUrl, rejected, env) {
+  // A Canadian link that comes back priced in another currency is not trusted.
+  const region = productRegion(pageUrl.href)?.country;
+  if (region && REGION_CURRENCY[region] !== direct.currency) return false;
+  return !switchedOn(env.PAID_IMPORT_ALWAYS) && direct.singleOffer === true && rejected.size === 0
+    && Boolean(direct.title && direct.imageUrl) && /^\d+(?:\.\d{1,2})?$/.test(direct.price) && /^[A-Z]{3}$/.test(direct.currency)
+    && ![...pageUrl.searchParams.keys()].some(key => VARIANT_KEY.test(key));
+}
+
+const settledWithin = (promise, ms) => new Promise(resolve => {
+  const timer = setTimeout(() => resolve(null), ms);
+  promise.then(value => { clearTimeout(timer); resolve(value); });
+});
+
+// Advertising click trackers are not passed on to stores or the paid reader. Product and seller codes stay.
+const TRACKER = /^(?:utm_\w+|fbclid|gclid|gbraid|wbraid|dclid|msclkid|igshid|ttclid|twclid|mc_cid|mc_eid|_ga|_gl)$/i;
+function dropTrackers(url) {
+  for (const key of [...url.searchParams.keys()]) if (TRACKER.test(key)) url.searchParams.delete(key);
+  return url;
+}
+
+async function extractProduct(request, env) {
+  const body = await readUpTo(request, EXTRACT_REQUEST_BYTES);
+  if (body.truncated) return apiError('That request is too large.', 413);
+  let payload = {};
+  try { payload = JSON.parse(new TextDecoder().decode(body.bytes)) ?? {}; } catch { /* treated as no link */ }
+  const pageUrl = publicUrl(payload.url);
+  if (pageUrl) dropTrackers(pageUrl);
+  if (!pageUrl || pageUrl.href.length > 3000) return apiError('This product link could not be used.', 400);
+  if (await siteBlocked(pageUrl.hostname, env)) return apiError('This site can’t be added to Cura.', 403);
+  const empty = { title: '', brand: '', retailer: retailerOf(pageUrl), imageUrl: '', imageUrls: [], price: '', currency: '', colors: [], sizes: [], fieldSources: {}, fieldConfidence: {}, imageFallbackTried: false };
+  const rejectedImages = new Set(Array.isArray(payload.rejectedImages) ? payload.rejectedImages.slice(0, 50) : []);
+  // Read the store's own page first, which costs nothing. Pay only when that is not enough.
+  const directRead = readStorePage(pageUrl, env, empty);
+  const early = await settledWithin(directRead, FREE_READ_WAIT_MS);
+  let scrapePromise;
+  if (early && freeReadIsEnough(early, pageUrl, rejectedImages, env)) scrapePromise = Promise.resolve({ status: 'not_needed' });
+  else if (switchedOn(env.PAID_IMPORTS_OFF)) scrapePromise = Promise.resolve({ status: 'not_configured' });
+  // A retry after a broken photo asks for a fresh answer.
+  else if (rejectedImages.size) scrapePromise = resolvePaidImport(pageUrl.href, env);
+  else scrapePromise = rememberPaid(request, pageUrl.href, () => resolvePaidImport(pageUrl.href, env));
+  const direct = await directRead;
   const scraped = await scrapePromise;
-  const rejected = new Set(Array.isArray(payload.rejectedImages) ? payload.rejectedImages : []);
+  const rejected = rejectedImages;
   const images = [...new Set([scraped.imageUrl, ...(scraped.imageUrls || []), ...(direct.imageUrls || []), safeImageUrl(payload.existing?.imageUrl,pageUrl.href)].filter(url => url && !rejected.has(url)))];
   const useScrapedPrice = Boolean(scraped.price && scraped.currency);
   const useDirectPrice = Boolean(direct.price && direct.currency);
@@ -334,8 +525,10 @@ async function extractProduct(request, env) {
     price: chosenPrice.price, currency: chosenPrice.currency,
     fieldSources: { ...direct.fieldSources, ...scraped.fieldSources },
     fieldConfidence: { ...direct.fieldConfidence, ...scraped.fieldConfidence },
-    importStatus: scraped.status === 'ok' ? (scraped.title && scraped.price && scraped.imageUrl ? 'complete' : 'partial') : scraped.status,
+    importStatus: scraped.status === 'ok' ? (scraped.title && scraped.price && scraped.imageUrl ? 'complete' : 'partial')
+      : scraped.status === 'not_needed' ? 'complete' : scraped.status,
   };
+  delete product.singleOffer;
   if (product.price) { product.fieldSources.price = chosenPrice.fieldSources?.price; product.fieldSources.currency = chosenPrice.fieldSources?.currency; }
   else { delete product.fieldSources.price; delete product.fieldSources.currency; }
   if (!product.imageUrl) delete product.fieldSources.imageUrl;
@@ -388,11 +581,13 @@ function imageTypeOf(bytes) {
   return '';
 }
 
-async function proxyImage(request) {
+async function proxyImage(request, env) {
   const raw = new URL(request.url).searchParams.get('url') ?? '';
-  if (!publicUrl(raw)) return Response.json({ error: 'Please provide a public product-image URL.' }, { status: 400 });
+  const target = raw.length <= 4096 ? publicUrl(raw) : null;
+  if (!target) return apiError('Please provide a public product-image URL.', 400);
+  if (await siteBlocked(target.hostname, env)) return apiError('This picture can’t be shown in Cura.', 403);
   try {
-    const response = await fetchPublic(raw, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CuraImageProxy/1.0)' }, signal: AbortSignal.timeout(12_000) });
+    const response = await fetchPublic(raw, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CuraImageProxy/1.0)' }, signal: AbortSignal.timeout(12_000) }, 4, host => siteBlocked(host, env));
     const declared = Number(response.headers.get('content-length') ?? 0);
     if (!response.ok || !/^image\//i.test(response.headers.get('content-type') ?? '') || declared > MAX_IMAGE_BYTES) throw new Error('IMAGE_FETCH_FAILED');
     const { bytes, truncated } = await readUpTo(response, MAX_IMAGE_BYTES);
@@ -437,27 +632,104 @@ const PAGE_SECURITY_HEADERS = {
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   'X-Content-Type-Options': 'nosniff',
+  'Strict-Transport-Security': 'max-age=31536000',
+  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
 };
 
-export default {
-  async fetch(request, env) {
+// Fonts and pictures are unpacked once per server copy, not on every visit.
+const unpacked = new Map();
+function assetBytes(path, asset) {
+  let bytes = unpacked.get(path);
+  if (!bytes) {
+    const text = atob(asset.body);
+    bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    unpacked.set(path, bytes);
+  }
+  return bytes;
+}
+
+// Picture search, offered instead of uploads. It stays off until a search key is added.
+const BLOCKED_SEARCH = /\b(?:porn\w*|nsfw|xxx|hentai|onlyfans)\b/i;
+const safeResult = value => {
+  const url = typeof value === 'string' && value.length <= 4096 ? publicUrl(value) : null;
+  return url && !ADULT_HOST.test(url.hostname.replace(/\.+$/, '')) ? url.href : '';
+};
+async function searchPictures(request, env) {
+  const asked = new URL(request.url).searchParams.get('q');
+  const available = Boolean(env.BRAVE_SEARCH_API_KEY) && !switchedOn(env.SEARCH_OFF);
+  // With no words this only says whether search is switched on, so the button can stay hidden.
+  if (asked === null) return Response.json({ available }, { headers: API_HEADERS });
+  if (!available) return apiError('Picture search is not switched on.', 503);
+  const query = asked.replace(/\s+/g, ' ').trim();
+  if (query.length < 2 || query.length > 100) return apiError('Type between 2 and 100 characters.', 400);
+  if (BLOCKED_SEARCH.test(query)) return apiError('That search isn’t allowed in Cura.', 400);
+  const response = await fetch('https://api.search.brave.com/res/v1/images/search?safesearch=strict&count=30&q=' + encodeURIComponent(query), {
+    headers: { Accept: 'application/json', 'X-Subscription-Token': env.BRAVE_SEARCH_API_KEY }, redirect: 'error', signal: AbortSignal.timeout(8_000),
+  }).catch(() => null);
+  if (!response?.ok) return response?.status === 429 ? apiError('Search is busy. Try again soon.', 429) : apiError('Search is unavailable right now.', 502);
+  const data = await response.json().catch(() => null);
+  const results = [];
+  for (const entry of data?.extra?.might_be_offensive ? [] : list(data?.results)) {
+    const image = safeResult(entry?.properties?.url);
+    const thumbnail = safeResult(entry?.thumbnail?.src);
+    if (!image || !thumbnail || (entry.url && !safeResult(entry.url))) continue;
+    results.push({ title: plain(entry.title).slice(0, 120), image, thumbnail, source: plain(entry.source).slice(0, 80) });
+    if (results.length >= 18) break;
+  }
+  return Response.json({ results }, { headers: API_HEADERS });
+}
+
+async function route(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === '/api/shares' || url.pathname.startsWith('/api/shares/')) return handlePublicShare(request,env.BUCKET);
+    const path = url.pathname;
+    if (path === '/api/shares' || path.startsWith('/api/shares/')) {
+      if (switchedOn(env.SHARING_OFF)) return apiError('Sharing is switched off for the moment.', 503);
+      if (await tooMany(request, env, request.method === 'GET' ? 'read' : 'share')) return slowDown();
+      return handlePublicShare(request, env.BUCKET);
+    }
     if (url.pathname === '/api/exchange-rates' && request.method === 'GET') return exchangeRates();
-    if (url.pathname === RELAY_PATH) return handleProductRelay(request, env);
-    if (url.pathname === '/api/extract-product' && request.method === 'POST') return extractProduct(request, env);
-    if (url.pathname === '/api/image-proxy' && request.method === 'GET') return proxyImage(request);
-    if (url.pathname.startsWith('/api/')) return Response.json({ error: 'API route not found.' }, { status: 404 });
+    // For an uptime monitor. It says the server answers and nothing else.
+    if (path === '/api/health' && (request.method === 'GET' || request.method === 'HEAD')) return Response.json({ ok: true }, { headers: API_HEADERS });
+    if (path === '/api/picture-search' && request.method === 'GET') {
+      if (fromAnotherSite(request)) return apiError('This can only be used from Cura itself.', 403);
+      if (url.searchParams.has('q') && await tooMany(request, env, 'search')) return slowDown();
+      return searchPictures(request, env);
+    }
+    if (path === RELAY_PATH) return handleProductRelay(request, env);
+    if (path === '/api/extract-product' && request.method === 'POST') {
+      if (switchedOn(env.IMPORTS_OFF)) return apiError('Importing is switched off for the moment.', 503);
+      if (fromAnotherSite(request)) return apiError('This can only be used from Cura itself.', 403);
+      if (await tooMany(request, env, 'import')) return slowDown();
+      return extractProduct(request, env);
+    }
+    if (path === '/api/image-proxy' && request.method === 'GET') {
+      if (switchedOn(env.IMAGES_OFF)) return apiError('Picture loading is switched off for the moment.', 503);
+      if (fromAnotherSite(request)) return apiError('This can only be used from Cura itself.', 403);
+      if (await tooMany(request, env, 'image')) return slowDown();
+      return proxyImage(request, env);
+    }
+    if (path.startsWith('/api/')) return apiError('API route not found.', 404);
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
     const asset = STATIC_ASSETS[url.pathname];
     if (asset) {
-      const body = asset.encoding === 'base64'
-        ? Uint8Array.from(atob(asset.body), (character) => character.charCodeAt(0))
-        : asset.body;
+      const body = asset.encoding === 'base64' ? assetBytes(url.pathname, asset) : asset.body;
       return new Response(request.method === 'HEAD' ? null : body, { headers: { 'Content-Type': asset.contentType, 'Cache-Control': asset.cacheControl ?? 'public, max-age=31536000, immutable', ...PAGE_SECURITY_HEADERS } });
     }
     const body = STATIC_ASSETS['/index.html'];
     if (!body) return new Response('Cura app shell is missing.', { status: 503 });
-    return new Response(request.method === 'HEAD' ? null : body.body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...PAGE_SECURITY_HEADERS } });
+    // A shared board is for the people who have the link, so search engines are told not to list it.
+    const unlisted = url.searchParams.has('share') || url.searchParams.has('collection') ? { 'X-Robots-Tag': 'noindex, nofollow' } : {};
+    return new Response(request.method === 'HEAD' ? null : body.body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...unlisted, ...PAGE_SECURITY_HEADERS } });
+}
+
+export default {
+  async fetch(request, env) {
+    try { return await route(request, env); }
+    catch (error) {
+      // Record what broke, never the link, the board or the visitor.
+      console.error('Cura request failed', { kind: error?.name ?? 'Error', area: new URL(request.url).pathname.split('/').slice(0, 3).join('/') });
+      return apiError('Something went wrong. Please try again.', 500);
+    }
   },
 };

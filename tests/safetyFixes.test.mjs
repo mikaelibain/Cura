@@ -14,7 +14,7 @@ const withFetch = async (fake, run) => {
   globalThis.fetch = fake;
   try { return await run(); } finally { globalThis.fetch = real; }
 };
-const proxy = (url) => worker.fetch(new Request(`https://cura.test/api/image-proxy?url=${encodeURIComponent(url)}`), {});
+const proxy = (url) => worker.fetch(new Request(`https://cura.test/api/image-proxy?url=${encodeURIComponent(url)}`), { LINK_FILTER: 'off' });
 
 test('image loader serves real pictures and refuses SVG, whatever it is labelled', async () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
@@ -37,7 +37,7 @@ test('a page without a photo gets no guessed one', async () => {
   const calls = [];
   const fake = async (url) => { calls.push(String(url)); return new Response('<title>Lip Oil</title>', { headers: { 'content-type': 'text/html' } }); };
   const request = new Request('https://cura.test/api/extract-product', { method: 'POST', body: JSON.stringify({ url: 'https://shop.example.com/p/lip-oil' }) });
-  const product = await (await withFetch(fake, () => worker.fetch(request, {}))).json();
+  const product = await (await withFetch(fake, () => worker.fetch(request, { LINK_FILTER: 'off' }))).json();
   assert.equal(product.imageUrl, '');
   assert.equal(calls.length, 1);
 });
@@ -61,7 +61,7 @@ test('configured Firecrawl supplies exact listing details including price curren
     return new Response('<title>Access Denied</title>', {headers:{'content-type':'text/html'}});
   };
   const request = new Request('https://cura.test/api/extract-product',{method:'POST',body:JSON.stringify({url:'https://www.example.com/p/12345'})});
-  const product = await (await withFetch(fake,()=>worker.fetch(request,{FIRECRAWL_API_KEY:'fixture-secret'}))).json();
+  const product = await (await withFetch(fake,()=>worker.fetch(request,{LINK_FILTER:'off',FIRECRAWL_API_KEY:'fixture-secret'}))).json();
   assert.equal(product.title,'Example jacket');
   assert.equal(product.imageUrl,'https://cdn.example.com/jacket.jpg');
   assert.equal(product.price,'198.40');
@@ -74,7 +74,7 @@ test('configured Firecrawl supplies exact listing details including price curren
 test('missing Firecrawl configuration and bot-blocked HTML do not invent listing information', async () => {
   const fake = async () => new Response('<title>Access Denied</title>',{headers:{'content-type':'text/html'}});
   const request = new Request('https://cura.test/api/extract-product',{method:'POST',body:JSON.stringify({url:'https://www2.example.com/p/P1000215188'})});
-  const product = await (await withFetch(fake,()=>worker.fetch(request,{}))).json();
+  const product = await (await withFetch(fake,()=>worker.fetch(request,{ LINK_FILTER: 'off' }))).json();
   assert.equal(product.title,'');
   assert.equal(product.imageUrl,'');
   assert.equal(product.price,'');

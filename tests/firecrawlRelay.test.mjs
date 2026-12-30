@@ -10,8 +10,8 @@ const token = 'a'.repeat(64); // test fixture, never a real credential
 const apiKey = 'test-only-key';
 const relayUrl = 'https://provider.example/api/internal/product-import';
 const productUrl = 'https://shop.lululemon.com/en-ca/p/define-jacket-nulu/hnsjuvo8dn?fp=1&color=79944';
-const provider = { FIRECRAWL_RELAY_MODE: 'provider', FIRECRAWL_RELAY_TOKEN: token, FIRECRAWL_API_KEY: apiKey };
-const client = { FIRECRAWL_RELAY_MODE: 'client', FIRECRAWL_RELAY_TOKEN: token, FIRECRAWL_RELAY_URL: relayUrl };
+const provider = { LINK_FILTER: 'off', FIRECRAWL_RELAY_MODE: 'provider', FIRECRAWL_RELAY_TOKEN: token, FIRECRAWL_API_KEY: apiKey };
+const client = { LINK_FILTER: 'off', FIRECRAWL_RELAY_MODE: 'client', FIRECRAWL_RELAY_TOKEN: token, FIRECRAWL_RELAY_URL: relayUrl };
 const request = (url, body, auth, method = 'POST') => new Request(url, {
   method, headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}) },
   ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),

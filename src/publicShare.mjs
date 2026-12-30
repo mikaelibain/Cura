@@ -4,7 +4,12 @@ const finite=(v,min,max,fallback=0)=>typeof v==='number'&&Number.isFinite(v)?Mat
 const str=(v,n=240)=>typeof v==='string'?v.slice(0,n):'';
 const color=v=>typeof v==='string'&&/^#[\da-f]{3,8}$/i.test(v)?v:undefined;
 const rect=v=>({x:finite(v?.x,-12000,12000),y:finite(v?.y,-12000,12000),width:finite(v?.width,.01,12000,1),height:finite(v?.height,.01,12000,1)});
-const link=v=>{try{const u=new URL(v);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href.slice(0,4096):undefined;}catch{return undefined;}};
+// Advertising click trackers are removed from shared links. Anything that picks a product or credits a seller stays.
+const tracker=/^(?:utm_\w+|fbclid|gclid|gbraid|wbraid|dclid|msclkid|igshid|ttclid|twclid|mc_cid|mc_eid|_ga|_gl)$/i;
+const untracked=u=>{const found=[...u.searchParams.keys()].filter(k=>tracker.test(k));found.forEach(k=>u.searchParams.delete(k));return u;};
+// Adult sites are never published on a shared board.
+const adultHost=/(?:\.(?:xxx|porn|adult|sex)$)|porn|hentai|(?:^|\.)(?:xvideos|xnxx|xhamster|redtube|chaturbate|onlyfans|fansly|stripchat|spankbang|brazzers|livejasmin|cam4|bongacams|rule34|motherless)\.[a-z.]+$/i;
+const link=v=>{try{const u=new URL(v);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&!adultHost.test(u.hostname.replace(/\.+$/,''))?untracked(u).href.slice(0,4096):undefined;}catch{return undefined;}};
 const image=v=>typeof v==='string'&&/^\/(?:template-assets|template-previews)\/[\w/.-]+$/.test(v)?v:link(v);
 const optional=(key,value)=>value===undefined||value===''?{}:{[key]:value};
 const list=(value,max)=>Array.isArray(value)?value.slice(0,max):[];
@@ -17,7 +22,7 @@ export function sanitizeShareSnapshot(raw){
   return {version:1,title:str(raw.title)||'My Cura collection',owner:str(raw.owner,80)||'Someone',page:{width:finite(raw.page?.width,1,12000,1800),height:finite(raw.page?.height,1,12000,1400)},boards,items,sections,...optional('total',str(raw.total,120)),allowCopy:raw.allowCopy===true};
 }
 
-export const MAX_SHARE_BYTES=2_000_000;
+export const MAX_SHARE_BYTES=1_000_000;
 const shareHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const shareJson=(value,status=200)=>Response.json(value,{status,headers:shareHeaders});
 async function digest(value){const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');}
@@ -31,15 +36,28 @@ export async function handlePublicShare(request,bucket){
       const reader=request.body?.getReader();if(!reader)return shareJson({error:'Missing canvas'},400);
       const chunks=[];let size=0;for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>MAX_SHARE_BYTES){await reader.cancel();return shareJson({error:'This canvas is too large to share'},413);}chunks.push(value);}
       const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}
-      const snapshot=sanitizeShareSnapshot(JSON.parse(new TextDecoder().decode(bytes)));
+      const sent=JSON.parse(new TextDecoder().decode(bytes));
+      const snapshot=sanitizeShareSnapshot(sent);
+      const days=[7,30].includes(sent.expiresInDays)?sent.expiresInDays:0;
       const shareId=crypto.randomUUID(),secret=crypto.randomUUID()+crypto.randomUUID();
-      await bucket.put(`shares/${shareId}`,JSON.stringify(snapshot),{customMetadata:{revokeHash:await digest(secret)},httpMetadata:{contentType:'application/json'}});
+      await bucket.put(`shares/${shareId}`,JSON.stringify(snapshot),{customMetadata:{revokeHash:await digest(secret),...(days?{expiresAt:String(Date.now()+days*86_400_000)}:{})},httpMetadata:{contentType:'application/json'}});
       return shareJson({id:shareId,secret},201);
     }catch{return shareJson({error:'Unable to publish this canvas'},400);}
+  }
+  const reported=url.pathname.match(/^\/api\/shares\/([a-f\d-]{36})\/report$/i)?.[1];
+  if(reported&&request.method==='POST'){
+    if(request.headers.get('origin')&&request.headers.get('origin')!==url.origin)return shareJson({error:'Invalid origin'},403);
+    if(!await bucket.head(`shares/${reported}`))return shareJson({error:'Share not found'},404);
+    // One note per board, so repeat reports cannot fill the storage. Nothing about the reporter is kept.
+    await bucket.put(`reports/${reported}`,JSON.stringify({reportedAt:new Date().toISOString()}),{httpMetadata:{contentType:'application/json'}});
+    return shareJson({reported:true});
   }
   if(!id)return shareJson({error:'Share not found'},404);
   if(request.method==='GET'){
     const object=await bucket.get(`shares/${id}`);if(!object)return shareJson({error:'This link is unavailable or has been revoked'},404);
+    const expiresAt=Number(object.customMetadata?.expiresAt);
+    // An expired link is removed the first time anyone asks for it.
+    if(expiresAt&&Date.now()>expiresAt){await bucket.delete(`shares/${id}`);return shareJson({error:'This link has expired'},404);}
     return new Response(await object.text(),{headers:{...shareHeaders,'Content-Type':'application/json; charset=utf-8'}});
   }
   if(request.method==='DELETE'){

@@ -1,6 +1,6 @@
 import { initialHistory, changeHistory } from './boardHistory';
 import { blockCanvasShortcut, finishTitleEdit, type TitleEdit } from './canvas/keyboard';
-import { clampPosition, clampDelta, contains, findPlacement, resizeUniform, resizeFrame, rotatedBounds, union, fitContentFrame, placeBoardCard, boardAtPoint, findOpenPlacement, outsideBoardPositions, resizeProductEdge, resizeHandles, isCorner, type ResizeHandle, type Rect } from './canvas/geometry';
+import { clampPosition, clampDelta, contains, findPlacement, resizeUniform, resizeFrame, rotatedBounds, union, fitContentFrame, placeBoardCard, boardAtPoint, findOpenPlacement, findColumnPlacement, outsideBoardPositions, resizeProductEdge, resizeHandles, isCorner, type ResizeHandle, type Rect } from './canvas/geometry';
 import { pasteCopies } from './canvas/clipboard';
 import { duplicateBoardLayout,findBoardSpace } from './canvas/boardDuplicate';
 import { visitorBoardSnapshot } from './devView.mjs';
@@ -19,13 +19,17 @@ import { moveItemsBetweenBoards } from './boardUx';
 import { bulkBoardDeleteLabel, deleteBoardsAndContents, dissolveBoardsPreservingItems, toggleBoardSelection } from './boardSelection';
 import { advanceCanvasGesture, CANVAS_TOUCH_DRAG_THRESHOLD, canStartObjectGesture, canvasWheelPan, clearCanvasGesture, gestureMatches, selectionAfterItemTap, startCanvasGesture } from './canvasGesture';
 import type { CanvasGesture, CanvasGestureKind } from './canvasGesture';
-import { captureResponsiveLayout, projectResponsiveLayout, responsiveCamera, compactCanvas, COMPACT_FIT_ZOOM } from './canvas/responsiveLayout';
+import { captureResponsiveLayout, projectResponsiveLayout, responsiveCamera, compactCanvas, COMPACT_FIT_ZOOM, phoneWidth, columnsCamera } from './canvas/responsiveLayout';
 import type { LayoutTarget, ResponsiveLayout } from './canvas/responsiveLayout';
 import { respectCanvasLocks } from './canvas/lockProtection';
 import { captureBoardMove, applyBoardMove, type BoardMoveSnapshot } from './canvas/boardMove';
 import { captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardResize, boardHeaderLayout, fitBoardHeader, type BoardHeaderLayout, type BoardResizeSnapshot } from './canvas/boardResize';
 import { SharePanel, defaultSharePrivacy, visibility, SHARE_COPY_KEY, type SharePrivacy } from './ShareView';
 import { sanitizeShareSnapshot, type PublicShareSnapshot } from './publicShare.mjs';
+import { addsPastBoardLimit, BOARD_FULL_MESSAGE, MAX_BOARD_ITEMS } from './canvas/boardLimit';
+import { PictureSearch } from './PictureSearch';
+import { downloadBoardsCopy } from './Recovery';
+import { budgetGap, homeCurrency, moneyWithCode } from './money';
 import { MAX_CANVAS_ZOOM, clampCameraToPage, fitCameraToRect, revealCameraRect, pinchGeometry, pinchViewport, semanticZoomState, zoomViewportAt } from './viewportTransform';
 import { canvasSelectionAnnouncement, emptyCanvasSelection, marqueeCanvasSelection, normalizeCanvasSelection } from './canvasSelection';
 import type { CanvasSelection, ItemSelectionBounds } from './canvasSelection';
@@ -310,10 +314,14 @@ const blankDraft = {
   notes: '',
 };
 
+// A full or blocked browser store must never take the whole screen down.
+const readStored = (key: string): string | null => { try { return window.localStorage.getItem(key); } catch { return null; } };
+const writeStored = (key: string, value: string) => { try { window.localStorage.setItem(key, value); } catch { /* The board's own save message covers this. */ } };
+
 let failedBoardRecovery = false;
 const loadBoard = (savedTemplates: CanvasTemplate[]): Board => {
   // Retain retired storage keys as recovery evidence; migration must not destroy them.
-  const saved = window.localStorage.getItem(storageKey);
+  const saved = readStored(storageKey);
   if (!saved) return emptyBoard;
   try { if (!window.localStorage.getItem(storageKey + ':v54-backup')) window.localStorage.setItem(storageKey + ':v54-backup', saved); } catch { /* Existing saved state is left intact. */ }
 
@@ -362,7 +370,7 @@ const loadBoard = (savedTemplates: CanvasTemplate[]): Board => {
 
 const loadSharedCollections = (): Record<string, SharedCollection<Board>> => {
   try {
-    const saved = window.localStorage.getItem(sharedCollectionsKey);
+    const saved = readStored(sharedCollectionsKey);
     if (!saved) return {};
     const parsed = JSON.parse(saved);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -382,10 +390,10 @@ const loadSavedCollectionReferences = (): SavedCollectionReference[] => {
 };
 
 const localOwnerId = (): string => {
-  const existing = window.localStorage.getItem(visitorIdKey);
+  const existing = readStored(visitorIdKey);
   if (existing) return existing;
   const id = crypto.randomUUID();
-  window.localStorage.setItem(visitorIdKey, id);
+  writeStored(visitorIdKey, id);
   return id;
 };
 
@@ -400,8 +408,9 @@ const mergeSavedUserSettings = (saved: string): UserSettings => {
 };
 
 const loadUserSettings = (): UserSettings => {
-  const saved = window.localStorage.getItem(userSettingsKey);
-  if (!saved) return defaultSettings;
+  const saved = readStored(userSettingsKey);
+  // New visitors start in their own country's currency. A saved choice is never replaced.
+  if (!saved) return { ...defaultSettings, preferredCurrency: homeCurrency(navigator.languages) };
   try {
     const loaded = mergeSavedUserSettings(saved);
     if (loaded.sizePreferences && Object.keys(loaded.sizePreferences).length) return loaded;
@@ -479,9 +488,10 @@ const itemPriceLabel = (item: Item, preferredCurrency: string, convertItemPrices
 
 const priceSummary = (items: Item[], preferredCurrency: string, rates?: Record<string, number>) => {
   const unique = new Map<string, Item>();
-  productItems(items).forEach((item) => unique.set(item.sourceUrl.trim().toLowerCase() || `item:${item.id}`, item));
+  // The same product twice is counted once, but two shades or sizes from one page are two products.
+  productItems(items).forEach((item) => unique.set(item.sourceUrl.trim() ? `${item.sourceUrl.trim().toLowerCase()}|${item.color ?? ''}|${item.size ?? ''}` : `item:${item.id}`, item));
   const summary = summarizeProductCosts([...unique.values()], preferredCurrency, rates);
-  const formatted = (amount: number, code: string) => `${formatCurrency(amount, code, code)} ${code}`;
+  const formatted = (amount: number, code: string) => moneyWithCode(formatCurrency(amount, code, code), code);
   const segments = [
     ...(summary.convertedCount || !summary.missing && !summary.conversionMissing ? [formatted(summary.amount, preferredCurrency)] : []),
     ...Object.entries(summary.nativeSubtotals).map(([code, amount]) => formatted(amount, code)),
@@ -602,7 +612,7 @@ const floatingPosition = (x: number, y: number, width: number, height: number) =
 };
 const isDirectImageUrl = (value: string): boolean => /\.(?:png|jpe?g|webp|gif|avif|svg)(?:[?#]|$)/i.test(value);
 const displayedImage = (value: string): string => /^https?:\/\//i.test(value) ? `/api/image-proxy?url=${encodeURIComponent(value)}` : value;
-const productPlaceholder = (title: string): string => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="360" viewBox="0 0 320 360"><rect width="320" height="360" fill="#f5f0e9"/><rect x="20" y="20" width="280" height="320" rx="14" fill="#fffaf4" stroke="#ddd2c5"/><path d="M133 156l27-38 27 38m-27-38v97m-80 0h160" stroke="#b4a38f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><text x="160" y="258" text-anchor="middle" font-family="DM Sans,Arial,sans-serif" font-size="16" fill="#766b5e">Preview unavailable</text><text x="160" y="285" text-anchor="middle" font-family="DM Sans,Arial,sans-serif" font-size="12" fill="#9a8e80">Open product link for photos</text></svg>`)}`;
+const productPlaceholder = (title: string): string => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="360" viewBox="0 0 320 360"><rect width="320" height="360" fill="#f5f0e9"/><rect x="20" y="20" width="280" height="320" rx="14" fill="#fffaf4" stroke="#ddd2c5"/><path d="M104 112h112v96H104zM106 196l32-34 26 26 20-20 30 32" stroke="#b4a38f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="185" cy="140" r="9" fill="#b4a38f"/><text x="160" y="258" text-anchor="middle" font-family="DM Sans,Arial,sans-serif" font-size="16" fill="#766b5e">Preview unavailable</text><text x="160" y="285" text-anchor="middle" font-family="DM Sans,Arial,sans-serif" font-size="12" fill="#9a8e80">Open the product link to see it</text></svg>`)}`;
 
 const boardBackgroundStyle = (outfit: Outfit): React.CSSProperties => {
   const presentation = outfit.presentation;
@@ -792,13 +802,18 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
   const creatorBoardRef = useRef<Board | null>(structuredClone(initialBoards.creator));
   const visitorSnapshotRef = useRef<Board | null>(structuredClone(initialBoards.visitor));
   const setBoard = (update: React.SetStateAction<Board>) => {
-    if (devViewRef.current !== 'visitor') dispatchHistory({ type: 'edit', update: current => respectCanvasLocks(current, typeof update === 'function' ? update(current) : update), group: historyGroup.current });
+    if (devViewRef.current !== 'visitor') dispatchHistory({ type: 'edit', update: current => {
+      const next = respectCanvasLocks(current, typeof update === 'function' ? update(current) : update);
+      if (!addsPastBoardLimit(current, next)) return next;
+      queueMicrotask(showBoardFull);
+      return current;
+    }, group: historyGroup.current });
   };
   const setBoardSystem = (update: (b:Board)=>Board) => { if (devViewRef.current !== 'visitor') dispatchHistory({type:'system',update}); };
   const [userSettings, setUserSettings] = useState<UserSettings>(loadUserSettings);
   const [importQuota, setImportQuota] = useState<ImportQuotaState>(loadImportQuota);
   const [quotaPrompt, setQuotaPrompt] = useState<QuotaPrompt | null>(null);
-  const [viewport, setViewport] = useState<Viewport>(() => compactCanvas(window.innerWidth, window.innerHeight) && window.matchMedia('(pointer: coarse)').matches ? { x: 24, y: 64, zoom: 1.35 } : { x: 120, y: 64, zoom: 1 });
+  const [viewport, setViewport] = useState<Viewport>(() => compactCanvas(window.innerWidth, window.innerHeight) && window.matchMedia('(pointer: coarse)').matches ? { x: 12, y: 64, zoom: Math.min(1, (window.innerWidth - 16) / (cardWidth * 2 + 12)) } : { x: 120, y: 64, zoom: 1 });
   const viewportRef = useRef(viewport);
   const [canvasSelection, setCanvasSelection] = useState<CanvasSelection>(emptyCanvasSelection);
   const [canvasActionAnnouncement, setCanvasActionAnnouncement] = useState('');
@@ -869,6 +884,10 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
   const [closetCategory, setClosetCategory] = useState<string>('All');
   const [draft, setDraft] = useState(blankDraft);
   const [processingLabel, setProcessingLabel] = useState<string | null>(null);
+  const showBoardFull = () => {
+    setProcessingLabel(BOARD_FULL_MESSAGE);
+    window.setTimeout(() => setProcessingLabel(current => current === BOARD_FULL_MESSAGE ? null : current), 4000);
+  };
   useEffect(()=>{if(new URLSearchParams(location.search).get('copy-share')!=='1')return;let snapshot:PublicShareSnapshot;try{const raw=sessionStorage.getItem(SHARE_COPY_KEY);if(!raw)return;snapshot=sanitizeShareSnapshot(JSON.parse(raw));}catch{return;}sessionStorage.removeItem(SHARE_COPY_KEY);window.history.replaceState(null,'',location.pathname);const next=appendPublicCopy(board,snapshot);if(next){setBoard(next);setProcessingLabel('Editable copy added to your canvas.');}else setProcessingLabel('Could not fit the copy. Your existing canvas was not changed.');},[]);
   const [alternativeItemId, setAlternativeItemId] = useState<string | null>(null);
   const [matchPicker, setMatchPicker] = useState<MatchPicker | null>(null);
@@ -1270,23 +1289,23 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
   }, [board, devView]);
 
   useEffect(() => {
-    window.localStorage.setItem(userSettingsKey, JSON.stringify(userSettings));
+    try { window.localStorage.setItem(userSettingsKey, JSON.stringify(userSettings)); } catch { /* storage full or blocked */ };
   }, [userSettings]);
 
   useEffect(() => {
     importQuotaRef.current = importQuota;
-    window.localStorage.setItem(importQuotaKey, JSON.stringify(importQuota));
+    writeStored(importQuotaKey, JSON.stringify(importQuota));
   }, [importQuota]);
 
   useEffect(() => {
-    window.localStorage.setItem(savedCollectionsKey, JSON.stringify(savedCollections));
+    writeStored(savedCollectionsKey, JSON.stringify(savedCollections));
   }, [savedCollections]);
 
   useEffect(() => {
     if (!sharedCollection) return;
     const action = new URLSearchParams(window.location.search).get('action');
     const intendedAction: SharedIntent['action'] = action === 'editable-copy' ? 'editable-copy' : action === 'start-fresh' ? 'start-fresh' : 'save';
-    window.localStorage.setItem(sharedIntentKey, JSON.stringify(sharedIntentFor(sharedCollection.id, intendedAction, savedCollections)));
+    writeStored(sharedIntentKey, JSON.stringify(sharedIntentFor(sharedCollection.id, intendedAction, savedCollections)));
   }, [sharedCollection, savedCollections]);
 
   useEffect(() => {
@@ -1506,6 +1525,25 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
 
   // Small screens show only part of the page, so move to a card as soon as it is added.
   const revealItemIdRef = useRef<string | null>(null);
+  const looseItems = () => board.items.filter((entry) => !board.outfits.some((outfit) => outfit.itemIds.includes(entry.id)));
+  const onPhone = () => phoneWidth(window.innerWidth, window.innerHeight);
+  const loosePlacement = (position: PointerPosition, size: { width: number; height: number }, occupied: Rect[]) => {
+    if (!onPhone()) return findOpenPlacement(position, size, pageRect(), occupied, 12);
+    const loose = looseItems().map(itemRect);
+    const origin = loose.length
+      ? { x: Math.min(...loose.map((r) => r.x)), y: Math.min(...loose.map((r) => r.y)) }
+      : { x: position.x - size.width - 6, y: position.y - size.height / 2 };
+    // Keep filling downwards, past the bottom of the page if needed; adding the card grows the page.
+    return findColumnPlacement(origin, size, { ...pageRect(), height: MAX_CANVAS_SIZE.height }, occupied, 12);
+  };
+  const showColumns = (focus?: Item) => {
+    const canvas = boardRef.current?.getBoundingClientRect();
+    if (!canvas) return false;
+    const next = columnsCamera(looseItems().map(itemRect), responsiveAreaRef.current(canvas), cardWidth * 2 + 12, focus && itemRect(focus));
+    if (!next) return false;
+    writeWorldViewport(next); setViewport(next);
+    return true;
+  };
   const revealItem = (item: Item) => {
     const canvas = boardRef.current?.getBoundingClientRect();
     if (!canvas) return;
@@ -1513,6 +1551,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
     const box = itemRect(item);
     const drawn = boardRef.current?.querySelector<HTMLElement>(`.sticker[data-item-id="${CSS.escape(item.id)}"]`)?.getBoundingClientRect();
     if (drawn?.height) box.height = drawn.height / viewportRef.current.zoom;
+    if (onPhone() && looseItems().some((entry) => entry.id === item.id) && showColumns(item)) return;
     const next = revealCameraRect(box, responsiveAreaRef.current(canvas), viewportRef.current);
     if (next !== viewportRef.current) setViewport(next);
   };
@@ -1540,11 +1579,13 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
     }
     const destination = board.outfits.find(o => o.id === (targetBoardId ?? activeOutfitId));
     if (destination?.locked) {showCanvasNotice('Unlock the destination board first.');return false;}
+    // Say so before anything is fetched, so a full board never costs a paid import.
+    if (destination && destination.itemIds.filter(id => !board.items.find(item => item.id === id)?.placeholder).length >= MAX_BOARD_ITEMS) {showBoardFull();return false;}
     const frame = destination ? getOutfitBounds(destination,board.items,layoutHeights) : null;
     const proposed={...position,width:itemCardWidth({scale:initialScale} as Item,destination)*initialScale,height:itemArtworkHeight({scale:initialScale} as Item,destination)*initialScale+120};
     const targetRect=frame?{x:frame.left,y:frame.top,width:frame.width,height:frame.height}:null;
     const placement=targetRect&&destination?placeBoardCard(targetRect,proposed,pageRect(),occupied,{header:boardHeaderLayout(destination,targetRect,layoutHeights[`header:${destination.id}`])?.inset??Math.max(92,(layoutHeights[`header:${destination.id}`]??68)+24),fixedFrame:destination.presentation?.layeredTemplate||destination.presentation?.visualTemplate}):null;
-    const boundedPosition=destination?placement?.card:findOpenPlacement(position,proposed,pageRect(),[...occupied,...boardFrames().map(b=>b.rect)],12);
+    const boundedPosition=destination?placement?.card:loosePlacement(position,proposed,[...occupied,...boardFrames().map(b=>b.rect)]);
     if (!boundedPosition || !reserveExternalImport(normalizedUrl)) return false;
     occupied.push({...boundedPosition,width:proposed.width,height:proposed.height});
 
@@ -1576,7 +1617,12 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
 
     setBoard((current) => {
       const destination = current.outfits.find((outfit) => outfit.id === (targetBoardId ?? activeOutfitId));
-      if (!destination) return { ...current, items: [...current.items, newItem] };
+      if (!destination) {
+        const page = current.canvasSize ?? DEFAULT_CANVAS_SIZE;
+        const bottom = newItem.y + proposed.height + 24;
+        const canvasSize = bottom > page.height ? { width: page.width, height: Math.min(MAX_CANVAS_SIZE.height, bottom) } : current.canvasSize;
+        return { ...current, canvasSize, items: [...current.items, newItem] };
+      }
       const placed = { ...newItem, autoPlaced: false, locked: false };
       return { ...current, items: [...current.items, placed], outfits: current.outfits.map((outfit) => outfit.id === destination.id ? { ...outfit, itemIds: [...outfit.itemIds, newItem.id], ...(placement?{customLeft:placement.frame.x,customTop:placement.frame.y,customWidth:Math.max(outfit.customWidth??0,placement.frame.width),customHeight:Math.max(outfit.customHeight??0,placement.frame.height),preserveWhenEmpty:true,fitGroupedContents:!outfit.presentation?.layeredTemplate&&!outfit.presentation?.visualTemplate}: {}) } : outfit) };
     });
@@ -1651,7 +1697,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
         }),
       });
       if (!stillCurrent()) return;
-      if (!response.ok) throw new Error('Product import unavailable');
+      if (!response.ok) throw Object.assign(new Error('Product import unavailable'), { importStatus: response.status === 429 ? 'rate_limited' : response.status === 403 ? 'blocked_site' : 'unavailable' });
       if (countsAsNewImport) completeExternalImport(url);
       const extracted: { importStatus?: string; title?: string; brand?: string; retailer?: string; imageUrl?: string; imageIsGuess?: boolean; imageUrls?: string[]; price?: string; estimateLow?: string; estimateHigh?: string; priceEstimated?: boolean; priceStale?: boolean; currency?: string; currencyAssumed?: boolean; priceInfo?: Record<string, unknown> | null; availability?: string; availabilityVerified?: boolean; stockCount?: string; colors?: string[]; sizes?: string[]; priceReference?: string; imageFallbackTried?: boolean; productId?: string; variantId?: string; resolutionStatus?: Item['resolutionStatus']; fieldSources?: Record<string, string>; fieldConfidence?: Record<string, string> } = await response.json();
       const price = Number.parseFloat(extracted.price ?? '');
@@ -1714,9 +1760,10 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
           return { ...updated, fxSnapshot: item.currency === updated.currency ? item.fxSnapshot : undefined, autoPlaced: false };
         }),
       }));
-    } catch {
+    } catch (error) {
       // Preserve existing data but expose a recoverable error instead of silently pretending it imported.
-      if (stillCurrent()) setBoardSystem(current => ({ ...current, items: current.items.map(item => item.id === itemId ? { ...item, importStatus: 'unavailable' } : item) }));
+      const importStatus = (error as { importStatus?: string } | null)?.importStatus ?? 'unavailable';
+      if (stillCurrent()) setBoardSystem(current => ({ ...current, items: current.items.map(item => item.id === itemId ? { ...item, importStatus } : item) }));
     } finally {
       if (countsAsNewImport) releaseExternalImport(url);
       if (stillCurrent()) setBoardSystem((current) => ({ ...current, items: current.items.map((item) => item.id === itemId && productLink(item.sourceUrl) === productLink(url) ? { ...item, isLoading: false } : item) }));
@@ -2461,14 +2508,15 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
     if(board.locked || !editingMode) return;
     const template = boardTemplates[0];
     const center = anchor ?? clientToBoard(window.innerWidth / 2, window.innerHeight / 2);
-    const space=findBoardSpace({x:center.x-(anchor?0:(template.width??600)/2),y:center.y-(anchor?0:(template.height??460)/2)},{width:template.width??600,height:template.height??460},[...boardFrames().map(f=>f.rect),...board.items.filter(i=>!board.outfits.some(o=>o.itemIds.includes(i.id))).map(itemRect)],pageRect(),MAX_CANVAS_SIZE);
+    const size = onPhone() ? { width: 500, height: 620 } : { width: template.width ?? 600, height: template.height ?? 460 };
+    const space=findBoardSpace({x:center.x-(anchor?0:size.width/2),y:center.y-(anchor?0:size.height/2)},size,[...boardFrames().map(f=>f.rect),...board.items.filter(i=>!board.outfits.some(o=>o.itemIds.includes(i.id))).map(itemRect)],pageRect(),MAX_CANVAS_SIZE);
     if(!space){showCanvasNotice('No room for a new board. Make more space and try again.');return;}
     const position=space.pos;
     const outfit: Outfit = {
       id: crypto.randomUUID(), name: `Board ${board.outfits.length + 1}`,
       itemIds: [], budget: null, color: boardPalette[board.outfits.length % boardPalette.length],
       customLeft: position.x, customTop: position.y,
-      customWidth: template.width ?? 600, customHeight: template.height ?? 460,
+      customWidth: size.width, customHeight: size.height,
       presentation: template.presentation,
       elements: [],
       preserveWhenEmpty: true,
@@ -3958,7 +4006,10 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
   useEffect(() => {
     if (board.items.length || board.outfits.length || board.sections?.length) {
       if (!responsiveAutoFitRef.current) { responsiveAutoFitRef.current = true; window.requestAnimationFrame(()=>{
-        if(layoutDestinations.length > 8) focusLayoutTarget(layoutDestinations[0].id);
+        const grouped=board.outfits.length>0||Boolean(board.sections?.length);
+        // Phones: loose items open two across; boards open one at a time.
+        if(onPhone()&&!grouped&&showColumns()) return;
+        if(grouped&&layoutDestinations.length&&(onPhone()||layoutDestinations.length>8)) focusLayoutTarget(layoutDestinations[0].id);
         else overviewCanvas();
       }); }
     }
@@ -4109,7 +4160,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
     const collection: SharedCollection<Board> = createSharedCollection(board, title, ownerId);
     const collections = loadSharedCollections();
     collections[collection.id] = collection;
-    window.localStorage.setItem(sharedCollectionsKey, JSON.stringify(collections));
+    writeStored(sharedCollectionsKey, JSON.stringify(collections));
     const link = `${window.location.origin}${window.location.pathname}?collection=${encodeURIComponent(collection.id)}`;
     setItemMenu(null);setBoardMenu(null);setSelectionMenu(null);setQuickAdd(null);setItemDetailsOpenId(null);setActiveOutfitId(null);setSelectedBoardElement(null);setBoardElementInspectorOpen(false);
     setLastShareLink(link);
@@ -4126,7 +4177,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
     if (!sharedCollection) return;
     setSavedCollections((references) => {
       const next = saveCollectionReference(sharedCollection, references);
-      window.localStorage.setItem(sharedIntentKey, JSON.stringify(sharedIntentFor(sharedCollection.id, 'save', next)));
+      writeStored(sharedIntentKey, JSON.stringify(sharedIntentFor(sharedCollection.id, 'save', next)));
       return next;
     });
   };
@@ -4148,7 +4199,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
   const makeSharedEditable = () => {
     if (!sharedCollection) return;
     if (board.items.length || board.outfits.length) { const ok=window.confirm('Open an editable copy? Your current canvas will be backed up on this device.'); if(!ok)return; try{window.localStorage.setItem(storageKey+':before-shared-copy',JSON.stringify(board));}catch{announceCanvasAction('Backup failed. Your canvas was not replaced.');return;} }
-    window.localStorage.setItem(sharedIntentKey, JSON.stringify(sharedIntentFor(sharedCollection.id, 'editable-copy', savedCollections)));
+    writeStored(sharedIntentKey, JSON.stringify(sharedIntentFor(sharedCollection.id, 'editable-copy', savedCollections)));
     setBoard(makeEditableCopy(sharedCollection.canvas, localOwnerId(), sharedCollection.id));
     setSelectedBoardIds([]);
     setBoardSelectionOpen(false);
@@ -4158,7 +4209,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
   };
 
   const startFreshFromShared = () => {
-    if (sharedCollection) window.localStorage.setItem(sharedIntentKey, JSON.stringify(sharedIntentFor(sharedCollection.id, 'start-fresh', savedCollections)));
+    if (sharedCollection) writeStored(sharedIntentKey, JSON.stringify(sharedIntentFor(sharedCollection.id, 'start-fresh', savedCollections)));
     setBoard({ items: [], outfits: [], collectionId: crypto.randomUUID(), ownerId: localOwnerId(), sourceCollectionId: undefined });
     setSelectedBoardIds([]);
     setBoardSelectionOpen(false);
@@ -4173,15 +4224,6 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
     setSharedCollection(collection);
     setSharedSelectedIds([]);
     setIsSavedCollectionsOpen(false);
-  };
-
-  const reportSharedContent = async (targetType: 'item' | 'board', targetId: string) => {
-    if (!sharedCollection) return;
-    try {
-      const response = await fetch('/api/reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ collectionId: sharedCollection.id, targetType, targetId, reason: 'User report' }) });
-      setProcessingLabel(response.ok ? 'Report received. Thank you.' : 'This report could not be submitted.');
-    } catch { setProcessingLabel('This report could not be submitted.'); }
-    window.setTimeout(() => setProcessingLabel(''), 2200);
   };
 
   const continueWithFreeAccount = () => {
@@ -4297,9 +4339,9 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
 
       {quotaPrompt && <div className="modal-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setQuotaPrompt(null); }}>
         <section className="add-modal" role="dialog" aria-modal="true" aria-labelledby="quota-title" onMouseDown={(event) => event.stopPropagation()}>
-          <div className="modal-heading"><div><span className="eyebrow">AUTOMATIC IMPORTS</span><h2 id="quota-title">{quotaPrompt.reason === 'signup-required' ? 'Keep building with a free account' : 'Monthly automatic imports used'}</h2></div><button type="button" onClick={() => setQuotaPrompt(null)} aria-label="Close">×</button></div>
-          <p className="modal-note">{quotaPrompt.reason === 'signup-required' ? 'You have used your 10 guest automatic imports. Your pending product link will be kept while you continue with a free account.' : "You've used your 30 automatic imports for this month."}</p>
-          {quotaPrompt.reason === 'signup-required' && <button className="submit-button" type="button" onClick={continueWithFreeAccount}>Continue with a free account</button>}
+          <div className="modal-heading"><div><span className="eyebrow">AUTOMATIC IMPORTS</span><h2 id="quota-title">{quotaPrompt.reason === 'signup-required' ? 'You’ve used your 10 guest imports' : 'Monthly automatic imports used'}</h2></div><button type="button" onClick={() => setQuotaPrompt(null)} aria-label="Close">×</button></div>
+          <p className="modal-note">{quotaPrompt.reason === 'signup-required' ? 'Accounts aren’t ready yet. Your link is saved, and you can keep going in this browser.' : "You've used your 30 automatic imports for this month."}</p>
+          {quotaPrompt.reason === 'signup-required' && <button className="submit-button" type="button" onClick={continueWithFreeAccount}>Keep going</button>}
         </section>
       </div>}
 
@@ -4319,9 +4361,9 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
           </div>
           <div className="shared-copy-grid">
             <section><div className="shared-section-heading"><strong>Products</strong>{sharedSelectedIds.length > 0 && <button type="button" onClick={copySharedItems}>Copy {sharedSelectedIds.length === 1 ? 'item' : `${sharedSelectedIds.length} items`} to my canvas</button>}</div>
-              <div className="shared-product-list">{sharedCollection.canvas.items.map((item) => <div key={item.id}><label className={sharedSelectedIds.includes(item.id) ? 'is-selected' : ''}><input type="checkbox" checked={sharedSelectedIds.includes(item.id)} onChange={() => setSharedSelectedIds((ids) => ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id])} /><img src={item.imageUrl ? displayedImage(item.imageUrl) : productPlaceholder(item.title)} alt="" /><span><strong>{item.title}</strong><small>{item.brand}</small></span></label><button type="button" onClick={() => void reportSharedContent('item', item.id)}>Report item</button></div>)}</div>
+              <div className="shared-product-list">{sharedCollection.canvas.items.map((item) => <div key={item.id}><label className={sharedSelectedIds.includes(item.id) ? 'is-selected' : ''}><input type="checkbox" checked={sharedSelectedIds.includes(item.id)} onChange={() => setSharedSelectedIds((ids) => ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id])} /><img src={item.imageUrl ? displayedImage(item.imageUrl) : productPlaceholder(item.title)} alt="" /><span><strong>{item.title}</strong><small>{item.brand}</small></span></label></div>)}</div>
             </section>
-            <section><div className="shared-section-heading"><strong>Boards</strong></div><div className="shared-board-list">{sharedCollection.canvas.outfits.map((outfit) => <div key={outfit.id}><span><strong>{outfit.name}</strong><small>{outfit.itemIds.length} {outfit.itemIds.length === 1 ? 'item' : 'items'}</small></span><button type="button" onClick={() => copySharedBoard(outfit.id)}>Copy board to my canvas</button><button type="button" onClick={() => void reportSharedContent('board', outfit.id)}>Report board</button></div>)}</div></section>
+            <section><div className="shared-section-heading"><strong>Boards</strong></div><div className="shared-board-list">{sharedCollection.canvas.outfits.map((outfit) => <div key={outfit.id}><span><strong>{outfit.name}</strong><small>{outfit.itemIds.length} {outfit.itemIds.length === 1 ? 'item' : 'items'}</small></span><button type="button" onClick={() => copySharedBoard(outfit.id)}>Copy board to my canvas</button></div>)}</div></section>
           </div>
         </section>
       </div>}
@@ -4428,6 +4470,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
             const spent = spentSummary(itemsForBoard, userSettings.preferredCurrency, exchangeRates);
             const budgetCurrency = outfit.budgetCurrency || userSettings.preferredCurrency;
             const budgetTotal = priceSummary(itemsForBoard, budgetCurrency, exchangeRates);
+            const stillToBuy = priceSummary(itemsForBoard.filter((item) => !item.bought), userSettings.preferredCurrency, exchangeRates);
             const convertedBudget = outfit.budget;
             const isOverBudget = outfit.budget !== null
               && !budgetTotal.conversionMissing
@@ -4525,10 +4568,10 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
                     aria-pressed={validSelectedBoardIds.includes(outfit.id)}>{validSelectedBoardIds.includes(outfit.id) ? 'Selected' : 'Select'}</button>}
                   <div className={`outfit-price ${isOverBudget ? 'over-budget' : ''}`}>
                     <strong>{trackerAmount(total, userSettings.preferredCurrency)} <span>total</span></strong>
-                    {spent.convertedCount > 0 && <small>{trackerAmount(spent, userSettings.preferredCurrency)} spent</small>}
+                    {spent.convertedCount > 0 && <small>{trackerAmount(spent, userSettings.preferredCurrency)} spent{stillToBuy.convertedCount > 0 ? ` · ${stillToBuy.value} to go` : ''}</small>}
                     {total.conversionMissing && <small>Original currencies shown</small>}
-                    {(total.missing > 0 || spent.missing > 0) && <small>{total.missing > 0 ? `${total.missing} total ${total.missing === 1 ? 'price' : 'prices'} missing` : ''}{total.missing > 0 && spent.missing > 0 ? ' · ' : ''}{spent.missing > 0 ? `${spent.missing} purchased ${spent.missing === 1 ? 'price' : 'prices'} missing` : ''}</small>}
-                    {outfit.budget !== null && <small>Budget: {formatCurrency(outfit.budget, budgetCurrency, budgetCurrency)} {budgetCurrency}{isOverBudget ? ' · Over budget' : ''}</small>}
+                    {(spent.missing > 0 || total.missing > 0 && (outfit.budget === null || budgetTotal.conversionMissing)) && <small>{total.missing > 0 ? `${total.missing} total ${total.missing === 1 ? 'price' : 'prices'} missing` : ''}{total.missing > 0 && spent.missing > 0 ? ' · ' : ''}{spent.missing > 0 ? `${spent.missing} purchased ${spent.missing === 1 ? 'price' : 'prices'} missing` : ''}</small>}
+                    {outfit.budget !== null && <small className={isOverBudget ? 'budget-over' : undefined}>Budget: {moneyWithCode(formatCurrency(outfit.budget, budgetCurrency, budgetCurrency), budgetCurrency)}{budgetGap(outfit.budget, budgetTotal, budgetCurrency, (amount) => formatCurrency(amount, budgetCurrency, budgetCurrency))}</small>}
                   </div>
                 </div>
                 {(dropPreview?.targetId===outfit.id||externalDropTarget===outfit.id) && <div className="board-drop-badge" role="status">{outfit.locked?'Board locked':'Drop into '+outfit.name}</div>}
@@ -4704,7 +4747,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
                 {showPrices && presentation.showPrice && <strong className="product-price" style={{ color: presentation.textColor || undefined }}>{itemPriceLabel(item, userSettings.preferredCurrency, userSettings.convertItemPrices, exchangeRates)}</strong>}
                 {item.priceStale && <small className="resolution-status">Price may be out of date</small>}
                 {item.isLoading && <small className="resolution-status" role="status">Finding product details…</small>}
-                {editingMode && selectedIds.includes(item.id) && !item.isLoading && (!item.imageUrl || !hasValidProductPrice(item.price,item.currency)) && item.importStatus && item.importStatus !== 'complete' && <small className="resolution-status">{item.importStatus === 'not_configured' ? 'Firecrawl not connected' : item.importStatus === 'authorization_failed' ? 'Firecrawl authorization failed' : item.importStatus === 'rate_limited' ? 'Import limit reached — retry later' : 'Some details could not be retrieved'}</small>}
+                {editingMode && selectedIds.includes(item.id) && !item.isLoading && (!item.imageUrl || !hasValidProductPrice(item.price,item.currency)) && item.importStatus && item.importStatus !== 'complete' && <small className="resolution-status">{item.importStatus === 'blocked_site' ? 'This site can’t be added to Cura.' : item.importStatus === 'rate_limited' ? 'Too many imports right now. Try again soon.' : 'Couldn’t get everything from this store. Retry, or add it yourself.'}</small>}
                 {presentation.showBrand && item.brand && <small className="product-brand" style={{ color: presentation.textColor || undefined }}>{item.brand}</small>}
                 {presentation.showAvailability && (item.color || availability) && <small className="product-availability" style={{ color: presentation.textColor || undefined }}>{[item.color, availability].filter(Boolean).join(' · ')}</small>}
                 {containingOutfit?.presentation?.templateId === 'reveal' && <div className="reveal-details">
@@ -4714,7 +4757,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
                   {item.notes && <small className="reveal-notes" style={{ color: presentation.textColor || undefined }}>{item.notes}</small>}
                   {productLink(item.sourceUrl) && <a href={productLink(item.sourceUrl)} target="_blank" rel="noreferrer" onPointerDown={(event) => event.stopPropagation()}>Open product ↗</a>}
                 </div>}
-                {editingMode && !item.locked && !board.locked && !containingOutfit?.locked && selectedIds.includes(item.id) && productLink(item.sourceUrl) && !item.isLoading && (!item.imageUrl || !hasValidProductPrice(item.price, item.currency)) && <button type="button" className="add-price-action retry-import-action" title={item.importStatus === 'not_configured' ? 'Firecrawl is not configured for this preview' : 'Retry importing product information'} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();void hydrateItemFromUrl(item.id,item.sourceUrl);}}>Retry import</button>}
+                {editingMode && !item.locked && !board.locked && !containingOutfit?.locked && selectedIds.includes(item.id) && productLink(item.sourceUrl) && !item.isLoading && (!item.imageUrl || !hasValidProductPrice(item.price, item.currency)) && <button type="button" className="add-price-action retry-import-action" title="Retry importing product information" onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();void hydrateItemFromUrl(item.id,item.sourceUrl);}}>Retry import</button>}
                 {editingMode && selectedIds.includes(item.id) && showPrices && presentation.showPrice && !hasValidProductPrice(item.price, item.currency) && !item.isLoading && <button className="add-price-action" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); openProductPriceEditor(item.id); }}>Add price</button>}
               </div>}
               </>}
@@ -4921,6 +4964,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
             </div>
 
             <label className="switch-row"><input type="checkbox" checked={userSettings.convertItemPrices} onChange={(event) => setUserSettings((settings) => ({ ...settings, convertItemPrices: event.target.checked }))} /> Display item prices in my preferred currency</label>
+            <p className="modal-note">Converted prices are estimates. <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a></p>
             <p className="modal-note">Imported prices use a saved exchange-rate estimate. Original listing prices and currencies are preserved. If a rate is unavailable, the original currency is shown separately.</p>
 
             <label>Location
@@ -4936,6 +4980,8 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
             <label className="switch-row"><input type="checkbox" checked={!userSettings.skipBoardDeleteConfirmation} onChange={(event) => setUserSettings((settings) => ({ ...settings, skipBoardDeleteConfirmation: !event.target.checked }))} /> Confirm before removing a board and its items</label>
             <label className="switch-row"><input type="checkbox" checked={!userSettings.skipExternalLinkConfirmation} onChange={(event) => setUserSettings((settings) => ({ ...settings, skipExternalLinkConfirmation: !event.target.checked }))} /> Confirm before opening external product websites</label>
 
+            <p className="modal-note"><a href="/privacy.html" target="_blank" rel="noreferrer">Privacy: what Cura stores</a> · <a href="/terms.html" target="_blank" rel="noreferrer">Terms of use</a></p>
+            <button className="clear-board-button" type="button" onClick={() => downloadBoardsCopy(storageKey)}>Download a copy of my boards</button>
             <button className="submit-button" type="submit">Save settings</button>
             <button className="clear-board-button" type="button" onClick={confirmClearBoard ? clearEntireBoard : () => setConfirmClearBoard(true)}>
               {confirmClearBoard ? 'Confirm: delete all items and boards' : 'Clear all items and boards'}
@@ -4970,6 +5016,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
         </div>
         {selectedItem && compactTemplateProduct && itemDetailsOpenId === selectedItem.id && inspectorTab === 'details' && <section className="compact-product-fields" aria-label="Template product details">
             <button type="button" className="compact-lock-action" onClick={() => updateItem(selectedItem.id, { locked: !selectedItem.locked })} aria-pressed={Boolean(selectedItem.locked)}>{selectedItem.locked ? 'Unlock position' : 'Lock position'}</button>
+            <PictureSearch key={selectedItem.id} productName={[selectedItem.brand, selectedItem.title].filter(Boolean).join(' ')} onPick={(imageUrl) => updateItem(selectedItem.id, { imageUrl, isUserImage: true })} />
             <label>Name<input value={selectedItem.title} onChange={(event) => updateItem(selectedItem.id, { title: event.target.value, titleManual: true, fieldSources: { ...selectedItem.fieldSources, title: 'user_edit' } })} /></label>
             <div className="two-col">
               <label>Price
@@ -5013,6 +5060,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
               <button type="button" onClick={() => updateItem(selectedItem.id, { x: selectedItem.x + 16 })} aria-label="Move product right">→</button>
             </div><label>Product size<select value={itemScale(selectedItem)} onChange={(event) => updateItem(selectedItem.id, { scale: Number(event.target.value) })}>{![0.75, 1, 1.25, 1.5, 2].includes(itemScale(selectedItem)) && <option value={itemScale(selectedItem)}>Custom size</option>}<option value={0.75}>Small</option><option value={1}>Regular</option><option value={1.25}>Large</option><option value={1.5}>Extra large</option><option value={2}>Maximum</option></select></label>
             {board.outfits.some((outfit) => outfit.itemIds.includes(selectedItem.id)) && <button type="button" className="relayout-button" onClick={() => removeFromCurrentBoard(selectedItem.id)}>Remove from board</button>}</div></details>
+            <PictureSearch key={selectedItem.id} productName={[selectedItem.brand, selectedItem.title].filter(Boolean).join(' ')} onPick={(imageUrl) => updateItem(selectedItem.id, { imageUrl, isUserImage: true })} />
             <label>Title<input value={selectedItem.title} onChange={(event) => updateItem(selectedItem.id, { title: event.target.value, titleManual: true, fieldSources: { ...selectedItem.fieldSources, title: 'user_edit' } })} /></label>
             <label>Brand<input value={selectedItem.brand} onChange={(event) => updateItem(selectedItem.id, { brand: event.target.value, brandManual: true })} onBlur={(event) => updateItem(selectedItem.id, { brand: normalizeBrandDisplay(event.target.value), brandManual: true })} placeholder="Optional" /></label>
             <div className="two-col">
