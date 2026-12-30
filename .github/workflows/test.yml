@@ -19,3 +19,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm audit --audit-level=high
+      - name: Install visual test dependencies
+        run: npm ci --prefix tests/visual
+      - name: Compare Cura with approved screenshots
+        run: npm test --prefix tests/visual

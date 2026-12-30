@@ -1,0 +1,1 @@
+{"name":"cura-visual-checks","private":true,"type":"module","scripts":{"test":"node check.mjs"},"dependencies":{"@sparticuz/chromium":"143.0.4","pixelmatch":"7.2.0","pngjs":"7.0.0"}}
