@@ -148,7 +148,7 @@ test('long press, pinch, and modifier-wheel are wired to the existing canvas act
   assert.match(app, /dispatchEvent\(new MouseEvent\('contextmenu'/);
   assert.match(app, /objectGestureStarted/);
   assert.match(app, /pinchViewport\(pinch\.viewport/);
-  assert.match(app, /zoomViewportAt\(current, anchor/);
+  assert.match(app, /settleAt\(zoomViewportAt\(viewportRef\.current, anchor/);
   assert.doesNotMatch(app, /discreteMouseWheel/);
   assert.match(app, /event\.ctrlKey \|\| event\.metaKey/);
   assert.match(styles, /\.board, \.sticker, \.outfit-frame, \.board-element, \.world \.corner-grip \{ touch-action: none; \}/);

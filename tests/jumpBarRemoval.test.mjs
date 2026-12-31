@@ -7,5 +7,5 @@ test('jump bar, previous/next destination actions and their reserved space are r
   assert.doesNotMatch(app,/responsive-canvas-navigator|responsive-canvas-destination|Jump to board or product|Previous board or product|Next board or product|navigatorHeight/);
   assert.doesNotMatch(css,/responsive-canvas-navigator/);
   assert.match(app,/aria-label="Fit canvas"/);
-  assert.match(app,/responsiveCamera\(/);
+  assert.match(app,/settleResize\(/);
 });

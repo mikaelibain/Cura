@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {captureBoardResize,resizeBoardFrame,projectBoardResize,applyBoardResize} from '../src/canvas/boardResize.ts';
 import {contains} from '../src/canvas/geometry.ts';
 import {sanitizeShareSnapshot,handlePublicShare} from '../src/publicShare.mjs';
-import {captureResponsiveLayout,responsiveCamera} from '../src/canvas/responsiveLayout.ts';
+import {settleResize} from '../src/canvas/workspace.ts';
 const frame={x:100,y:100,width:600,height:500},page={x:0,y:0,width:1800,height:1400};
 const outfit={id:'board',itemIds:['locked','free'],elements:[{id:'text',type:'text',x:30,y:20,width:100,height:30,rotation:15,locked:true,fontSize:20}]};
 const members=[{id:'locked',rect:{x:150,y:180,width:180,height:210},scale:1,artHeight:170},{id:'free',rect:{x:380,y:210,width:140,height:220},scale:.8,artHeight:150}];
@@ -34,11 +34,9 @@ test('locked parent/canvas blocks transaction; minimum frame is respected',()=>{
  assert.equal(next.width,120);assert.equal(next.height,96);
  for(const locked of [{...model,locked:true},{...model,outfits:[{...outfit,locked:true}]}])assert.equal(applyBoardResize(locked,snapshot,next),locked);
 });
-test('mobile browser chrome changes preserve zoom and world center',()=>{
- const layout=captureResponsiveLayout(page,[{id:'b',kind:'board',label:'B',rect:frame}]);
- const v={x:-150,y:-160,zoom:1.4};
- const r=responsiveCamera(layout,{x:0,y:0,width:390,height:650},{x:0,y:0,width:390,height:590},v,null,true);
- assert.equal(r.view.zoom,v.zoom);
+test('a phone browser hiding its bars moves nothing',()=>{
+ const view={x:-150,y:-160,zoom:1.4},rest={view,area:{x:0,y:0,width:390,height:650},offsets:{}};
+ assert.deepEqual(settleResize({units:[{id:'b',rect:frame}]},rest,{x:0,y:0,width:390,height:590}),{view,offsets:{}});
 });
 const raw={version:1,owner:'Fixture',title:'Test',page,allowCopy:false,privateToken:'secret',notes:'private',boards:[{id:'b',name:'Board',rect:frame,notes:'private',elements:[]}],items:[{id:'i',rect:members[0].rect,artHeight:170,link:'https://example.com/product',privatePrice:123,title:'hidden name',notes:'private',bought:false}]};
 test('public snapshot strips arbitrary owner fields and hidden metadata',()=>{

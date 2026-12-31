@@ -19,8 +19,9 @@ import { moveItemsBetweenBoards } from './boardUx';
 import { bulkBoardDeleteLabel, deleteBoardsAndContents, dissolveBoardsPreservingItems, toggleBoardSelection } from './boardSelection';
 import { advanceCanvasGesture, CANVAS_TOUCH_DRAG_THRESHOLD, canStartObjectGesture, canvasWheelPan, clearCanvasGesture, gestureMatches, selectionAfterItemTap, startCanvasGesture } from './canvasGesture';
 import type { CanvasGesture, CanvasGestureKind } from './canvasGesture';
-import { captureResponsiveLayout, projectResponsiveLayout, responsiveCamera, compactCanvas, COMPACT_FIT_ZOOM, phoneWidth, columnsCamera } from './canvas/responsiveLayout';
-import type { LayoutTarget, ResponsiveLayout } from './canvas/responsiveLayout';
+import { compactCanvas, COMPACT_FIT_ZOOM, phoneWidth, columnsCamera } from './canvas/responsiveLayout';
+import { slideUnits } from './canvas/slide';
+import { boardUnit, cameraReach, frameCanvas, fromPageCorner, growPage, isArranged, itemUnit, needsTidying, roomFor, sectionUnit, settleResize, settleZoom, showBoard, tidyUnits, unitsAt, workArea, type Frame, type Offsets, type Page, type Rest, type Unit } from './canvas/workspace';
 import { respectCanvasLocks } from './canvas/lockProtection';
 import { captureBoardMove, applyBoardMove, type BoardMoveSnapshot } from './canvas/boardMove';
 import { captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardResize, boardHeaderLayout, boardHeaderWidth, fitBoardHeader, type BoardHeaderLayout, type BoardResizeSnapshot, type ResizeTarget } from './canvas/boardResize';
@@ -35,7 +36,7 @@ import { addsPastBoardLimit, BOARD_FULL_MESSAGE, MAX_BOARD_ITEMS } from './canva
 import { PictureSearch } from './PictureSearch';
 import { downloadBoardsCopy } from './Recovery';
 import { budgetGap, homeCurrency, moneyWithCode } from './money';
-import { MAX_CANVAS_ZOOM, clampCameraToPage, fitCameraToRect, revealCameraRect, pinchGeometry, pinchViewport, semanticZoomState, zoomViewportAt } from './viewportTransform';
+import { MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, clampCameraToPage, fitCameraToRect, revealCameraRect, pinchGeometry, pinchViewport, semanticZoomState, zoomViewportAt } from './viewportTransform';
 import { canvasSelectionAnnouncement, emptyCanvasSelection, marqueeCanvasSelection, normalizeCanvasSelection } from './canvasSelection';
 import type { CanvasSelection, ItemSelectionBounds } from './canvasSelection';
 import { canvasActivationIntent, shouldOpenProductLink, opensOnPrimaryTouch } from './canvasActivation';
@@ -168,7 +169,7 @@ export type Outfit = {
 export type Board = {
   items: Item[];
   outfits: Outfit[];
-  canvasSize?: { width: number; height: number };
+  canvasSize?: Page;
   locked?: boolean;
   sections?: CanvasSection[];
   collectionId?: string;
@@ -293,7 +294,8 @@ const regionalShoeSizes: Record<SizeSystem, string[]> = {
 };
 
 const DEFAULT_CANVAS_SIZE = { width: 1800, height: 1400 };
-const MAX_CANVAS_SIZE = { width: 6000, height: 4800 };
+/** The page grows by itself as far as this, which is also the most that can be shared. */
+const MAX_CANVAS_SIZE = { width: 12000, height: 12000 };
 const emptyBoard: Board = { items: [], outfits: [], canvasSize: DEFAULT_CANVAS_SIZE };
 
 const defaultSettings: UserSettings = {
@@ -347,7 +349,7 @@ const loadBoard = (savedTemplates: CanvasTemplate[], boardKey: string): Board =>
       const legacyHeight = Math.max(DEFAULT_CANVAS_SIZE.height, ...parsed.items.map((item: Item) => Math.max(0, item.y) + cardHeight * itemScale(item) + 320), ...(parsed.sections ?? []).map((section: CanvasSection) => section.y + section.height), ...parsed.outfits.map((outfit: Outfit) => (outfit.customTop ?? 0) + (outfit.customHeight ?? 640) + 320));
       return normalizeLayeredTemplates({
       ...parsed,
-      canvasSize: { width: Math.max(parsed.canvasSize?.width ?? DEFAULT_CANVAS_SIZE.width, legacyWidth - 360), height: Math.max(parsed.canvasSize?.height ?? DEFAULT_CANVAS_SIZE.height, legacyHeight - 320) },
+      canvasSize: { ...(parsed.canvasSize?.x ? { x: parsed.canvasSize.x } : {}), ...(parsed.canvasSize?.y ? { y: parsed.canvasSize.y } : {}), width: Math.max(parsed.canvasSize?.width ?? DEFAULT_CANVAS_SIZE.width, legacyWidth - 360), height: Math.max(parsed.canvasSize?.height ?? DEFAULT_CANVAS_SIZE.height, legacyHeight - 320) },
       items: parsed.items.map((item: Item) => ({
         ...item,
         locked: item.locked ?? false,
@@ -751,6 +753,7 @@ const getOutfitBounds = (outfit: Outfit, items: Item[], heights: LayoutSizes = {
 };
 
 function publicSnapshot(board:Board,p:SharePrivacy,heights:LayoutSizes={},currency='USD',convert=false,rates?:Record<string,number>):PublicShareSnapshot {
+  board=fromPageCorner(board);
   const parents=new Map(board.outfits.flatMap(o=>o.itemIds.map(id=>[id,o] as const)));
   return sanitizeShareSnapshot({version:1,title:p.title,owner:p.owner,page:board.canvasSize??DEFAULT_CANVAS_SIZE,allowCopy:p.allowCopy,
     ...(p.total?{total:priceSummary(board.items,currency,rates).value}:{}),
@@ -773,7 +776,7 @@ function appendPublicCopy(current:Board,snapshot:PublicShareSnapshot):Board|null
   const items:Item[]=snapshot.items.map(i=>({id:ids.get(i.id)!,title:i.name??'Product',brand:'',sourceUrl:i.link??'',imageUrl:i.imageUrl??'',price:i.price??null,currency:i.currency??'',color:'',size:'',colorOptions:[],sizeOptions:[],availability:'',notes:'',unsure:false,x:i.rect.x+dx,y:i.rect.y+dy,createdAt:new Date().toISOString(),cardSize:{width:i.rect.width,height:i.rect.height,imageHeight:i.artHeight},scale:1,locked:false,bought:false,presentation:{showName:Boolean(i.name),showPrice:i.price!==undefined,imageFit:i.fit},...(i.placeholder?{placeholder:{label:i.name??'Add product'}}:{})}));
   const outfits:Outfit[]=snapshot.boards.map(b=>({id:crypto.randomUUID(),name:b.name,itemIds:snapshot.items.filter(i=>i.parentId===b.id).map(i=>ids.get(i.id)!),budget:null,customLeft:b.rect.x+dx,customTop:b.rect.y+dy,customWidth:b.rect.width,customHeight:b.rect.height,preserveWhenEmpty:true,styleOverrides:{backgroundColor:b.color,borderColor:b.border},presentation:{backgroundImage:b.backgroundImage,layoutPreset:'freeform'},...(snapshot.owner!=='Someone'?{copiedFrom:snapshot.owner}:{}),elements:b.elements.map(e=>({id:crypto.randomUUID(),type:e.type as BoardElement['type'],x:e.rect.x,y:e.rect.y,width:e.rect.width,height:e.rect.height,rotation:e.rotation,zIndex:e.z,content:e.content,imageUrl:e.imageUrl,color:e.color,textFrameFill:e.fill,fontSize:e.fontSize,fontWeight:e.fontWeight,textAlign:e.align,shape:e.shape as BoardElement['shape'],locked:false}))}));
   const sections:CanvasSection[]=snapshot.sections.map(s=>({id:crypto.randomUUID(),title:s.title,x:s.rect.x+dx,y:s.rect.y+dy,width:s.rect.width,height:s.rect.height,style:'outline',boardIds:outfits.filter((_,index)=>contains(s.rect,snapshot.boards[index].rect)).map(b=>b.id),itemIds:snapshot.items.filter(i=>!i.parentId&&contains(s.rect,i.rect)).map(i=>ids.get(i.id)!)}));
-  return {...current,items:[...current.items,...items],outfits:[...current.outfits,...outfits],sections:[...(current.sections??[]),...sections],canvasSize:{width:page.width,height:page.height}};
+  return {...current,items:[...current.items,...items],outfits:[...current.outfits,...outfits],sections:[...(current.sections??[]),...sections],canvasSize:growPage(current.canvasSize??DEFAULT_CANVAS_SIZE,{...group,...position},MAX_CANVAS_SIZE)};
 }
 
 const positionForBoardItem = (outfit: Outfit, items: Item[], incoming: Item, heights: LayoutSizes): PointerPosition => {
@@ -833,7 +836,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const devToolsEnabled = import.meta.env.VITE_CURA_ROLE_PREVIEW === 'true';
   const initialRole = devToolsEnabled || account?.readOnly ? 'visitor' : 'creator';
   const [history, dispatchHistory] = useReducer(changeHistory, initialBoards[initialRole], initialHistory);
-  const board = history.board;
+  // `board` is what is on screen. What is saved, shared and undone is always `history.board`.
+  const board = useMemo(() => showBoard(history.board, history.arranged), [history.board, history.arranged]);
   const historyGroup = useRef(0);
   const commitBoard = (value: Board) => dispatchHistory({ type: 'reset', board: value });
   const [devView, setDevView] = useState<'creator' | 'visitor' | 'customizing'>(initialRole);
@@ -846,7 +850,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       if (!addsPastBoardLimit(current, next)) return next;
       queueMicrotask(showBoardFull);
       return current;
-    }, group: historyGroup.current });
+    }, group: historyGroup.current, unitsOf: canvasUnits, finish: growToHold });
   };
   const setBoardSystem = (update: (b:Board)=>Board) => { if (devViewRef.current !== 'visitor') dispatchHistory({type:'system',update}); };
   const [userSettings, setUserSettings] = useState<UserSettings>(loadUserSettings);
@@ -857,10 +861,6 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const [canvasSelection, setCanvasSelection] = useState<CanvasSelection>(emptyCanvasSelection);
   const [canvasActionAnnouncement, setCanvasActionAnnouncement] = useState('');
   const selectedIds = canvasSelection.itemIds;
-  const responsiveLayoutRef = useRef<ResponsiveLayout>({ page: {x:0,y:0,...DEFAULT_CANVAS_SIZE}, targets: [] });
-  const responsiveSelectionRef = useRef<string|null>(null);
-  const [focusedLayoutId, setFocusedLayoutId] = useState('');
-  const reflowTimerRef = useRef<number>(0);
   const selectedBoardIds = canvasSelection.boardIds;
   const activeSectionId = canvasSelection.sectionIds[0] ?? null;
   const resolveSelectionUpdate = (current: string[], update: string[] | ((current: string[]) => string[])) => typeof update === 'function' ? update(current) : update;
@@ -1029,12 +1029,23 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const sectionTapRef = useRef<{ id: string; at: number } | null>(null);
   const productTapRef = useRef<{ id: string; at: number } | null>(null);
   const cameraAreaRef=useRef<Rect|null>(null);
+  const zoomAnchorRef=useRef<PointerPosition|null>(null);
+  const settleAtRef=useRef<(view:Viewport,anchor:PointerPosition)=>void>(()=>{});
+  const refitRef=useRef<(previous:Rect,area:Rect)=>void>(()=>{});
   if (!panRef.current && !pinchGestureRef.current && wheelFrameRef.current === null && wheelCommitTimerRef.current === null) viewportRef.current = viewport;
-  const writeWorldViewport = (next: Viewport) => {
-    const page = board.canvasSize ?? DEFAULT_CANVAS_SIZE;
+  const canvasContentRef=useRef<Rect|null>(null);
+  /** The camera may look anywhere on the page, and may put what is on it anywhere on screen. */
+  const holdCamera = (next: Viewport, area: Rect, panning: boolean): Viewport => {
+    const held=clampCameraToPage(next,area,cameraReach(board.canvasSize ?? DEFAULT_CANVAS_SIZE,canvasContentRef.current,area,next.zoom));
+    if(!panning)return held;
+    // Never tug the canvas back in the middle of a drag; only stop it going further out.
+    const now=viewportRef.current,axis=(wanted:number,limit:number,at:number)=>wanted<limit?Math.min(limit,Math.max(wanted,at)):Math.max(limit,Math.min(wanted,at));
+    return {...held,x:axis(next.x,held.x,now.x),y:axis(next.y,held.y,now.y)};
+  };
+  const writeWorldViewport = (next: Viewport, panning = false) => {
     const bounds=cameraAreaRef.current?undefined:boardRef.current?.getBoundingClientRect();
     const area=cameraAreaRef.current??(bounds?responsiveAreaRef.current(bounds):null);
-    const clamped = area ? clampCameraToPage(next, area, page) : next;
+    const clamped = area ? holdCamera(next, area, panning) : next;
     viewportRef.current = clamped;
     const world = worldRef.current;
     if (!world) return;
@@ -1047,7 +1058,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     panFrameRef.current = null;
     const delta = pendingPanRef.current;
     pendingPanRef.current = { x: 0, y: 0 };
-    if (delta.x || delta.y) writeWorldViewport({ ...viewportRef.current, x: viewportRef.current.x + delta.x, y: viewportRef.current.y + delta.y });
+    if (delta.x || delta.y) writeWorldViewport({ ...viewportRef.current, x: viewportRef.current.x + delta.x, y: viewportRef.current.y + delta.y }, true);
   };
   const flushPinchFrame = () => {
     if (pinchFrameRef.current !== null) window.cancelAnimationFrame(pinchFrameRef.current);
@@ -1059,16 +1070,16 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     if (wheelCommitTimerRef.current !== null) window.clearTimeout(wheelCommitTimerRef.current);
     wheelCommitTimerRef.current = window.setTimeout(() => {
       wheelCommitTimerRef.current = null;
-      setViewport(viewportRef.current);
+      const anchor=zoomAnchorRef.current;zoomAnchorRef.current=null;
+      if(anchor)settleAtRef.current(viewportRef.current,anchor);
+      else setViewport(viewportRef.current);
     }, 90);
   };
   useLayoutEffect(() => {
     const bounds=boardRef.current?.getBoundingClientRect();
     if(bounds)cameraAreaRef.current=responsiveAreaRef.current(bounds);
-    writeWorldViewport(viewport);
-    const actual=viewportRef.current;
-    if(actual.x!==viewport.x||actual.y!==viewport.y) setViewport(actual);
-  }, [viewport, board.canvasSize?.width, board.canvasSize?.height]);
+    writeWorldViewport(viewport, true);
+  }, [viewport]);
   const canvasStartTargetRef = useRef<EventTarget | null>(null);
   const suppressSectionClickRef = useRef(false);
   const sectionGestureMovedRef = useRef(false);
@@ -1276,8 +1287,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     setLayoutHeights(previous=>headings.every(([key,height])=>previous[key]===height)?previous:{...previous,...Object.fromEntries(headings)});
   }, [board.outfits]);
 
-  // A single frame-coalesced reflow path handles window resizing, split view and rotation.
-  // Keep the saved world and normalized parent-relative layout immutable.
+  // A single frame-coalesced path handles window resizing, split view and rotation.
+  // It only changes how the canvas is shown. The saved places never move by themselves.
   const responsiveAreaRef = useRef<(canvas:DOMRect)=>Rect>(()=>({x:0,y:0,width:1,height:1}));
   responsiveAreaRef.current = canvas => { const a=canvasFitArea(canvas,false);return {x:a.left-canvas.left,y:a.top-canvas.top,width:a.width,height:a.height}; };
   useLayoutEffect(() => {
@@ -1294,25 +1305,20 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       if(keyboard) return;
       if(Math.abs(previous.width-area.width)<1&&Math.abs(previous.height-area.height)<1&&Math.abs(previous.x-area.x)<1&&Math.abs(previous.y-area.y)<1)return;
       cameraAreaRef.current=area;
-      const result=responsiveCamera(responsiveLayoutRef.current,previous,area,viewportRef.current,responsiveSelectionRef.current,compactCanvas(window.innerWidth,window.innerHeight));
+      refitRef.current(previous,area);
       previous=area;
-      // Do not animate from geometry sized for a different viewport.
-      delete canvas.dataset.reflowing;
-      writeWorldViewport(result.view);
-      setViewport(result.view);
-      setFocusedLayoutId(result.targetId??'');
     };
     const schedule=()=>{if(!token)token=requestAnimationFrame(reflow);};
     const rotate=()=>{schedule();clearTimeout(settle);settle=window.setTimeout(schedule,180);};
     const observer=new ResizeObserver(schedule);
     observer.observe(canvas);
     const shell=appShellRef.current;
-    for(const selector of ['.topbar','.canvas-toolbar']){const el=shell?.querySelector(selector);if(el)observer.observe(el);}
+    for(const selector of ['.topbar','.canvas-toolbar','.account-notes']){const el=shell?.querySelector(selector);if(el)observer.observe(el);}
     window.addEventListener('resize',rotate);
     window.addEventListener('orientationchange',rotate);
     window.visualViewport?.addEventListener('resize',schedule);
     document.addEventListener('focusout',schedule);
-    return()=>{observer.disconnect();cancelAnimationFrame(token);clearTimeout(settle);clearTimeout(reflowTimerRef.current);window.removeEventListener('resize',rotate);window.removeEventListener('orientationchange',rotate);window.visualViewport?.removeEventListener('resize',schedule);document.removeEventListener('focusout',schedule);};
+    return()=>{observer.disconnect();cancelAnimationFrame(token);clearTimeout(settle);window.removeEventListener('resize',rotate);window.removeEventListener('orientationchange',rotate);window.visualViewport?.removeEventListener('resize',schedule);document.removeEventListener('focusout',schedule);};
   }, []);
 
   useLayoutEffect(()=>{
@@ -1326,8 +1332,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     return ()=>{observer.disconnect();window.removeEventListener('resize',measure);shell.style.removeProperty('--share-canvas-top');};
   },[lastShareLink]);
 
-  const savedBoardRef = useRef(board); savedBoardRef.current=board;
-  const openedBoardRef = useRef<Board | null>(board);
+  const savedBoardRef = useRef(history.board); savedBoardRef.current=history.board;
+  const openedBoardRef = useRef<Board | null>(history.board);
   const [saveStatus,setSaveStatus]=useState('Saved on this device');
   useEffect(() => {
     if (devView !== 'creator') return;
@@ -1340,7 +1346,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const flush=()=>{if(document.visibilityState==='hidden')save();};
     document.addEventListener('visibilitychange',flush);window.addEventListener('pagehide',save);
     return()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',flush);window.removeEventListener('pagehide',save);};
-  }, [board, devView]);
+  }, [history.board, devView]);
 
   useEffect(() => {
     try { window.localStorage.setItem(userSettingsKey, JSON.stringify(userSettings)); } catch { /* storage full or blocked */ };
@@ -1531,7 +1537,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     outOfImportsRef.current=false;
     const rejected=urls.filter(url=>!addLink(url,anchor,addDestinationId,1,occupied,manual));
     if(rejected.length&&keepWaitingLinks(rejected)){setDraft({...blankDraft,sourceUrl:rejected.join(' ')});setIsManual(false);setIsAdding(false);setAddUrlError('');return;}
-    if(rejected.length){setDraft(d=>({...d,sourceUrl:rejected.join(' ')}));setAddUrlError('There is no room for some of these links. Press More, then Expand page, and try again.');return;}
+    if(rejected.length){setDraft(d=>({...d,sourceUrl:rejected.join(' ')}));setAddUrlError('There is no room for some of these links. Choose another board, or make more space, and try again.');return;}
     setDraft(blankDraft);setIsManual(false);setIsAdding(false);setAddUrlError('');
   };
 
@@ -1551,8 +1557,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       setSelectedIds([existing.id]);
       return null;
     }
-    const boundedPosition = findOpenPlacement(position,{width:cardWidth,height:cardHeight},pageRect(),[...boardFrames().map(b=>b.rect),...board.items.map(itemRect)],12);
-    if(!boundedPosition){showCanvasNotice('No free canvas space. Expand the page and try again.');return null;}
+    const boundedPosition = findOpenPlacement(position,{width:cardWidth,height:cardHeight},wholeCanvasRect(),[...boardFrames().map(b=>b.rect),...board.items.map(itemRect)],12);
+    if(!boundedPosition){showCanvasNotice('The canvas is full. Make more space and try again.');return null;}
     const newItem: Item = {
       id: crypto.randomUUID(),
       title,
@@ -1600,7 +1606,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const looseItems = () => board.items.filter((entry) => !board.outfits.some((outfit) => outfit.itemIds.includes(entry.id)));
   const onPhone = () => phoneWidth(window.innerWidth, window.innerHeight);
   const loosePlacement = (position: PointerPosition, size: { width: number; height: number }, occupied: Rect[]) => {
-    if (!onPhone()) return findOpenPlacement(position, size, pageRect(), occupied, 12);
+    if (!onPhone()) return findOpenPlacement(position, size, pageRect(), occupied, 12) ?? findOpenPlacement(position, size, wholeCanvasRect(), occupied, 12);
     const loose = looseItems().map(itemRect);
     const origin = loose.length
       ? { x: Math.min(...loose.map((r) => r.x)), y: Math.min(...loose.map((r) => r.y)) }
@@ -1611,14 +1617,21 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const showColumns = (focus?: Item) => {
     const canvas = boardRef.current?.getBoundingClientRect();
     if (!canvas) return false;
-    const next = columnsCamera(looseItems().map(itemRect), responsiveAreaRef.current(canvas), cardWidth * 2 + 12, focus && itemRect(focus));
+    const { units, groups } = savedCanvas(), offsets = tidyUnits(units, { width: cardWidth * 2 + 12, height: Infinity }, groups), cards = unitsAt(units, offsets);
+    const next = columnsCamera(cards.filter(unit => unit.loose).map(unit => unit.rect), responsiveAreaRef.current(canvas), cardWidth * 2 + 12, focus && cards.find(unit => unit.id === itemUnit(focus.id))?.rect);
     if (!next) return false;
-    writeWorldViewport(next); setViewport(next);
+    showFrame({ view: next, offsets });
     return true;
   };
-  const revealItem = (item: Item) => {
-    const canvas = boardRef.current?.getBoundingClientRect();
-    if (!canvas) return;
+  // Tidying may have moved it since it was added, so look up where it is shown now.
+  const boardNowRef = useRef(board); boardNowRef.current = board;
+  const revealBoard = (id: string) => requestAnimationFrame(() => {
+    const unit = canvasUnits(boardNowRef.current).find(entry => entry.id === boardUnit(id)), area = usableArea();
+    if (unit && area) setViewport(revealCameraRect(unit.rect, area, viewportRef.current));
+  });
+  const revealItem = ({ id }: Item) => {
+    const canvas = boardRef.current?.getBoundingClientRect(), item = boardNowRef.current.items.find(entry => entry.id === id);
+    if (!canvas || !item) return;
     // The drawn card is a better height than the estimate used before it has been measured.
     const box = itemRect(item);
     const drawn = boardRef.current?.querySelector<HTMLElement>(`.sticker[data-item-id="${CSS.escape(item.id)}"]`)?.getBoundingClientRect();
@@ -1696,7 +1709,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const frame = destination ? getOutfitBounds(destination,board.items,layoutHeights) : null;
     const proposed={...position,width:itemCardWidth({scale:initialScale} as Item,destination)*initialScale,height:itemArtworkHeight({scale:initialScale} as Item,destination)*initialScale+120};
     const targetRect=frame?{x:frame.left,y:frame.top,width:frame.width,height:frame.height}:null;
-    const placement=targetRect&&destination?placeBoardCard(targetRect,proposed,pageRect(),occupied,{header:boardHeaderLayout(destination,targetRect,layoutHeights[`header:${destination.id}`])?.inset??Math.max(92,(layoutHeights[`header:${destination.id}`]??68)+24),fixedFrame:destination.presentation?.layeredTemplate||destination.presentation?.visualTemplate}):null;
+    const placement=targetRect&&destination?placeBoardCard(targetRect,proposed,wholeCanvasRect(),occupied,{header:boardHeaderLayout(destination,targetRect,layoutHeights[`header:${destination.id}`])?.inset??Math.max(92,(layoutHeights[`header:${destination.id}`]??68)+24),fixedFrame:destination.presentation?.layeredTemplate||destination.presentation?.visualTemplate}):null;
     const boundedPosition=destination?placement?.card:loosePlacement(position,proposed,[...occupied,...boardFrames().map(b=>b.rect)]);
     if (!boundedPosition || !reserveExternalImport(normalizedUrl)) return false;
     occupied.push({...boundedPosition,width:proposed.width,height:proposed.height});
@@ -1730,10 +1743,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     setBoard((current) => {
       const destination = current.outfits.find((outfit) => outfit.id === (targetBoardId ?? activeOutfitId));
       if (!destination) {
-        const page = current.canvasSize ?? DEFAULT_CANVAS_SIZE;
-        const bottom = newItem.y + proposed.height + 24;
-        const canvasSize = bottom > page.height ? { width: page.width, height: Math.min(MAX_CANVAS_SIZE.height, bottom) } : current.canvasSize;
-        return { ...current, canvasSize, items: [...current.items, newItem] };
+        return { ...current, items: [...current.items, newItem] };
       }
       const placed = { ...newItem, autoPlaced: false, locked: false };
       return { ...current, items: [...current.items, placed], outfits: current.outfits.map((outfit) => outfit.id === destination.id ? { ...outfit, itemIds: [...outfit.itemIds, newItem.id], ...(placement?{customLeft:placement.frame.x,customTop:placement.frame.y,customWidth:Math.max(outfit.customWidth??0,placement.frame.width),customHeight:Math.max(outfit.customHeight??0,placement.frame.height),preserveWhenEmpty:true,fitGroupedContents:!outfit.presentation?.layeredTemplate&&!outfit.presentation?.visualTemplate}: {}) } : outfit) };
@@ -1759,7 +1769,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     }
     const remaining = urls.filter(url => !accepted.includes(url));
     if (remaining.length && keepWaitingLinks(remaining)) { setQuickAdd(null); setQuickAddUrl(''); setQuickAddError(''); return; }
-    if (remaining.length) { setQuickAddUrl(remaining.join('\n')); setQuickAddError('There is no room for some of these links. Press More, then Expand page, and try again.'); return; }
+    if (remaining.length) { setQuickAddUrl(remaining.join('\n')); setQuickAddError('There is no room for some of these links. Choose another board, or make more space, and try again.'); return; }
     setQuickAdd(null); setQuickAddUrl(''); setQuickAddError('');
   };
 
@@ -2236,7 +2246,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const area=target?getOutfitBounds(target,board.items,layoutHeights):null;
     const bounds=area?{x:area.left,y:area.top,width:area.width,height:area.height}:pageRect();
     const copies=pasteCopies(items,clipboard.cut?items.map(itemRect):clipboard.rects,anchor,bounds,clipboard.cut);
-    if(!copies){announceCanvasAction('Not enough room. Expand the page or choose another destination.');return false;}
+    if(!copies){announceCanvasAction('Not enough room. Make more space or choose another destination.');return false;}
     const ids=items.map(i=>i.id), nextIds=copies.map(i=>i.id);
     setBoard(cur=>({...cur,items:[...cur.items.filter(i=>!clipboard.cut||!ids.includes(i.id)),...copies],
       outfits:cur.outfits.flatMap(o=>{
@@ -2267,12 +2277,12 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const frame={x:bounds.left,y:bounds.top,width:bounds.width,height:bounds.height};
     const occupied=[...boardFrames().map(b=>b.rect),...board.items.filter(i=>!board.outfits.some(o=>o.itemIds.includes(i.id))).map(itemRect),...(board.sections??[]).map(section=>({x:section.x,y:section.y,width:section.width,height:section.height}))];
     const result=duplicateBoardLayout(outfit,board.items,frame,occupied,pageRect(),MAX_CANVAS_SIZE);
-    if(!result){showCanvasNotice('Not enough room to duplicate this board. Expand the page or make more space.');return;}
-    setBoard(current=>({...current,canvasSize:result.canvasSize,items:[...current.items,...result.items],outfits:[...current.outfits,result.outfit]}));
+    if(!result){showCanvasNotice('Not enough room to duplicate this board. Make more space and try again.');return;}
+    setBoard(current=>({...current,items:[...current.items,...result.items],outfits:[...current.outfits,result.outfit]}));
     setBoardMenu(null);setItemMenu(null);setSelectionMenu(null);setActiveOutfitId(null);
     setCanvasSelection({itemIds:[],boardIds:[result.outfit.id],sectionIds:[]});
-    showCanvasNotice(result.expanded?'Board duplicated; canvas expanded to make room.':'Board duplicated.');
-    requestAnimationFrame(()=>fitBounds([{left:result.outfit.customLeft!,top:result.outfit.customTop!,width:result.outfit.customWidth!,height:result.outfit.customHeight!}],Math.min(1.2,viewportRef.current.zoom)));
+    showCanvasNotice('Board duplicated.');
+    revealBoard(result.outfit.id);
   };
 
   const updateSelectedPresentation = (preset: ItemPresentation['preset']) => {
@@ -2434,7 +2444,30 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     announceCanvasAction('Board deleted; products preserved.');
   };
 
-  function pageRect(): Rect { const page = board.canvasSize ?? DEFAULT_CANVAS_SIZE; return { x: 0, y: 0, ...page }; }
+  /** Everywhere something can go: the page, and whatever else of the canvas can be seen. */
+  function pageRect(): Rect {
+    const area = cameraAreaRef.current, view = viewportRef.current;
+    return workArea(board.canvasSize ?? DEFAULT_CANVAS_SIZE, area && { x: (area.x - view.x) / view.zoom, y: (area.y - view.y) / view.zoom, width: area.width / view.zoom, height: area.height / view.zoom }, canvasContentRef.current, MAX_CANVAS_SIZE);
+  }
+  /** Everything the canvas could ever grow into, for when the part in use is full. */
+  function wholeCanvasRect(): Rect {
+    const now = pageRect();
+    return workArea(board.canvasSize ?? DEFAULT_CANVAS_SIZE, { ...now, width: MAX_CANVAS_SIZE.width, height: MAX_CANVAS_SIZE.height }, canvasContentRef.current, MAX_CANVAS_SIZE);
+  }
+  /** What moves as one piece when the canvas makes room: boards, sections and loose products. */
+  function canvasUnits(source: Board): Unit[] {
+    const inBoards = new Set(source.outfits.flatMap(outfit => outfit.itemIds));
+    return [
+      ...source.outfits.flatMap(outfit => { const b = getOutfitBounds(outfit, source.items, layoutHeights); return b ? [{ id: boardUnit(outfit.id), rect: { x: b.left, y: b.top, width: b.width, height: b.height } }] : []; }),
+      ...(source.sections ?? []).map(section => ({ id: sectionUnit(section.id), rect: { x: section.x, y: section.y, width: section.width, height: section.height } })),
+      ...source.items.filter(item => !inBoards.has(item.id)).map(item => ({ id: itemUnit(item.id), loose: true, rect: { x: item.x, y: item.y, width: itemCardWidth(item) * itemScale(item), height: itemHeight(item, layoutHeights) } })),
+    ];
+  }
+  /** The page grows by itself to hold anything put past its edge. */
+  function growToHold(saved: Board): Board {
+    const size = saved.canvasSize ?? DEFAULT_CANVAS_SIZE, next = growPage(size, union(canvasUnits(saved).map(unit => unit.rect)), MAX_CANVAS_SIZE);
+    return next === size ? saved : { ...saved, canvasSize: next };
+  }
   function itemRect(item: Item): Rect {
     const outfit = board.outfits.find(candidate => candidate.itemIds.includes(item.id));
     return { x: item.x, y: item.y, width: itemCardWidth(item, outfit) * itemScale(item), height: itemHeight(item, layoutHeights, outfit) };
@@ -2497,7 +2530,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       if(anchor&&destination.itemIds.includes(item.id)&&contains(frame,desired)&&desired.y>=frame.y+header) {
         positions.set(item.id,desired);occupied.push(desired);continue;
       }
-      const placement = placeBoardCard(next, desired, pageRect(), occupied, {header,locked:item.locked,fixedFrame:destination.presentation?.layeredTemplate||destination.presentation?.visualTemplate});
+      const placement = placeBoardCard(next, desired, wholeCanvasRect(), occupied, {header,locked:item.locked,fixedFrame:destination.presentation?.layeredTemplate||destination.presentation?.visualTemplate});
       if (!placement || (boardHeaderLayout(destination,frame) && placement.card.y<frame.y+header-0.001)) { showCanvasNotice('No room below the board title. Resize the board or make space.'); return false; }
       next = placement.frame; positions.set(item.id,placement.card); occupied.push(placement.card);
     }
@@ -2522,7 +2555,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     board.items.filter(item => outfit.itemIds.includes(item.id)).map(item => ({id:item.id,rect:itemRect(item)})));
   const commitParentMove = (snapshot: BoardMoveSnapshot, delta: PointerPosition) => {
     if (!editingMode || devViewRef.current === 'visitor') return;
-    dispatchHistory({type:'edit',group:historyGroup.current,update:current=>applyBoardMove(current,snapshot,delta,pageRect())});
+    dispatchHistory({type:'edit',group:historyGroup.current,update:current=>applyBoardMove(current,snapshot,delta,pageRect()),unitsOf:canvasUnits,finish:growToHold});
   };
   const nudgeBoard = (outfitId: string, dx: number, dy: number) => {
     const outfit = board.outfits.find(o=>o.id===outfitId);
@@ -2555,8 +2588,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const desired=cards.map(i=>({id:i.id,rect:{...groupedItemRect({...i,cardSize:stableCardSize(i)}),...proposed?.get(i.id)}}));
     // For a menu removal, prefer a free area beside the source; for a drag, use its real release position.
     const obstacles=[...frames.map(f=>f.rect),...(!proposed?board.items.filter(i=>!removing.has(i.id)&&!board.outfits.some(o=>o.itemIds.includes(i.id))).map(itemRect):[])];
-    const positions=outsideBoardPositions(desired,pageRect(),obstacles);
-    if(!positions){showCanvasNotice('No free space outside the boards. Expand the page and try again.');return false;}
+    const positions=outsideBoardPositions(desired,pageRect(),obstacles)??outsideBoardPositions(desired,wholeCanvasRect(),obstacles);
+    if(!positions){showCanvasNotice('No free space outside the boards. Make more space and try again.');return false;}
     setBoard((current) => ({
       ...current,
       items: current.items.map(i=>{const position=positions.get(i.id);return position?{...i,...position,cardSize:stableCardSize(i),autoPlaced:false}:i;}),
@@ -2641,7 +2674,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const space = findBoardSpace({ x: center.x - width / 2, y: center.y - height / 2 }, { width, height }, occupied, pageRect(), MAX_CANVAS_SIZE);
     if (!space) { showCanvasNotice('No room for this template. Make more space and try again.'); return; }
     const made = instantiateTemplate(template, space.pos);
-    setBoard(current => ({ ...current, canvasSize: space.canvasSize, items: [...current.items, ...made.items], outfits: [...current.outfits, ...made.outfits], sections: [...(current.sections ?? []), ...made.sections] }));
+    setBoard(current => ({ ...current, items: [...current.items, ...made.items], outfits: [...current.outfits, ...made.outfits], sections: [...(current.sections ?? []), ...made.sections] }));
     count('template_used', undefined, template.id);
     clearCanvasSelection(); setActiveOutfitId(null); setTemplatePickerOpen(false);
     responsiveAutoFitRef.current = true;
@@ -2664,15 +2697,14 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       elements: [],
       preserveWhenEmpty: true,
     };
-    setBoard((current) => ({ ...current, canvasSize:space.canvasSize, outfits: [...current.outfits, outfit] }));
+    setBoard((current) => ({ ...current, outfits: [...current.outfits, outfit] }));
     count('board_made');
-    if(space.expanded)showCanvasNotice('Canvas expanded to make room for the new board.');
     setActiveOutfitId(null);
     setCanvasSelection({ itemIds: [], boardIds: [outfit.id], sectionIds: [] });
     setBoardSelectionOpen(false);
     setSelectedBoardElement(null);
     setTemplatePickerOpen(false);
-    requestAnimationFrame(()=>fitBounds([{left:position.x,top:position.y,width:outfit.customWidth!,height:outfit.customHeight!}],Math.min(1.2,viewportRef.current.zoom)));
+    revealBoard(outfit.id);
   };
 
   const restyleBoard = (outfit: Outfit, templateId: BoardTemplateId) => {
@@ -2905,9 +2937,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
           const needed=Math.max(34,Math.ceil(Math.max(probe.offsetHeight,span.scrollHeight))+2);
           probe.remove();
           next.height=Math.max(needed,next.height);
-          // Keep newly enlarged text on the page. Expand only the containing board,
-          // never the finite page itself; if there's no room, reject the edit visibly.
-          if(b.top+next.y+next.height>pageRect().height){announceCanvasAction('Expand the page before adding more text.');return;}
+          // Enlarged text makes its board taller. If the canvas has no room left for that, reject the edit visibly.
+          const most=wholeCanvasRect();if(b.top+next.y+next.height>most.y+most.height){announceCanvasAction('There is no room for more text here.');return;}
           change={...change,width:next.width,height:next.height};
           if(next.y+next.height>b.height){
             const h=next.y+next.height;
@@ -3133,7 +3164,6 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   };
 
   const handleCanvasPointerDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {
-    if(boardRef.current)delete boardRef.current.dataset.reflowing;
     if(!touchPointersRef.current.size){suppressGestureClickUntilRef.current=0;longPressTriggeredRef.current=false;}
     if (event.pointerType !== 'touch' || event.button !== 0) {setContextInput('pointer');return;}
     setContextInput('touch');
@@ -3170,7 +3200,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       longPressRef.current = { timer, target: pendingTarget, start: { x: event.clientX, y: event.clientY }, pointerId: event.pointerId };
     }
 
-    if (target?.closest('button, a, input, textarea, select, summary, [contenteditable="true"], .item-menu, .board-menu, .selection-menu, .quick-add, .zoom-controls')) return;
+    // A board's name is a button, but a finger that lands on it can still be half of a pinch.
+    if (target?.closest('button:not(.outfit-label), a, input, textarea, select, summary, [contenteditable="true"], .item-menu, .board-menu, .selection-menu, .quick-add, .zoom-controls')) return;
     touchPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (touchPointersRef.current.size < 2) return;
     const objectGestureStarted = Boolean(dragRef.current || resizeRef.current || outfitDragRef.current
@@ -3221,7 +3252,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const geometry = pinchGeometry(first, second);
     const viewportRect = event.currentTarget.getBoundingClientRect();
     geometry.midpoint.x -= viewportRect.left; geometry.midpoint.y -= viewportRect.top;
-    pendingPinchViewportRef.current = pinchViewport(pinch.viewport, pinch.midpoint, geometry.midpoint, pinch.distance, geometry.distance);
+    pendingPinchViewportRef.current = pinchViewport(pinch.viewport, pinch.midpoint, geometry.midpoint, pinch.distance, Math.max(geometry.distance, pinch.distance * leastZoom() / pinch.viewport.zoom));
+    zoomAnchorRef.current = geometry.midpoint;
     if (pinchFrameRef.current === null) pinchFrameRef.current = window.requestAnimationFrame(() => {
       pinchFrameRef.current = null;
       if (pendingPinchViewportRef.current) writeWorldViewport(pendingPinchViewportRef.current);
@@ -3238,11 +3270,14 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       event.preventDefault();
       event.stopPropagation();
       flushPinchFrame();
-      setViewport(viewportRef.current);
+      const pinchedFrom = pinchGestureRef.current.viewport.zoom, anchor = zoomAnchorRef.current;
+      zoomAnchorRef.current = null;
       pinchGestureRef.current = null;
       canvasGestureRef.current = null;
       selectionRef.current = null;
       panRef.current = null;
+      if (anchor && Math.abs(viewportRef.current.zoom / pinchedFrom - 1) > .02) settleAt(viewportRef.current, anchor);
+      else setViewport(viewportRef.current);
       touchPointersRef.current.delete(event.pointerId);
       setSelectionBox(null);
       setIsPanning(false);
@@ -3332,7 +3367,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       panFrameRef.current = null;
       const delta = pendingPanRef.current;
       pendingPanRef.current = { x: 0, y: 0 };
-      writeWorldViewport({ ...viewportRef.current, x: viewportRef.current.x + delta.x, y: viewportRef.current.y + delta.y });
+      writeWorldViewport({ ...viewportRef.current, x: viewportRef.current.x + delta.x, y: viewportRef.current.y + delta.y }, true);
     });
   };
 
@@ -3408,7 +3443,6 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   };
 
   const handleBoardWheel = (event: WheelEvent) => {
-    if(boardRef.current)delete boardRef.current.dataset.reflowing;
     if (event.target instanceof Element && event.target.closest('.format-toolbar, .zoom-controls, .canvas-add, .product-board-reveal .sticker-meta, .alternatives-popover, .quick-add, .item-menu, .board-menu, .selection-menu, input, textarea, select, [contenteditable="true"]')) return;
     if (event.ctrlKey || event.metaKey) {
       // Modifier-wheel zoom is scoped to the canvas; browser zoom remains available
@@ -3431,8 +3465,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       wheelFrameRef.current = null;
       const zoom=pendingWheelZoomRef.current;pendingWheelZoomRef.current=null;
       let next={...viewportRef.current,x:viewportRef.current.x+delta.x,y:viewportRef.current.y+delta.y};
-      if(zoom)next=zoomViewportAt(next,zoom.anchor,next.zoom*zoom.factor);
-      writeWorldViewport(next);
+      if(zoom){next=zoomViewportAt(next,zoom.anchor,Math.max(leastZoom(),next.zoom*zoom.factor));zoomAnchorRef.current=zoom.anchor;}
+      writeWorldViewport(next,!zoom);
       scheduleWheelCommit();
     });
   };
@@ -3705,8 +3739,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     if (current.locked || snapshot.outfits.some(o=>o.locked)) return current;
     const content=sectionContentBounds(current,snapshot);
     const group=union([snapshot.section,...(content?[content]:[])])!;
-    const page={x:0,y:0,...(current.canvasSize??DEFAULT_CANVAS_SIZE)};
-    const delta=clampDelta(group,{x:dx,y:dy},page);
+    const delta=clampDelta(group,{x:dx,y:dy},pageRect());
     return moveSectionFromSnapshot(current,id,delta.x,delta.y,snapshot);
   };
   const resizeSectionTo = (section:CanvasSection, corner:'nw'|'ne'|'sw'|'se', dx:number,dy:number) => {
@@ -3768,7 +3801,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     if (!gesture) return;
     if (drag && gesture.dragging) suppressSectionClickRef.current = true;
     if (drag && gesture.dragging) selectSection(drag.id);
-    if (cancel && gesture.dragging && drag) setBoard((current) => moveSectionFromSnapshot(current, drag.id, 0, 0, drag.snapshot));
+    if (cancel && gesture.dragging && drag) { setBoard((current) => moveSectionFromSnapshot(current, drag.id, 0, 0, drag.snapshot)); dispatchHistory({type:'call-off',group:historyGroup.current}); }
     if (cancel && gesture.dragging && resize) updateSection(resize.id, resize.rect);
     sectionDragRef.current = null;
     sectionResizeRef.current = null;
@@ -3870,7 +3903,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const commitParentResize=(snapshot:BoardResizeSnapshot,next:ResizeTarget)=>{
     if(!editingMode||devViewRef.current==='visitor')return;
     const measured=measureBoardHeader(snapshot,next);
-    dispatchHistory({type:'edit',group:historyGroup.current,update:current=>applyBoardResize(current,snapshot,measured)});
+    dispatchHistory({type:'edit',group:historyGroup.current,update:current=>applyBoardResize(current,snapshot,measured),unitsOf:canvasUnits,finish:growToHold});
   };
   const restoreBoardResizePreview=(resize:OutfitResizeState)=>{
     if(boardResizeFrameRef.current!==null)cancelAnimationFrame(boardResizeFrameRef.current);
@@ -3947,7 +3980,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const resize = outfitResizeRef.current;
     const gesture = finishGesture(event, drag ? 'board' : 'board-resize');
     if (!gesture) return;
-    if (gesture.dragging && drag) commitParentMove(drag.snapshot,{x:0,y:0});
+    if (gesture.dragging && drag) { commitParentMove(drag.snapshot,{x:0,y:0}); dispatchHistory({type:'call-off',group:historyGroup.current}); }
     if (resize) restoreBoardResizePreview(resize);
     outfitDragRef.current = null;
     outfitResizeRef.current = null;
@@ -3956,7 +3989,6 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
 
   const clampGroupDelta = (members: DragState['members'], deltaX: number, deltaY: number) => {
     if (!members.length) return { x: deltaX, y: deltaY };
-    const page = board.canvasSize ?? DEFAULT_CANVAS_SIZE;
     const items = members.map((member) => ({ member, item: board.items.find((candidate) => candidate.id === member.id) })).filter((entry): entry is { member: DragState['members'][number]; item: Item } => Boolean(entry.item));
     if (!items.length) return { x: deltaX, y: deltaY };
     const bounds = union(items.map(({member,item}) => ({...itemRect(item),x:member.x,y:member.y})))!;
@@ -4064,21 +4096,47 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     setSelectedIds((current) => current.includes(item.id) ? current : [item.id]);
   };
 
-  const zoomBy = (amount: number) => {
-    const bounds = boardRef.current?.getBoundingClientRect();
-    const anchor = bounds ? { x: bounds.width / 2, y: bounds.height / 2 } : { x: 0, y: 0 };
-    setViewport((current) => zoomViewportAt(current, anchor, current.zoom * (amount > 0 ? 1.15 : 1 / 1.15)));
+  const savedCanvas = () => ({ units: canvasUnits(history.board), groups: (history.board.sections ?? []).map(section => [sectionUnit(section.id), ...section.boardIds.map(boardUnit), ...section.itemIds.map(itemUnit)]) });
+  const usableArea = () => { const canvas = boardRef.current?.getBoundingClientRect(); return canvas ? responsiveAreaRef.current(canvas) : null; };
+  const shownOffsets = (): Offsets => history.arranged?.offsets ?? {};
+  // Where the camera was put by the app rather than by the person, so a new window size can put it there again.
+  const placedRef = useRef<{ view: Viewport; whole: boolean; } | null>(null);
+  const restRef = useRef<(Rest & { board: Board }) | null>(null);
+  const slideRef = useRef<{ view: Viewport; offsets: Offsets } | null>(null);
+  /** Show the canvas a certain way. Whatever has to move slides there from where it was. */
+  const showFrame = ({ view, offsets }: Frame, from: Viewport = viewportRef.current) => {
+    slideRef.current = { view: from, offsets: shownOffsets() };
+    const content = union(unitsAt(canvasUnits(history.board), offsets).map(unit => unit.rect)), area = usableArea();
+    dispatchHistory({ type: 'arrange', arranged: { offsets, page: growPage(history.board.canvasSize ?? DEFAULT_CANVAS_SIZE, content, MAX_CANVAS_SIZE), room: area ? roomFor(area, view.zoom) : undefined } });
+    setViewport(view);
   };
-
+  /** No further out than what can be used, or than it takes to see everything. */
+  const leastZoom = () => {
+    const area = cameraAreaRef.current, content = canvasContentRef.current;
+    if (!area) return MIN_CANVAS_ZOOM;
+    const everything = content ? Math.min(area.width / content.width, area.height / content.height) : 1;
+    return Math.max(MIN_CANVAS_ZOOM, Math.min(everything * .9, Math.max(.1, area.width / MAX_CANVAS_SIZE.width, area.height / MAX_CANVAS_SIZE.height)));
+  };
+  const settleAt = (view: Viewport, anchor: PointerPosition) => {
+    const area = usableArea();
+    placedRef.current = restRef.current = null;
+    if (!area) { setViewport(view); return; }
+    cameraAreaRef.current = area;
+    showFrame(settleZoom(savedCanvas(), shownOffsets(), view, area, anchor), view);
+  };
+  settleAtRef.current = settleAt;
   const setZoomLevel = (zoom: number) => {
     const bounds = boardRef.current?.getBoundingClientRect();
     const anchor = bounds ? { x: bounds.width / 2, y: bounds.height / 2 } : { x: 0, y: 0 };
-    setViewport((current) => zoomViewportAt(current, anchor, zoom));
+    settleAt(zoomViewportAt(viewportRef.current, anchor, Math.max(leastZoom(), zoom)), anchor);
   };
+  const zoomBy = (amount: number) => setZoomLevel(viewportRef.current.zoom * (amount > 0 ? 1.15 : 1 / 1.15));
 
   const canvasFitArea = (canvas: DOMRect, includeTransient = true) => {
-    let left = canvas.left + 24;
-    let right = canvas.right - 24;
+    // A phone has no width to spare, so boards may come almost to the edges there.
+    const side = onPhone() ? 8 : 24;
+    let left = canvas.left + side;
+    let right = canvas.right - side;
     let top = canvas.top + 24;
     let bottom = canvas.bottom - 24;
     const visible = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => {
@@ -4089,7 +4147,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const headers=visible('.topbar');
     const headerBottom=Math.max(canvas.top,...headers.map(e=>e.getBoundingClientRect().bottom));
     top=Math.max(top,headerBottom+8);
-    visible('.share-link-toast').forEach(element=>{top=Math.max(top,element.getBoundingClientRect().bottom+8);});
+    // Notices float over the canvas. Start below them, unless the screen is too short to give that up.
+    visible('.share-link-toast, .account-note').forEach(element=>{const below=element.getBoundingClientRect().bottom+8;if(element.matches('.share-link-toast')||canvas.bottom-below>420)top=Math.max(top,below);});
     visible('.canvas-toolbar, .canvas-add, .format-toolbar')
       .forEach((element) => { bottom = Math.min(bottom, element.getBoundingClientRect().top - 8); });
     if (includeTransient) visible('.board-bulk-actions, .section-toolbar, .board-toolbar, .element-toolbar').forEach((element) => {
@@ -4123,57 +4182,81 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     setViewport(fitCameraToRect({x:left,y:top,width,height},{x:area.left-canvas.left,y:area.top-canvas.top,width:area.width,height:area.height},compactCanvas(window.innerWidth,window.innerHeight)?Math.max(maxZoom,COMPACT_FIT_ZOOM):maxZoom));
   };
 
-  const allCanvasBounds = () => [
-      ...board.items.map((item) => { const outfit = board.outfits.find((candidate) => candidate.itemIds.includes(item.id)); return { left: item.x, top: item.y, width: itemCardWidth(item, outfit) * itemScale(item), height: itemHeight(item, layoutHeights, outfit) }; }),
-      ...board.outfits.flatMap((outfit) => { const bounds = getOutfitBounds(outfit, board.items, layoutHeights); return bounds ? [bounds] : []; }),
-      ...(board.sections ?? []).map((section) => ({ left: section.x, top: section.y, width: section.width, height: section.height })),
-    ];
+  const shownUnits = useMemo(() => canvasUnits(board), [board.items, board.outfits, board.sections, layoutHeights]);
+  canvasContentRef.current = useMemo(() => union(shownUnits.map(unit => unit.rect)), [shownUnits]);
+  // The dotted paper runs past every edge of the screen, so the canvas never looks fenced in.
+  const paper = union([{ x: 0, y: 0, ...(board.canvasSize ?? DEFAULT_CANVAS_SIZE) }, ...(canvasContentRef.current ? [canvasContentRef.current] : [])])!;
+  const besideX = window.innerWidth * 1.5 / viewport.zoom, besideY = window.innerHeight * 1.5 / viewport.zoom, dot = 29;
+  const paperLeft = Math.floor((paper.x - besideX) / dot) * dot, paperTop = Math.floor((paper.y - besideY) / dot) * dot;
+  const paperStyle = { '--paper-x': `${paperLeft}px`, '--paper-y': `${paperTop}px`, '--paper-width': `${Math.ceil(paper.x + paper.width + besideX - paperLeft)}px`, '--paper-height': `${Math.ceil(paper.y + paper.height + besideY - paperTop)}px` };
+  const screenKind = () => onPhone() ? 'phone' as const : compactCanvas(window.innerWidth, window.innerHeight) ? 'tablet' as const : 'desktop' as const;
+  const frameAll = (area: Rect, whole: boolean) => frameCanvas(savedCanvas(), area, { maxZoom: 1.2, minZoom: MIN_CANVAS_ZOOM, screen: screenKind(), whole });
+  /** Everything at once with `whole`; otherwise the best first look for this screen. */
+  const overviewCanvas = (whole = true) => {
+    const canvas = boardRef.current?.getBoundingClientRect();
+    if (!canvas) return;
+    const free = canvasFitArea(canvas), frame = frameAll({ x: free.left - canvas.left, y: free.top - canvas.top, width: free.width, height: free.height }, whole);
+    if (!frame) { setViewport({ x: 120, y: 64, zoom: 1 }); return; }
+    restRef.current = null; placedRef.current = { view: frame.view, whole };
+    showFrame(frame);
+  };
+  const refit = (previous: Rect, area: Rect) => {
+    const now = viewportRef.current, placed = placedRef.current;
+    const untouched = placed && Math.abs(placed.view.x - now.x) < 1 && Math.abs(placed.view.y - now.y) < 1 && Math.abs(placed.view.zoom - now.zoom) < .001;
+    const again = untouched && !restRef.current ? frameAll(area, false) : null;
+    if (!again && !(untouched && restRef.current?.board === history.board)) restRef.current = { view: now, area: previous, offsets: shownOffsets(), board: history.board };
+    const held = selectedIds[0] ? board.outfits.find(outfit => outfit.itemIds.includes(selectedIds[0])) : board.outfits.find(outfit => outfit.id === selectedBoardIds[0] || outfit.id === activeOutfitId);
+    const frame = again ?? settleResize(savedCanvas(), restRef.current!, area, held ? boardUnit(held.id) : selectedIds[0] ? itemUnit(selectedIds[0]) : activeSectionId ? sectionUnit(activeSectionId) : null);
+    placedRef.current = { view: frame.view, whole: false };
+    showFrame(frame);
+  };
+  refitRef.current = refit;
 
-  const responsiveTargets: LayoutTarget[] = useMemo(()=>[
-    ...board.outfits.flatMap(o=>{const r=getOutfitBounds(o,board.items,layoutHeights);return r?[{id:'board:'+o.id,label:o.name,kind:'board' as const,rect:{x:r.left,y:r.top,width:r.width,height:r.height}}]:[];}),
-    ...(board.sections??[]).map(sec=>({id:'section:'+sec.id,label:sec.title,kind:'section' as const,rect:{x:sec.x,y:sec.y,width:sec.width,height:sec.height}})),
-    ...board.items.map(i=>{const parent=board.outfits.find(o=>o.itemIds.includes(i.id));return {id:'item:'+i.id,label:i.title,kind:'item' as const,rect:itemRect(i),parentId:parent?'board:'+parent.id:undefined};})
-  ],[board.items,board.outfits,board.sections,layoutHeights]);
-  const normalizedResponsiveLayout=useMemo(()=>captureResponsiveLayout({x:0,y:0,...(board.canvasSize??DEFAULT_CANVAS_SIZE)},responsiveTargets),[responsiveTargets,board.canvasSize]);
-  responsiveLayoutRef.current=normalizedResponsiveLayout;
-  responsiveSelectionRef.current=selectedIds[0]?'item:'+selectedIds[0]:selectedBoardIds[0]?'board:'+selectedBoardIds[0]:activeOutfit?'board:'+activeOutfit.id:activeSectionId?'section:'+activeSectionId:focusedLayoutId||null;
-  const layoutDestinations=responsiveTargets.filter(t=>!t.parentId);
-  const focusLayoutTarget=(id:string)=>{
-    const target=projectResponsiveLayout(responsiveLayoutRef.current).find(t=>t.id===id);
-    if(!target)return;
-    clearCanvasSelection();
-    setFocusedLayoutId(id);responsiveSelectionRef.current=id;
-    const canvas=boardRef.current?.getBoundingClientRect();if(!canvas)return;
-    const area=canvasFitArea(canvas,false);
-    cameraAreaRef.current={x:area.left-canvas.left,y:area.top-canvas.top,width:area.width,height:area.height};
-    const next=clampCameraToPage(fitCameraToRect(target.rect,cameraAreaRef.current,compactCanvas(window.innerWidth,window.innerHeight)?COMPACT_FIT_ZOOM:1.2),cameraAreaRef.current,responsiveLayoutRef.current.page);
-    if(boardRef.current)delete boardRef.current.dataset.reflowing;
-    writeWorldViewport(next);setViewport(next);
-  };
-  const overviewCanvas = () => {
-    setFocusedLayoutId('');
-    const bounds = allCanvasBounds();
-    if (!bounds.length) { setViewport({ x: 120, y: 64, zoom: 1 }); return; }
-    fitBounds(bounds, 1.2);
-  };
+  // Tidy again when something grew into its neighbour, was added where there is no room for it,
+  // or came back with an undo from when the window had another size.
+  const unitCountRef = useRef(shownUnits.length), travelledRef = useRef(false);
+  const travel = (type: 'undo' | 'redo') => { travelledRef.current = true; dispatchHistory({ type }); };
+  useLayoutEffect(() => {
+    const added = shownUnits.length > unitCountRef.current, arranged = isArranged(history.arranged), travelled = travelledRef.current;
+    unitCountRef.current = shownUnits.length; travelledRef.current = false;
+    if (canvasGestureRef.current || !(arranged || (added && screenKind() !== 'desktop'))) return;
+    const area = usableArea(), content = canvasContentRef.current;
+    if (!area) return;
+    const room = roomFor(area, viewportRef.current.zoom), was = history.arranged?.room;
+    const crowded = added && content && content.width > room.width + 1, outdated = travelled && arranged && was && (Math.abs(was.width - room.width) > 2 || Math.abs(was.height - room.height) > 2);
+    if (!crowded && !outdated && !(arranged && needsTidying(canvasUnits(history.board), shownOffsets()))) return;
+    showFrame(settleZoom(savedCanvas(), shownOffsets(), viewportRef.current, area, { x: area.x + area.width / 2, y: area.y + area.height / 2 }));
+  }, [history.board, layoutHeights]);
+
+  // Slide what moved. The canvas is already right underneath, so this can be interrupted at any time.
+  useLayoutEffect(() => {
+    const from = slideRef.current, world = worldRef.current;
+    slideRef.current = null;
+    if (!from || !world) return;
+    slideUnits(canvasUnits(history.board), from, { view: viewportRef.current, offsets: shownOffsets() }, () => {
+      const parents = new Map(history.board.outfits.flatMap(outfit => outfit.itemIds.map(id => [id, outfit.id] as const)));
+      return [...world.querySelectorAll<HTMLElement>('[data-outfit-id], [data-item-id], [data-section-id], [data-canvas-keyboard-object^="element:"]')].map(node => {
+        const { outfitId, itemId, sectionId, canvasKeyboardObject } = node.dataset;
+        const parent = outfitId ?? (itemId ? parents.get(itemId) : canvasKeyboardObject?.startsWith('element:') ? canvasKeyboardObject.split(':')[1] : undefined);
+        return [node, parent ? boardUnit(parent) : itemId ? itemUnit(itemId) : sectionUnit(sectionId ?? '')] as const;
+      });
+    });
+  }, [viewport, history.arranged]);
 
   const responsiveAutoFitRef = useRef(false);
   useEffect(() => {
     if (board.items.length || board.outfits.length || board.sections?.length) {
       if (!responsiveAutoFitRef.current) { responsiveAutoFitRef.current = true; window.requestAnimationFrame(()=>{
         const grouped=board.outfits.length>0||Boolean(board.sections?.length);
-        // Phones: loose items open two across; boards open one at a time.
+        // Phones: loose items open two across; boards open one under the other.
         if(onPhone()&&!grouped&&showColumns()) return;
-        if(grouped&&layoutDestinations.length&&(onPhone()||layoutDestinations.length>8)) focusLayoutTarget(layoutDestinations[0].id);
-        else overviewCanvas();
+        const first=shownUnits.find(unit=>!unit.loose)?.rect;
+        if(first&&!onPhone()&&shownUnits.length>8) fitBounds([{left:first.x,top:first.y,width:first.width,height:first.height}],1.2);
+        else overviewCanvas(false);
       }); }
     }
   }, [board.canvasSize?.width, board.canvasSize?.height]);
   const fitCanvas = () => overviewCanvas();
-  const expandCanvasPage = () => { if (board.locked) return; setBoard((current) => {
-    const size = current.canvasSize ?? DEFAULT_CANVAS_SIZE;
-    return { ...current, canvasSize: { width: Math.max(size.width,Math.min(MAX_CANVAS_SIZE.width,size.width+800)), height: Math.max(size.height,Math.min(MAX_CANVAS_SIZE.height,size.height+600)) } };
-  }); };
 
   // The first thing a new visitor reads. It leaves as soon as there is anything on the canvas.
   const firstLook = editingMode && !board.locked && !board.items.length && !board.outfits.length && !board.sections?.length;
@@ -4216,7 +4299,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     if (event.ctrlKey || event.metaKey) {
       if (!accessibleSurfaceOpen && devView !== 'visitor' && event.key.toLowerCase() === 'z') {
         event.preventDefault();
-        dispatchHistory({ type: event.shiftKey ? 'redo' : 'undo' });
+        travel(event.shiftKey ? 'redo' : 'undo');
         clearCanvasSelection();
       }
       return;
@@ -4326,7 +4409,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     if(editingMode){setSharePanelOpen(true);return;}
     const ownerId = localOwnerId();
     const title = board.outfits[0]?.name || 'My Cura collection';
-    const collection: SharedCollection<Board> = createSharedCollection(board, title, ownerId);
+    const collection: SharedCollection<Board> = createSharedCollection(history.board, title, ownerId);
     const collections = loadSharedCollections();
     collections[collection.id] = collection;
     writeStored(sharedCollectionsKey, JSON.stringify(collections));
@@ -4427,8 +4510,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const switchDevelopmentView = (next: 'creator' | 'visitor') => {
     if (!devToolsEnabled || devViewRef.current === next) return;
     if (devViewRef.current === 'creator' && next === 'visitor') {
-      creatorBoardRef.current = structuredClone(board);
-      visitorSnapshotRef.current = visitorBoardSnapshot(board);
+      creatorBoardRef.current = structuredClone(history.board);
+      visitorSnapshotRef.current = visitorBoardSnapshot(history.board);
     }
     clearCanvasSelection(); setClipboard(null); setInlineTextEdit(null); setTextMenu(null); setTemplatePickerOpen(false); setIsClosetOpen(false); setIsSavedCollectionsOpen(false); setSharedCollection(null); setIsAdding(false); setIsSettingsOpen(false); setItemMenu(null); setBoardMenu(null);
     devViewRef.current = next; setDevView(next); setEditingMode(next === 'creator');
@@ -4505,7 +4588,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       </header>
       {account?.notes}
 
-      {sharePanelOpen&&<SharePanel authHeader={account?.authHeader} title={board.outfits[0]?.name||'My Cura collection'} boards={board.outfits} items={board.items.filter(i=>!i.placeholder)} build={p=>publicSnapshot(board,p,layoutHeights,userSettings.preferredCurrency,userSettings.convertItemPrices,exchangeRates)} onClose={()=>setSharePanelOpen(false)}/>}
+      {sharePanelOpen&&<SharePanel authHeader={account?.authHeader} title={board.outfits[0]?.name||'My Cura collection'} boards={board.outfits} items={board.items.filter(i=>!i.placeholder)} build={p=>publicSnapshot(history.board,p,layoutHeights,userSettings.preferredCurrency,userSettings.convertItemPrices,exchangeRates)} onClose={()=>setSharePanelOpen(false)}/>}
       {lastShareLink && <div ref={shareStripRef} className="share-link-toast" role="group" aria-label="Share preview"><label htmlFor="share-preview-url">Local preview link (this browser only)</label><input id="share-preview-url" type="url" autoComplete="off" readOnly value={lastShareLink} onFocus={(event) => event.currentTarget.select()} /><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(lastShareLink);announceCanvasAction('Preview link copied.');}catch{document.getElementById('share-preview-url')?.focus();announceCanvasAction('Select and copy the preview link manually.');}}}>Copy link</button><button type="button" autoFocus onClick={closeShareToast}>Done</button></div>}
 
       {TEMPLATES_ON && templatePickerOpen && <Suspense fallback={null}><TemplatePicker onClose={() => setTemplatePickerOpen(false)} onUse={id => void addTemplate(id)} /></Suspense>}
@@ -4625,7 +4708,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
         <div ref={worldRef} className="world" onPointerDownCapture={(event) => { if (devView === 'visitor') event.stopPropagation(); }}
           onClickCapture={(event) => { if (devView === 'visitor' && !(event.target instanceof Element && event.target.closest('.sticker'))) event.stopPropagation(); }}
           onDoubleClickCapture={(event) => { if (devView === 'visitor' && !(event.target instanceof Element && event.target.closest('.sticker'))) event.stopPropagation(); }}
-          onContextMenuCapture={(event) => { if (devView === 'visitor') { event.preventDefault(); event.stopPropagation(); } }} style={{ width: board.canvasSize?.width ?? DEFAULT_CANVAS_SIZE.width, height: board.canvasSize?.height ?? DEFAULT_CANVAS_SIZE.height, transform: 'translate3d(var(--world-x), var(--world-y), 0) scale(var(--world-zoom))', '--world-x': `${viewport.x}px`, '--world-y': `${viewport.y}px`, '--world-zoom': viewport.zoom } as CSSProperties}>
+          onContextMenuCapture={(event) => { if (devView === 'visitor') { event.preventDefault(); event.stopPropagation(); } }} style={{ width: board.canvasSize?.width ?? DEFAULT_CANVAS_SIZE.width, height: board.canvasSize?.height ?? DEFAULT_CANVAS_SIZE.height, transform: 'translate3d(var(--world-x), var(--world-y), 0) scale(var(--world-zoom))', '--world-x': `${viewport.x}px`, '--world-y': `${viewport.y}px`, '--world-zoom': viewport.zoom, ...paperStyle } as CSSProperties}>
           {(board.sections ?? []).map((section) => <div key={section.id}
             data-section-id={section.id}
             className={`canvas-section section-style-${section.style} ${activeSectionId === section.id ? 'is-active' : ''}`}
@@ -5050,9 +5133,9 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
           {editingMode && <><button type="button" className={multiSelectMode ? 'is-active' : ''} onClick={() => { setCanvasMode('select'); setMultiSelectMode(!multiSelectMode); }} aria-pressed={multiSelectMode}>{multiSelectMode ? 'Done selecting' : 'Select multiple'}</button>{multiSelectMode && <button type="button" onClick={()=>setSelectedIds(board.items.map((item) => item.id))}>Select all</button>}</>}
           {TEMPLATES_ON && editingMode && !board.locked && <button type="button" onClick={() => setTemplatePickerOpen(true)}>Start from a template</button>}
           {findable.length > 0 && <button type="button" onClick={() => setIsFinding(true)}>Find a product</button>}
-          <button type="button" onClick={overviewCanvas} aria-label="View all boards">Overview</button>
+          <button type="button" onClick={fitCanvas} aria-label="View all boards">Overview</button>
           {(selectedIds.length>0||selectedBoardIds.length>0) && <button type="button" onClick={zoomToSelection} aria-label="Zoom to selection">Zoom to selection</button>}
-          {editingMode && <><button type="button" onClick={()=>{dispatchHistory({type:"undo"});clearCanvasSelection();}} disabled={!history.past.length}>Undo</button><button type="button" onClick={()=>{dispatchHistory({type:"redo"});clearCanvasSelection();}} disabled={!history.future.length}>Redo</button><button type="button" onClick={expandCanvasPage} disabled={Boolean(board.locked) || (board.canvasSize?.width ?? DEFAULT_CANVAS_SIZE.width) >= MAX_CANVAS_SIZE.width && (board.canvasSize?.height ?? DEFAULT_CANVAS_SIZE.height) >= MAX_CANVAS_SIZE.height} title="Add more room to this page">Expand page</button></>}
+          {editingMode && <><button type="button" onClick={()=>{travel('undo');clearCanvasSelection();}} disabled={!history.past.length}>Undo</button><button type="button" onClick={()=>{travel('redo');clearCanvasSelection();}} disabled={!history.future.length}>Redo</button></>}
           {editingMode && <button type="button" className="board-lock-toggle" aria-pressed={Boolean(board.locked)} onClick={() => setBoard((current) => ({ ...current, locked: !current.locked }))}>{board.locked ? 'Unlock board' : 'Lock board'}</button>}
           </div></details>
         </div>

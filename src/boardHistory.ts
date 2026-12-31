@@ -1,15 +1,25 @@
 import type { SetStateAction } from 'react';
 import type { Board } from './App';
+import { NOT_ARRANGED, isArranged, keepBoard, showBoard, type Arranged, type UnitsOf } from './canvas/workspace.ts';
 
 export type BoardHistory = {
   board: Board;
   past: Board[];
   future: Board[];
   group: number | null;
+  /** How the saved board is being shown while there is not enough room for it. */
+  arranged?: Arranged;
 };
 
+/** How a board was being shown when moving something by hand replaced it, so that undoing brings back the same picture. */
+const shownAs = new WeakMap<Board, Arranged>();
+const carryOver = (from: Board, to: Board): Board => { const arranged = shownAs.get(from); if (arranged && to !== from) shownAs.set(to, arranged); return to; };
+
+// `edit` and `system` updates are written against what is on screen, and are saved in the board's own places.
 export type HistoryAction =
-  | { type: 'edit'; update: SetStateAction<Board>; group: number }
+  | { type: 'edit'; update: SetStateAction<Board>; group: number; unitsOf?: UnitsOf; finish?: (board: Board) => Board }
+  | { type: 'arrange'; arranged: Arranged }
+  | { type: 'call-off'; group: number }
   | { type: 'reset'; board: Board }
   | { type: 'system'; update: (board: Board) => Board }
   | { type: 'undo' | 'redo' };
@@ -18,21 +28,39 @@ export const initialHistory = (board: Board): BoardHistory => ({ board, past: []
 
 export function changeHistory(state: BoardHistory, action: HistoryAction): BoardHistory {
   if (action.type === 'reset') return initialHistory(action.board);
-  if (action.type === 'system') return {...state,board:action.update(state.board),past:state.past.map(action.update),future:state.future.map(action.update)};
+  if (action.type === 'arrange') return isArranged(state.arranged) || isArranged(action.arranged) ? {...state,arranged:action.arranged} : state;
+  if (action.type === 'call-off') {
+    const board = state.past.at(-1), arranged = board && shownAs.get(board);
+    return isArranged(arranged) && !isArranged(state.arranged) && state.group === action.group ? { ...state, board: board!, arranged, past: state.past.slice(0, -1), group: null } : state;
+  }
+  if (action.type === 'system') {
+    const update = isArranged(state.arranged) ? (saved: Board) => {
+      const shown = showBoard(saved, state.arranged);
+      return keepBoard(saved, shown, action.update(shown), state.arranged, {adopt:false}).board;
+    } : action.update;
+    const everywhere = (board: Board) => carryOver(board, update(board));
+    return {...state,board:everywhere(state.board),past:state.past.map(everywhere),future:state.future.map(everywhere)};
+  }
   if (action.type === 'edit') {
-    const next = typeof action.update === 'function' ? action.update(state.board) : action.update;
-    if (next === state.board) return state;
+    const shown = showBoard(state.board, state.arranged);
+    const next = typeof action.update === 'function' ? action.update(shown) : action.update;
+    if (next === shown) return state;
+    const kept = keepBoard(state.board, shown, next, state.arranged, {unitsOf:action.unitsOf});
+    const board = action.finish ? action.finish(kept.board) : kept.board, start = action.group === state.group ? state.past.at(-1) : state.board;
+    if (action.group !== state.group) shownAs.delete(state.board);
+    if (isArranged(state.arranged) && !isArranged(kept.arranged)) shownAs.set(start ?? state.board, state.arranged!);
+    if (start && !isArranged(kept.arranged) && isArranged(shownAs.get(start))) shownAs.set(board, NOT_ARRANGED);
     return {
-      board: next, future: [], group: action.group,
+      board, arranged: kept.arranged, future: [], group: action.group,
       past: action.group === state.group ? state.past : [...state.past.slice(-49), state.board],
     };
   }
   if (action.type === 'undo') {
     const board = state.past.at(-1);
     if (!board) return state;
-    return { board, past: state.past.slice(0, -1), future: [...state.future, state.board], group: null };
+    return { ...state, board, arranged: shownAs.get(board) ?? state.arranged, past: state.past.slice(0, -1), future: [...state.future, state.board], group: null };
   }
   const board = state.future.at(-1);
   if (!board) return state;
-  return { board, past: [...state.past, state.board], future: state.future.slice(0, -1), group: null };
+  return { ...state, board, arranged: shownAs.get(board) ?? state.arranged, past: [...state.past, state.board], future: state.future.slice(0, -1), group: null };
 }

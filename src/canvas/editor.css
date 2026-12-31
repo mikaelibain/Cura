@@ -244,9 +244,8 @@
 .board .world .outfit-name-edit { min-width:0; width:100%; max-width:100%; min-height:0; box-sizing:border-box; }
 .app-shell .item-menu .purchase-state-action { font-weight:600; color:var(--color-accent); }
 
-/* Responsive camera: preserve world geometry without rearranging saved boards. */
+/* Zooming and resizing change how the canvas is shown, never where things are saved. */
 .app-shell {height:100dvh; overscroll-behavior:none;}
-.board[data-reflowing="true"] .world {transition:transform 150ms cubic-bezier(.2,.7,.35,1);will-change:transform;}
 .board.is-panning .world {transition:none!important;}
 .sticker .locked-tag,.item-lock-trigger {display:none!important;}
 @media(max-width:1024px),(max-height:480px) {
@@ -293,7 +292,6 @@
   .app-shell .sticker :is(input,textarea,[contenteditable]),.app-shell .outfit-frame :is(input,textarea,[contenteditable]) {-webkit-touch-callout:default;}
 }
 @media(prefers-reduced-motion:reduce) {
-  .board[data-reflowing="true"] .world {transition:none;}
   .app-shell[data-context-input="touch"] > :is(.item-menu,.board-menu,.selection-menu) {animation:none;}
 }
 @media(max-width:1439px) { .topbar .canvas-view-lock {display:none!important;} }
