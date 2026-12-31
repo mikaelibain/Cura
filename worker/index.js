@@ -87,7 +87,7 @@ async function dangerousLink(href, env) {
   if (known && known.until > Date.now()) return known.danger;
   try {
     const response = await fetch('https://webrisk.googleapis.com/v1/uris:search?threatTypes=MALWARE&threatTypes=SOCIAL_ENGINEERING&threatTypes=UNWANTED_SOFTWARE&uri=' + encodeURIComponent(uri), {
-      headers: { 'X-Goog-Api-Key': env.GOOGLE_WEB_RISK_API_KEY }, redirect: 'error', signal: AbortSignal.timeout(3000),
+      headers: { 'X-Goog-Api-Key': env.GOOGLE_WEB_RISK_API_KEY }, redirect: 'manual', signal: AbortSignal.timeout(3000),
     });
     if (!response.ok) { console.error('Cura link check failed', { status: response.status }); return false; }
     const danger = Boolean((await response.json())?.threat?.threatTypes?.length);
@@ -135,7 +135,7 @@ async function hasAllowance(request, env) {
     try {
       const response = await fetch((env.SUPABASE_URL || SUPABASE_URL) + '/rest/v1/rpc/take_import', {
         method: 'POST', headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY || SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: '{}', redirect: 'error', signal: AbortSignal.timeout(4000),
+        body: '{}', redirect: 'manual', signal: AbortSignal.timeout(4000),
       });
       if (response.ok) return (await response.json()) >= 0 ? 'yes' : 'no';
       if (response.status >= 500 || response.status === 429) return 'unknown';
@@ -156,7 +156,7 @@ async function hasAllowance(request, env) {
 // --- Who is asking: checked with the sign-in service, never taken from the request itself ---
 const bearer = request => request.headers.get('authorization')?.match(/^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/)?.[1] ?? '';
 const askSupabase = (env, path, token, body) => fetch((env.SUPABASE_URL || SUPABASE_URL) + path, {
-  method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(4000),
+  method: body ? 'POST' : 'GET', redirect: 'manual', signal: AbortSignal.timeout(4000),
   headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY || SUPABASE_KEY, ...(token ? { Authorization: 'Bearer ' + token } : {}), 'Content-Type': 'application/json' },
   ...(body ? { body: JSON.stringify(body) } : {}),
 });
@@ -257,7 +257,7 @@ async function alertReport(id, request, env) {
     if (sent >= ALERTS_PER_DAY) return;
     await env.BUCKET.put(key, String(sent + 1));
     const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(6000),
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(6000),
       headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         from: env.ALERT_FROM || 'Cura <onboarding@resend.dev>', to: [env.ALERT_EMAIL], subject: 'A shared Cura board was reported',
@@ -464,7 +464,7 @@ async function scrapeWithFirecrawl(pageUrl, apiKey) {
   try {
     const response = await fetch('https://api.firecrawl.dev/v2/scrape', {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         url: pageUrl,
@@ -480,6 +480,8 @@ async function scrapeWithFirecrawl(pageUrl, apiKey) {
       }),
       signal: AbortSignal.timeout(35_000),
     });
+    // Only the kind of failure is logged, never the link or the key.
+    if (!response.ok) console.error('Cura paid lookup refused', { status: response.status });
     if (!response.ok) return { status: response.status === 401 || response.status === 403 ? 'authorization_failed' : [402, 429].includes(response.status) ? 'rate_limited' : 'unavailable' };
     const { bytes, truncated } = await readUpTo(response, 12_000_000);
     if (truncated) return { status: 'unavailable' };
@@ -518,7 +520,7 @@ async function scrapeWithFirecrawl(pageUrl, apiKey) {
       },
       fieldConfidence: { ...(title ? { title: 'HIGH' } : {}) },
     };
-  } catch { return { status: 'unavailable' }; }
+  } catch (error) { console.error('Cura paid lookup failed', { kind: error?.name ?? 'Error' }); return { status: 'unavailable' }; }
 }
 
 function usableTitle(title) {
@@ -623,7 +625,7 @@ async function scrapeViaRelay(pageUrl, env) {
   if (!relayProductUrl(pageUrl)) return { status: 'unavailable' };
   try {
     const response = await fetch(endpoint.href, {
-      method: 'POST', redirect: 'error',
+      method: 'POST', redirect: 'manual',
       headers: { Authorization: 'Bearer ' + env.FIRECRAWL_RELAY_TOKEN, 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: pageUrl }), signal: AbortSignal.timeout(42_000),
     });
@@ -888,7 +890,7 @@ async function searchPictures(request, env) {
   if (query.length < 2 || query.length > 100) return apiError('Type between 2 and 100 characters.', 400);
   if (BLOCKED_SEARCH.test(query)) return apiError('That search isn’t allowed in Cura.', 400);
   const response = await fetch('https://api.search.brave.com/res/v1/images/search?safesearch=strict&count=30&q=' + encodeURIComponent(query), {
-    headers: { Accept: 'application/json', 'X-Subscription-Token': env.BRAVE_SEARCH_API_KEY }, redirect: 'error', signal: AbortSignal.timeout(8_000),
+    headers: { Accept: 'application/json', 'X-Subscription-Token': env.BRAVE_SEARCH_API_KEY }, redirect: 'manual', signal: AbortSignal.timeout(8_000),
   }).catch(() => null);
   if (!response?.ok) return response?.status === 429 ? apiError('Search is busy. Try again soon.', 429) : apiError('Search is unavailable right now.', 502);
   const data = await response.json().catch(() => null);
@@ -995,7 +997,7 @@ async function dailyCheck(env) {
   if (waiting) problems.push(`${waiting} reported board${waiting === 1 ? ' is' : 's are'} waiting for you.`);
   if (!problems.length) return;
   const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000), headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+    method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(8000), headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: env.ALERT_FROM || 'Cura <onboarding@resend.dev>', to: [env.ALERT_EMAIL], subject: `Cura needs a look: ${problems.length} thing${problems.length === 1 ? '' : 's'}`, text: problems.map(line => '- ' + line).join('\n') + '\n\nOpen your admin page for details.\n' }),
   });
   if (!response.ok) console.error('Cura daily check email failed', { status: response.status });
