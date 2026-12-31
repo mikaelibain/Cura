@@ -5,4 +5,6 @@ export type PublicShareBoard={id:string;name:string;rect:Rect;color?:string;bord
 export type PublicShareSnapshot={version:1;title:string;owner:string;page:{width:number;height:number};boards:PublicShareBoard[];items:PublicShareItem[];sections:{id:string;title:string;rect:Rect;color?:string}[];total?:string;allowCopy:boolean};
 export function sanitizeShareSnapshot(raw:unknown):PublicShareSnapshot;
 export const MAX_SHARE_BYTES:number;
-export function handlePublicShare(request:Request,bucket:unknown):Promise<Response>;
+export function handlePublicShare(request:Request,bucket:unknown,checks?:unknown):Promise<Response>;
+export function findBlockedWord(snapshot:PublicShareSnapshot):string;
+export function removeShare(bucket:unknown,id:string):Promise<boolean>;

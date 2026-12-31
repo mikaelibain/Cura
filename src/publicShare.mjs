@@ -26,9 +26,49 @@ export const MAX_SHARE_BYTES=1_000_000;
 const shareHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const shareJson=(value,status=200)=>Response.json(value,{status,headers:shareHeaders});
 async function digest(value){const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');}
-export async function handlePublicShare(request,bucket){
+// Words that may not be on a public board. Product names are full of "nude", "sex" and "orgasm", so those are allowed.
+const blockedWord=/(?<![\p{L}\p{N}])(?:porn\p{L}*|hentai|nsfw|xxx(?! ?(?:l|s|large|small)(?![\p{L}]))|onlyfans|only fans|cam ?girls?|sex ?cams?|sex ?tapes?|blow ?jobs?|hand ?jobs?|cum ?shots?|gang ?bangs?|creampies?|milfs?|dildos?|cunts?|cocksuckers?|escort services?|nigg(?:er|a)s?|fagg?ots?|kikes?|spics?|chinks?|trann(?:y|ies)|heil hitler)(?![\p{L}\p{N}])/iu;
+const plainText=v=>v.normalize('NFKD').replace(/\p{M}/gu,'').replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g,'').replace(/[\s._*-]+/g,' ');
+export function findBlockedWord(snapshot){
+  const texts=[snapshot.title,snapshot.owner,...snapshot.sections.map(s=>s.title),...snapshot.boards.flatMap(b=>[b.name,...b.elements.map(e=>e.content)]),...snapshot.items.map(i=>i.name)];
+  for(const text of texts){const found=typeof text==='string'?plainText(text).match(blockedWord):null;if(found)return found[0];}
+  return '';
+}
+const LINKS_PER_ACCOUNT=200;
+// Removes a shared board, its note in the owner's list and any report about it.
+export async function removeShare(bucket,id){
+  const object=await bucket.head(`shares/${id}`);
+  const owner=object?.customMetadata?.owner;
+  for(const key of [`shares/${id}`,`reports/${id}`,...(owner?[`owners/${owner}/${id}`]:[])])await bucket.delete(key);
+  return Boolean(object);
+}
+// checks.owner() gives the ID of the signed-in account asking, or an empty text.
+// checks.unsafe(links) says whether any link is known to be dangerous. checks.reported(id) tells the owner about a report.
+export async function handlePublicShare(request,bucket,checks={}){
   if(!bucket)return shareJson({error:'Sharing storage is unavailable'},503);
   const url=new URL(request.url),id=url.pathname.match(/^\/api\/shares\/([a-f\d-]{36})$/i)?.[1];
+  if(url.pathname==='/api/shares/mine'||url.pathname==='/api/shares/claim'){
+    const owner=await checks.owner?.()??'';if(!owner)return shareJson({error:'Sign in first'},401);
+    const prefix=`owners/${owner}/`,mine=(await bucket.list({prefix,limit:LINKS_PER_ACCOUNT+50,include:['customMetadata']})).objects;
+    if(request.method==='GET'&&url.pathname.endsWith('/mine'))return shareJson({links:mine.map(o=>({id:o.key.slice(prefix.length),title:decodeURIComponent(o.customMetadata?.title??'')||'Shared canvas'}))});
+    if(request.method==='DELETE'&&url.pathname.endsWith('/mine')){for(const o of mine)await removeShare(bucket,o.key.slice(prefix.length));return shareJson({removed:mine.length});}
+    // Links made in this browser before signing in join the account. The browser proves they are its own with their secrets.
+    if(request.method==='POST'&&url.pathname.endsWith('/claim')){
+      if(Number(request.headers.get('content-length'))>20_000)return shareJson({error:'Too many links'},413);
+      const asked=list((await request.json().catch(()=>null))?.links,50);const claimed=[];
+      for(const entry of asked){
+        if(mine.length+claimed.length>=LINKS_PER_ACCOUNT)break;
+        if(!/^[a-f\d-]{36}$/i.test(entry?.id??'')||typeof entry.secret!=='string'||entry.secret.length>100)continue;
+        const object=await bucket.get(`shares/${entry.id}`);
+        if(!object||object.customMetadata?.owner||await digest(entry.secret)!==object.customMetadata?.revokeHash)continue;
+        const body=await object.text(),title=encodeURIComponent(str(JSON.parse(body).title,80));
+        await bucket.put(`shares/${entry.id}`,body,{customMetadata:{...object.customMetadata,owner},httpMetadata:{contentType:'application/json'}});
+        await bucket.put(prefix+entry.id,'',{customMetadata:{title}});claimed.push(entry.id);
+      }
+      return shareJson({claimed});
+    }
+    return shareJson({error:'Not available'},405);
+  }
   if(request.method==='POST'&&url.pathname==='/api/shares'){
     if(request.headers.get('origin')&&request.headers.get('origin')!==url.origin)return shareJson({error:'Invalid origin'},403);
     if(Number(request.headers.get('content-length'))>MAX_SHARE_BYTES)return shareJson({error:'This canvas is too large to share'},413);
@@ -38,9 +78,15 @@ export async function handlePublicShare(request,bucket){
       const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}
       const sent=JSON.parse(new TextDecoder().decode(bytes));
       const snapshot=sanitizeShareSnapshot(sent);
+      if(await checks.unsafe?.(snapshot.items.map(i=>i.link).filter(Boolean)))return shareJson({error:'A link on this canvas may be unsafe, so it was not shared.'},422);
+      const word=findBlockedWord(snapshot);
+      if(word)return shareJson({error:`This canvas can’t be shared with the word “${word}” on it. Change it, or hide that name, and try again.`},422);
+      const owner=await checks.owner?.()??'';
+      if(owner&&(await bucket.list({prefix:`owners/${owner}/`,limit:LINKS_PER_ACCOUNT})).objects.length>=LINKS_PER_ACCOUNT)return shareJson({error:'You have 200 shared links. Revoke some first.'},409);
       const days=[7,30].includes(sent.expiresInDays)?sent.expiresInDays:0;
       const shareId=crypto.randomUUID(),secret=crypto.randomUUID()+crypto.randomUUID();
-      await bucket.put(`shares/${shareId}`,JSON.stringify(snapshot),{customMetadata:{revokeHash:await digest(secret),...(days?{expiresAt:String(Date.now()+days*86_400_000)}:{})},httpMetadata:{contentType:'application/json'}});
+      await bucket.put(`shares/${shareId}`,JSON.stringify(snapshot),{customMetadata:{revokeHash:await digest(secret),...(owner?{owner}:{}),...(days?{expiresAt:String(Date.now()+days*86_400_000)}:{})},httpMetadata:{contentType:'application/json'}});
+      if(owner)await bucket.put(`owners/${owner}/${shareId}`,'',{customMetadata:{title:encodeURIComponent(snapshot.title.slice(0,80))}});
       return shareJson({id:shareId,secret},201);
     }catch{return shareJson({error:'Unable to publish this canvas'},400);}
   }
@@ -49,7 +95,9 @@ export async function handlePublicShare(request,bucket){
     if(request.headers.get('origin')&&request.headers.get('origin')!==url.origin)return shareJson({error:'Invalid origin'},403);
     if(!await bucket.head(`shares/${reported}`))return shareJson({error:'Share not found'},404);
     // One note per board, so repeat reports cannot fill the storage. Nothing about the reporter is kept.
+    const known=await bucket.head(`reports/${reported}`);
     await bucket.put(`reports/${reported}`,JSON.stringify({reportedAt:new Date().toISOString()}),{httpMetadata:{contentType:'application/json'}});
+    if(!known)await checks.reported?.(reported);
     return shareJson({reported:true});
   }
   if(!id)return shareJson({error:'Share not found'},404);
@@ -57,14 +105,16 @@ export async function handlePublicShare(request,bucket){
     const object=await bucket.get(`shares/${id}`);if(!object)return shareJson({error:'This link is unavailable or has been revoked'},404);
     const expiresAt=Number(object.customMetadata?.expiresAt);
     // An expired link is removed the first time anyone asks for it.
-    if(expiresAt&&Date.now()>expiresAt){await bucket.delete(`shares/${id}`);return shareJson({error:'This link has expired'},404);}
+    if(expiresAt&&Date.now()>expiresAt){await removeShare(bucket,id);return shareJson({error:'This link has expired'},404);}
     return new Response(await object.text(),{headers:{...shareHeaders,'Content-Type':'application/json; charset=utf-8'}});
   }
   if(request.method==='DELETE'){
     const secret=request.headers.get('authorization')?.replace(/^Bearer /i,'')??'';
     const object=await bucket.head(`shares/${id}`);
-    if(!object||!secret||secret.length>100||await digest(secret)!==object.customMetadata?.revokeHash)return shareJson({error:'Share not found'},404);
-    await bucket.delete(`shares/${id}`);return shareJson({revoked:true});
+    // Either the secret kept by the browser that made it, or the account it belongs to.
+    const allowed=object&&(secret&&secret.length<=100&&await digest(secret)===object.customMetadata?.revokeHash||object.customMetadata?.owner&&object.customMetadata.owner===(await checks.owner?.()));
+    if(!allowed)return shareJson({error:'Share not found'},404);
+    await removeShare(bucket,id);return shareJson({revoked:true});
   }
   return shareJson({error:'Shared canvases are read-only'},405);
 }

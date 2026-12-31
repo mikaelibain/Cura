@@ -55,7 +55,7 @@ test('Worker serves validated live-rate fixture and returns 503 honestly on cold
  const original=globalThis.fetch;
  try {
    const shareSource=(await readFile(new URL('../src/publicShare.mjs',import.meta.url),'utf8')).replace(/^export /gm,'');
-   const moduleCode=worker.replace('__CURA_STATIC_ASSETS__','{}').replace('__CURA_SHARE_SERVICE__',()=>`const handlePublicShare=(()=>{${shareSource}\nreturn handlePublicShare;})();`);
+   const moduleCode=worker.replace('__CURA_STATIC_ASSETS__','{}').replace('__CURA_SHARE_SERVICE__',()=>`const {handlePublicShare,removeShare}=(()=>{${shareSource}\nreturn {handlePublicShare,removeShare};})();`);
    const dataUri='data:text/javascript;base64,'+Buffer.from(moduleCode).toString('base64');
    const {default:service}=await import(dataUri+'#v58-success');
    globalThis.fetch=async(url)=>{assert.equal(url,'https://open.er-api.com/v6/latest/USD');return Response.json({result:'success',rates:{USD:1,CAD:1.4,FAKE:-5,EUR:.9},time_last_update_utc:'2026-12-19'});};

@@ -23,3 +23,17 @@ jobs:
         run: npm ci --prefix tests/visual
       - name: Compare Cura with approved screenshots
         run: npm test --prefix tests/visual
+  browsers:
+    # The same quick walk-through in Chrome, Firefox and Safari's engine.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:browsers

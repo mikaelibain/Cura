@@ -32,7 +32,8 @@ try {
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(7000);
-  await page.addInitScript(data=>localStorage.setItem('cura-link-only-board-v3',JSON.stringify(data)),fixture);
+  // The guest note shows a date, so it is closed here to keep the pictures the same every day.
+  await page.addInitScript(data=>{localStorage.setItem('cura-link-only-board-v3',JSON.stringify(data));localStorage.setItem('cura-guest-note-v1','open');},fixture);
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url());
     if(url.hostname!=='localhost')return route.abort();

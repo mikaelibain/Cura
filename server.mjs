@@ -35,6 +35,7 @@ const localShareBucket={
   async get(key){const value=localShares.get(key);return value?{...value,text:async()=>value.body}:null;},
   async head(key){return localShares.get(key)??null;},
   async delete(key){localShares.delete(key);},
+  async list({prefix}){return {truncated:false,objects:[...localShares].filter(([key])=>key.startsWith(prefix)).map(([key,value])=>({key,customMetadata:value.customMetadata}))};},
 };
 app.use(async (request,response,next)=>{
   if(request.path!=='/api/shares'&&!request.path.startsWith('/api/shares/'))return next();

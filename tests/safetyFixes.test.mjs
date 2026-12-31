@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../worker/index.js', import.meta.url), 'utf8');
 const shareSource = (await readFile(new URL('../src/publicShare.mjs', import.meta.url), 'utf8')).replace(/^export /gm, '');
-const moduleCode = source.replace('__CURA_STATIC_ASSETS__', '{}').replace('__CURA_SHARE_SERVICE__', () => `const handlePublicShare=(()=>{${shareSource}\nreturn handlePublicShare;})();`);
+const moduleCode = source.replace('__CURA_STATIC_ASSETS__', '{}').replace('__CURA_SHARE_SERVICE__', () => `const {handlePublicShare,removeShare}=(()=>{${shareSource}\nreturn {handlePublicShare,removeShare};})();`);
 const { default: worker } = await import(`data:text/javascript;base64,${Buffer.from(moduleCode).toString('base64')}`);
 const { sanitizeShareSnapshot } = await import('../src/publicShare.mjs');
 

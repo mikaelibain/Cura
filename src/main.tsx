@@ -1,8 +1,10 @@
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App, storageKey, legacyPublicSnapshot } from './App';
+import { storageKey, legacyPublicSnapshot } from './App';
+import { AccountShell } from './account/AccountShell';
 import { ShareView } from './ShareView';
 import { Recovery } from './Recovery';
+import { countCrashes, countStoreLinks } from './counts';
 import './styles.css';
 import './canvas/editor.css';
 import './canvas/share.css';
@@ -14,6 +16,9 @@ if (!root) {
 }
 
 async function start(container: HTMLElement) {
+  countStoreLinks();
+  countCrashes();
+  if (window.location.pathname === '/admin') { const { Admin } = await import('./account/Admin'); createRoot(container).render(<StrictMode><Admin /></StrictMode>); return; }
   const params=new URLSearchParams(window.location.search);
   const publicId=params.get('share'),legacyId=params.get('collection');
   const show=(screen: ReactNode)=>createRoot(container).render(<StrictMode><Recovery storageKey={storageKey}>{screen}</Recovery></StrictMode>);
@@ -22,7 +27,7 @@ async function start(container: HTMLElement) {
   let saved: string | null = null;
   try { saved = window.localStorage.getItem(storageKey); } catch { /* storage is blocked: start empty */ }
   const savedTemplates = saved?.includes('"backgroundImage"') ? (await import('./templates')).starterTemplates : [];
-  show(<App savedTemplates={savedTemplates} />);
+  show(<AccountShell savedTemplates={savedTemplates} />);
 }
 
 void start(root);

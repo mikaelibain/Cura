@@ -8,7 +8,7 @@ import { fitFramedText } from './textFit';
 import { displayProductTitle } from './canvas/productTitle';
 import { productLabelUnit } from './canvas/productTypography';
 import { normalizeLayeredTemplates } from './templateLayout.mjs';
-import { useEffect, useLayoutEffect, useReducer, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useReducer, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { snapshotRates, priceRate, summarizeProductCosts, type RateSnapshot } from './priceSnapshot';
 import { defaultCropForPiece, makePieceSearchImage, makeSearchImage } from './imageProcessing';
 import type { ImageCrop } from './imageProcessing';
@@ -24,6 +24,9 @@ import type { LayoutTarget, ResponsiveLayout } from './canvas/responsiveLayout';
 import { respectCanvasLocks } from './canvas/lockProtection';
 import { captureBoardMove, applyBoardMove, type BoardMoveSnapshot } from './canvas/boardMove';
 import { captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardResize, boardHeaderLayout, fitBoardHeader, type BoardHeaderLayout, type BoardResizeSnapshot } from './canvas/boardResize';
+import { count, openStore, quietHeader } from './counts';
+import { loadSavedLinks, removeSavedLink } from './savedLinks';
+import { TEMPLATES_ON } from './features';
 import { SharePanel, defaultSharePrivacy, visibility, SHARE_COPY_KEY, type SharePrivacy } from './ShareView';
 import { sanitizeShareSnapshot, type PublicShareSnapshot } from './publicShare.mjs';
 import { addsPastBoardLimit, BOARD_FULL_MESSAGE, MAX_BOARD_ITEMS } from './canvas/boardLimit';
@@ -97,6 +100,9 @@ export type Item = {
   autoPlaced?: boolean;
   lastChecked?: string;
   priceHistory?: { checkedAt: string; price: number }[];
+  // The price when it was first saved. Checking the price again never changes it.
+  firstPrice?: { price: number; currency: string; savedAt: string };
+  priceCheckedAt?: string;
   presentation?: ItemPresentation;
   notes: string;
   unsure: boolean;
@@ -153,6 +159,8 @@ export type Outfit = {
   fitGroupedContents?: boolean;
   clipContents?: boolean;
   locked?: boolean;
+  // Who shared the board this one was copied from.
+  copiedFrom?: string;
 };
 
 export type Board = {
@@ -319,11 +327,13 @@ const readStored = (key: string): string | null => { try { return window.localSt
 const writeStored = (key: string, value: string) => { try { window.localStorage.setItem(key, value); } catch { /* The board's own save message covers this. */ } };
 
 let failedBoardRecovery = false;
-const loadBoard = (savedTemplates: CanvasTemplate[]): Board => {
+const loadBoard = (savedTemplates: CanvasTemplate[], boardKey: string): Board => {
+  failedBoardRecovery = false;
   // Retain retired storage keys as recovery evidence; migration must not destroy them.
-  const saved = readStored(storageKey);
+  const saved = readStored(boardKey);
   if (!saved) return emptyBoard;
-  try { if (!window.localStorage.getItem(storageKey + ':v54-backup')) window.localStorage.setItem(storageKey + ':v54-backup', saved); } catch { /* Existing saved state is left intact. */ }
+  // Only for boards made before accounts. An account's canvas has its earlier copies online.
+  try { if (boardKey === storageKey && !window.localStorage.getItem(storageKey + ':v54-backup')) window.localStorage.setItem(storageKey + ':v54-backup', saved); } catch { /* Existing saved state is left intact. */ }
 
   try {
     const parsed = JSON.parse(saved);
@@ -452,6 +462,8 @@ const loadExchangeRateCache = (): Record<string, number> => {
     return {};
   }
 };
+
+const itemMoney = (price: number, currency: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency, currencyDisplay: 'code' }).format(price);
 
 const priceBand = (value: number | null, currency = 'USD', preferredCurrency = 'USD', isLoading = false): string => {
   if (value === null) return isLoading ? 'Still looking…' : 'Price unavailable';
@@ -752,7 +764,7 @@ function appendPublicCopy(current:Board,snapshot:PublicShareSnapshot):Board|null
   if(!position){page={x:0,y:0,...MAX_CANVAS_SIZE};position=findOpenPlacement({x:24,y:24},group,page,occupied,24);}if(!position)return null;
   const dx=position.x-group.x,dy=position.y-group.y;const ids=new Map(snapshot.items.map(i=>[i.id,crypto.randomUUID()]));
   const items:Item[]=snapshot.items.map(i=>({id:ids.get(i.id)!,title:i.name??'Product',brand:'',sourceUrl:i.link??'',imageUrl:i.imageUrl??'',price:i.price??null,currency:i.currency??'',color:'',size:'',colorOptions:[],sizeOptions:[],availability:'',notes:'',unsure:false,x:i.rect.x+dx,y:i.rect.y+dy,createdAt:new Date().toISOString(),cardSize:{width:i.rect.width,height:i.rect.height,imageHeight:i.artHeight},scale:1,locked:false,bought:false,presentation:{showName:Boolean(i.name),showPrice:i.price!==undefined,imageFit:i.fit},...(i.placeholder?{placeholder:{label:i.name??'Add product'}}:{})}));
-  const outfits:Outfit[]=snapshot.boards.map(b=>({id:crypto.randomUUID(),name:b.name,itemIds:snapshot.items.filter(i=>i.parentId===b.id).map(i=>ids.get(i.id)!),budget:null,customLeft:b.rect.x+dx,customTop:b.rect.y+dy,customWidth:b.rect.width,customHeight:b.rect.height,preserveWhenEmpty:true,styleOverrides:{backgroundColor:b.color,borderColor:b.border},presentation:{backgroundImage:b.backgroundImage,layoutPreset:'freeform'},elements:b.elements.map(e=>({id:crypto.randomUUID(),type:e.type as BoardElement['type'],x:e.rect.x,y:e.rect.y,width:e.rect.width,height:e.rect.height,rotation:e.rotation,zIndex:e.z,content:e.content,imageUrl:e.imageUrl,color:e.color,textFrameFill:e.fill,fontSize:e.fontSize,fontWeight:e.fontWeight,textAlign:e.align,shape:e.shape as BoardElement['shape'],locked:false}))}));
+  const outfits:Outfit[]=snapshot.boards.map(b=>({id:crypto.randomUUID(),name:b.name,itemIds:snapshot.items.filter(i=>i.parentId===b.id).map(i=>ids.get(i.id)!),budget:null,customLeft:b.rect.x+dx,customTop:b.rect.y+dy,customWidth:b.rect.width,customHeight:b.rect.height,preserveWhenEmpty:true,styleOverrides:{backgroundColor:b.color,borderColor:b.border},presentation:{backgroundImage:b.backgroundImage,layoutPreset:'freeform'},...(snapshot.owner!=='Someone'?{copiedFrom:snapshot.owner}:{}),elements:b.elements.map(e=>({id:crypto.randomUUID(),type:e.type as BoardElement['type'],x:e.rect.x,y:e.rect.y,width:e.rect.width,height:e.rect.height,rotation:e.rotation,zIndex:e.z,content:e.content,imageUrl:e.imageUrl,color:e.color,textFrameFill:e.fill,fontSize:e.fontSize,fontWeight:e.fontWeight,textAlign:e.align,shape:e.shape as BoardElement['shape'],locked:false}))}));
   const sections:CanvasSection[]=snapshot.sections.map(s=>({id:crypto.randomUUID(),title:s.title,x:s.rect.x+dx,y:s.rect.y+dy,width:s.rect.width,height:s.rect.height,style:'outline',boardIds:outfits.filter((_,index)=>contains(s.rect,snapshot.boards[index].rect)).map(b=>b.id),itemIds:snapshot.items.filter(i=>!i.parentId&&contains(s.rect,i.rect)).map(i=>ids.get(i.id)!)}));
   return {...current,items:[...current.items,...items],outfits:[...current.outfits,...outfits],sections:[...(current.sections??[]),...sections],canvasSize:{width:page.width,height:page.height}};
 }
@@ -789,10 +801,30 @@ const positionForBoardItem = (outfit: Outfit, items: Item[], incoming: Item, hei
   return { x: baseX, y: Math.max(...members.map((item) => item.y + itemHeight(item, heights, outfit))) + 60 };
 };
 
-export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) => {
-  const [initialBoards] = useState(() => { const creator = loadBoard(savedTemplates); return { creator, visitor: visitorBoardSnapshot(creator) }; });
+const TemplatePicker = lazy(() => import('./TemplatePicker').then(module => ({ default: module.TemplatePicker })));
+
+// What the account part of Cura plugs into the canvas. Without it the canvas works on its own.
+export type AccountSlots = {
+  boardKey: string;
+  readOnly: boolean;
+  menu: ReactNode;
+  button: ReactNode;
+  notes: ReactNode;
+  // Turned off just before another canvas takes over, so a late save cannot land in the wrong one.
+  session: { open: boolean; flush: () => void };
+  onSaved: (board: Board, edited: boolean) => void;
+  onSignIn: () => void;
+  // Proves who is asking, so the server counts imports for the right account.
+  authHeader: () => Promise<Record<string, string>>;
+  onForgetLink: (id: string) => void;
+};
+
+export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplate[]; account?: AccountSlots }) => {
+  const boardKey = account?.boardKey ?? storageKey;
+  const accountRef = useRef(account); accountRef.current = account;
+  const [initialBoards] = useState(() => { const creator = loadBoard(savedTemplates, boardKey); return { creator, visitor: visitorBoardSnapshot(creator) }; });
   const devToolsEnabled = import.meta.env.VITE_CURA_ROLE_PREVIEW === 'true';
-  const initialRole = devToolsEnabled ? 'visitor' : 'creator';
+  const initialRole = devToolsEnabled || account?.readOnly ? 'visitor' : 'creator';
   const [history, dispatchHistory] = useReducer(changeHistory, initialBoards[initialRole], initialHistory);
   const board = history.board;
   const historyGroup = useRef(0);
@@ -876,6 +908,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
   const [sharedSelectedIds, setSharedSelectedIds] = useState<string[]>([]);
   const [savedCollections, setSavedCollections] = useState<SavedCollectionReference[]>(loadSavedCollectionReferences);
   const [isSavedCollectionsOpen, setIsSavedCollectionsOpen] = useState(false);
+  const [savedLinks, setSavedLinks] = useState(loadSavedLinks);
   const [lastShareLink, setLastShareLink] = useState('');
   const [sharePanelOpen,setSharePanelOpen]=useState(false);
   const shareStripRef=useRef<HTMLDivElement|null>(null);
@@ -888,7 +921,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
     setProcessingLabel(BOARD_FULL_MESSAGE);
     window.setTimeout(() => setProcessingLabel(current => current === BOARD_FULL_MESSAGE ? null : current), 4000);
   };
-  useEffect(()=>{if(new URLSearchParams(location.search).get('copy-share')!=='1')return;let snapshot:PublicShareSnapshot;try{const raw=sessionStorage.getItem(SHARE_COPY_KEY);if(!raw)return;snapshot=sanitizeShareSnapshot(JSON.parse(raw));}catch{return;}sessionStorage.removeItem(SHARE_COPY_KEY);window.history.replaceState(null,'',location.pathname);const next=appendPublicCopy(board,snapshot);if(next){setBoard(next);setProcessingLabel('Editable copy added to your canvas.');}else setProcessingLabel('Could not fit the copy. Your existing canvas was not changed.');},[]);
+  useEffect(()=>{if(new URLSearchParams(location.search).get('copy-share')!=='1')return;let snapshot:PublicShareSnapshot;try{const raw=sessionStorage.getItem(SHARE_COPY_KEY);if(!raw)return;snapshot=sanitizeShareSnapshot(JSON.parse(raw));}catch{return;}sessionStorage.removeItem(SHARE_COPY_KEY);window.history.replaceState(null,'',location.pathname);const next=appendPublicCopy(board,snapshot);if(next){setBoard(next);count('share_copied');setProcessingLabel('Editable copy added to your canvas.');}else setProcessingLabel('Could not fit the copy. Your existing canvas was not changed.');},[]);
   const [alternativeItemId, setAlternativeItemId] = useState<string | null>(null);
   const [matchPicker, setMatchPicker] = useState<MatchPicker | null>(null);
   const [imageIntentPicker, setImageIntentPicker] = useState<ImageIntentPicker | null>(null);
@@ -1276,12 +1309,15 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
   },[lastShareLink]);
 
   const savedBoardRef = useRef(board); savedBoardRef.current=board;
+  const openedBoardRef = useRef<Board | null>(board);
   const [saveStatus,setSaveStatus]=useState('Saved on this device');
   useEffect(() => {
     if (devView !== 'creator') return;
     if(failedBoardRecovery){setSaveStatus('Could not save — saved data needs recovery. Original data preserved.');return;}
     setSaveStatus('Saving…');
-    const save=()=>{try {window.localStorage.setItem(storageKey, JSON.stringify(savedBoardRef.current));setSaveStatus('Saved on this device');} catch {setSaveStatus('Could not save — export or free browser storage');}};
+    const session=accountRef.current?.session;
+    const save=()=>{if(session&&!session.open)return;const edited=savedBoardRef.current!==openedBoardRef.current;if(edited)openedBoardRef.current=null;try {window.localStorage.setItem(boardKey, JSON.stringify(savedBoardRef.current));setSaveStatus('Saved on this device');} catch {setSaveStatus('Could not save — export or free browser storage');}accountRef.current?.onSaved(savedBoardRef.current,edited);};
+    if(session)session.flush=save;
     const timer=window.setTimeout(save,350);
     const flush=()=>{if(document.visibilityState==='hidden')save();};
     document.addEventListener('visibilitychange',flush);window.addEventListener('pagehide',save);
@@ -1564,6 +1600,45 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
     revealSoon(item);
   }, [board.items]);
 
+  // The same product added twice: say so, and let the person decide.
+  const [repeatedItemId, setRepeatedItemId] = useState<string | null>(null);
+
+  // Looks up today's price and shows it beside the saved one. Nothing changes until the person agrees.
+  type PriceCheck = { itemId: string; state: 'looking' | 'found' | 'same' | 'missing' | 'wait'; price?: number; currency?: string; minutes?: number };
+  const [priceCheck, setPriceCheck] = useState<PriceCheck | null>(null);
+  const checkPrice = async (item: Item) => {
+    const url = productLink(item.sourceUrl);
+    if (!url || !hasValidProductPrice(item.price, item.currency)) return;
+    const since = Date.now() - Date.parse(item.priceCheckedAt ?? '');
+    if (since < 60 * 60_000) { setPriceCheck({ itemId: item.id, state: 'wait', minutes: Math.max(1, Math.ceil(60 - since / 60_000)) }); return; }
+    setPriceCheck({ itemId: item.id, state: 'looking' });
+    count('price_check', url);
+    let found: PriceCheck = { itemId: item.id, state: 'missing' };
+    try {
+      const response = await fetch('/api/extract-product', { method: 'POST', signal: AbortSignal.timeout(50_000),
+        headers: { 'Content-Type': 'application/json', ...quietHeader(), ...await accountRef.current?.authHeader() }, body: JSON.stringify({ url }) });
+      const answer: { price?: string; currency?: string; priceEstimated?: boolean; priceStale?: boolean } = response.ok ? await response.json() : {};
+      const price = Number.parseFloat(answer.price ?? ''), currency = (answer.currency ?? '').toUpperCase();
+      if (hasValidProductPrice(price, currency) && price > 0 && !answer.priceEstimated && !answer.priceStale) {
+        found = { itemId: item.id, state: price === item.price && currency === item.currency ? 'same' : 'found', price, currency };
+        setBoardSystem(current => ({ ...current, items: current.items.map(entry => entry.id === item.id ? { ...entry, priceCheckedAt: new Date().toISOString() } : entry) }));
+      }
+    } catch { /* shown as not found */ }
+    setPriceCheck(current => current?.itemId === item.id ? found : current);
+  };
+  const acceptFoundPrice = () => {
+    const found = priceCheck;
+    if (found?.state !== 'found' || found.price === undefined || !found.currency) return;
+    const { price, currency } = found, at = new Date().toISOString();
+    setBoard(current => ({ ...current, items: current.items.map(item => item.id !== found.itemId || item.price === null ? item : {
+      ...item, price, currency, firstPrice: item.firstPrice ?? { price: item.price, currency: item.currency, savedAt: item.createdAt },
+      priceManual: false, priceEstimated: false, priceStale: false, currencyAssumed: false, fxSnapshot: item.currency === currency ? item.fxSnapshot : undefined,
+      lastChecked: at, priceHistory: [...(item.priceHistory ?? []), { checkedAt: at, price }].slice(-24),
+    }) }));
+    setPriceCheck(null);
+    announceCanvasAction('Price updated.');
+  };
+
   const addLink = (rawUrl: string, position: PointerPosition, targetBoardId?: string, initialScale = 1, occupied: Rect[] = board.items.map(itemRect), manual:Partial<Item> = {}): boolean => {
     if (!editingMode || board.locked) return false;
     const normalizedUrl = normaliseProductUrl(rawUrl);
@@ -1575,6 +1650,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
       setSelectedIds([existing.id]);
       revealSoon(existing);
       announceCanvasAction('Product already saved. Selected existing item.');
+      setRepeatedItemId(existing.id);
       return true;
     }
     const destination = board.outfits.find(o => o.id === (targetBoardId ?? activeOutfitId));
@@ -1679,7 +1755,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
       void refreshImportRates();
       const response = await fetch('/api/extract-product', {
         method: 'POST', signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...quietHeader(), ...await accountRef.current?.authHeader() },
         body: JSON.stringify({
           url,
           preferredCurrency: userSettings.preferredCurrency,
@@ -1835,7 +1911,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
     const url = productLink(item.sourceUrl);
     if (!url) return;
     if (userSettings.skipExternalLinkConfirmation) {
-      window.open(url, '_blank', 'noopener,noreferrer');
+      openStore(url);
       return;
     }
     setNeverAskExternalLink(false);
@@ -1944,7 +2020,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
       try {
         const response = await fetch('/api/extract-product', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...quietHeader(), ...await accountRef.current?.authHeader() },
           body: JSON.stringify({ url: match.link }),
           signal: AbortSignal.timeout(15_000),
         });
@@ -2504,6 +2580,22 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
     setCanvasSelection({ itemIds: [], boardIds: [outfit.id], sectionIds: [] });
   };
 
+  const addTemplate = async (templateId: string) => {
+    if (board.locked || !editingMode) return;
+    const { instantiateTemplate, starterTemplates } = await import('./templates');
+    const template = starterTemplates.find(choice => choice.id === templateId);
+    if (!template) return;
+    const { width, height } = template.bounds, center = clientToBoard(window.innerWidth / 2, window.innerHeight / 2);
+    const occupied = [...boardFrames().map(frame => frame.rect), ...board.items.filter(item => !board.outfits.some(outfit => outfit.itemIds.includes(item.id))).map(itemRect)];
+    const space = findBoardSpace({ x: center.x - width / 2, y: center.y - height / 2 }, { width, height }, occupied, pageRect(), MAX_CANVAS_SIZE);
+    if (!space) { showCanvasNotice('No room for this template. Make more space and try again.'); return; }
+    const made = instantiateTemplate(template, space.pos);
+    setBoard(current => ({ ...current, canvasSize: space.canvasSize, items: [...current.items, ...made.items], outfits: [...current.outfits, ...made.outfits], sections: [...(current.sections ?? []), ...made.sections] }));
+    count('template_used', undefined, template.id);
+    clearCanvasSelection(); setActiveOutfitId(null); setTemplatePickerOpen(false);
+    responsiveAutoFitRef.current = true;
+    window.setTimeout(() => overviewCanvas(), 60);
+  };
   const createNewBoard = (anchor?: PointerPosition) => {
     if(board.locked || !editingMode) return;
     const template = boardTemplates[0];
@@ -2522,6 +2614,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
       preserveWhenEmpty: true,
     };
     setBoard((current) => ({ ...current, canvasSize:space.canvasSize, outfits: [...current.outfits, outfit] }));
+    count('board_made');
     if(space.expanded)showCanvasNotice('Canvas expanded to make room for the new board.');
     setActiveOutfitId(null);
     setCanvasSelection({ itemIds: [], boardIds: [outfit.id], sectionIds: [] });
@@ -4085,6 +4178,8 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
         .filter((element) => { const rect = element.getBoundingClientRect(); const style = getComputedStyle(element); return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden'; });
       const topModal = visibleModals.at(-1);
       if (topModal?.classList.contains('cura-share-panel')) setSharePanelOpen(false);
+      else if (topModal?.classList.contains('price-check-modal')) setPriceCheck(null);
+      else if (topModal?.classList.contains('repeated-modal')) setRepeatedItemId(null);
       else if (topModal?.classList.contains('budget-modal')) setBudgetEditorId(null);
       else if (topModal?.classList.contains('sizing-modal')) closeSizingEditor();
       else if (topModal?.classList.contains('settings-modal')) setIsSettingsOpen(false);
@@ -4138,7 +4233,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
 
   const totalSummary = useMemo(() => priceSummary(board.items, userSettings.preferredCurrency, exchangeRates), [board.items, userSettings.preferredCurrency, exchangeRates]);
   const clearEntireBoard = () => {
-    window.localStorage.removeItem(storageKey);
+    window.localStorage.removeItem(boardKey);
     retiredStorageKeys.forEach((key) => window.localStorage.removeItem(key));
     setBoard({ items: [], outfits: [] });
     setSelectedIds([]);
@@ -4303,11 +4398,11 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
         {devView === 'visitor' && <button type="button" className="customize-preview" onClick={customizeDevelopmentSnapshot}>Customize</button>}
         {devView === 'customizing' && <><small>Temporary copy · not saved</small><button type="button" onClick={() => switchDevelopmentView('visitor')}>Reset copy</button></>}
       </div>}
-      {devView === 'visitor' && <div className="visitor-preview-note">Visitor view {board.items.length > 0 && <span>Open a product to shop its link.</span>}{devToolsEnabled && <button type="button" onClick={() => switchDevelopmentView('creator')}>Edit mode</button>}</div>}
+      {devView === 'visitor' && !account?.readOnly && <div className="visitor-preview-note">Visitor view {board.items.length > 0 && <span>Open a product to shop its link.</span>}{devToolsEnabled && <button type="button" onClick={() => switchDevelopmentView('creator')}>Edit mode</button>}</div>}
       {devView === 'visitor' && <nav className="visitor-product-links" aria-label="Shop board products">{board.items.filter((item) => productLink(item.sourceUrl)).map((item) => <a key={item.id} href={productLink(item.sourceUrl)} target="_blank" rel="noreferrer">{item.title} ↗</a>)}</nav>}
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="wordmark"><span>cura</span><i /> shopping canvas</div>
+          <div className={`wordmark ${account ? 'has-canvas-menu' : ''}`}><span>cura</span>{account ? account.menu : <><i /> shopping canvas</>}</div>
           <span className={`editing-mode-indicator ${editingMode ? 'is-editing' : ''}`} role="status">{editingMode ? 'Editing' : 'Viewing'}</span>
           <nav id="cura-workspace-actions" className="topbar-actions" aria-label="Canvas and workspace actions">
             <div className="topbar-workspace-group" aria-label="Workspace actions">
@@ -4316,7 +4411,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
             </div>
             <div className="topbar-collections-group" aria-label="Collection views">
               <button type="button" aria-label={`My Purchases (${boughtItems.length})`} aria-pressed={isClosetOpen} className={`nav-tab topbar-wide-action ${isClosetOpen ? 'is-active' : ''}`} onClick={() => { setTemplatePickerOpen(false); setIsSavedCollectionsOpen(false); setIsClosetOpen((current) => !current); }}><span className="nav-full-label">My Purchases</span><span className="nav-compact-label">Purchases</span><span className="nav-count">({boughtItems.length})</span></button>
-              <button type="button" aria-label={`Saved Collections (${savedCollections.length})`} aria-pressed={isSavedCollectionsOpen} className={`nav-tab topbar-wide-action ${isSavedCollectionsOpen ? 'is-active' : ''}`} onClick={() => { setTemplatePickerOpen(false); setIsClosetOpen(false); setIsSavedCollectionsOpen((current) => !current); }}><span className="nav-full-label">Saved Collections</span><span className="nav-compact-label">Saved</span><span className="nav-count">({savedCollections.length})</span></button>
+              <button type="button" aria-label={`Saved Collections (${savedCollections.length + savedLinks.length})`} aria-pressed={isSavedCollectionsOpen} className={`nav-tab topbar-wide-action ${isSavedCollectionsOpen ? 'is-active' : ''}`} onClick={() => { setTemplatePickerOpen(false); setIsClosetOpen(false); setIsSavedCollectionsOpen((current) => !current); }}><span className="nav-full-label">Saved Collections</span><span className="nav-compact-label">Saved</span><span className="nav-count">({savedCollections.length + savedLinks.length})</span></button>
             </div>
           </nav>
           <div className="board-total" aria-label={`Total ${totalSummary.value}, ${totalSummary.missing} item${totalSummary.missing === 1 ? '' : 's'} missing price`}>
@@ -4325,6 +4420,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
             {totalSummary.missing > 0 && <small title="Some products do not have a verified price yet">{totalSummary.missing} {totalSummary.missing === 1 ? 'item' : 'items'} missing price</small>}
           </div>
           {editingMode&&<button type="button" className="nav-tab canvas-view-lock" aria-pressed={Boolean(board.locked)} onClick={()=>setBoard(c=>({...c,locked:!c.locked}))}>{board.locked?'Unlock canvas':'Lock canvas'}</button>}
+          {account?.button}
           <button type="button" className="settings-icon-button" aria-label="Settings" title="Settings" onClick={() => setIsSettingsOpen(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M12 8.25a3.75 3.75 0 1 0 0 7.5 3.75 3.75 0 0 0 0-7.5Z" />
@@ -4333,22 +4429,64 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
           </button>
         </div>
       </header>
+      {account?.notes}
 
-      {sharePanelOpen&&<SharePanel title={board.outfits[0]?.name||'My Cura collection'} boards={board.outfits} items={board.items.filter(i=>!i.placeholder)} build={p=>publicSnapshot(board,p,layoutHeights,userSettings.preferredCurrency,userSettings.convertItemPrices,exchangeRates)} onClose={()=>setSharePanelOpen(false)}/>}
+      {sharePanelOpen&&<SharePanel authHeader={account?.authHeader} title={board.outfits[0]?.name||'My Cura collection'} boards={board.outfits} items={board.items.filter(i=>!i.placeholder)} build={p=>publicSnapshot(board,p,layoutHeights,userSettings.preferredCurrency,userSettings.convertItemPrices,exchangeRates)} onClose={()=>setSharePanelOpen(false)}/>}
       {lastShareLink && <div ref={shareStripRef} className="share-link-toast" role="group" aria-label="Share preview"><label htmlFor="share-preview-url">Local preview link (this browser only)</label><input id="share-preview-url" type="url" autoComplete="off" readOnly value={lastShareLink} onFocus={(event) => event.currentTarget.select()} /><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(lastShareLink);announceCanvasAction('Preview link copied.');}catch{document.getElementById('share-preview-url')?.focus();announceCanvasAction('Select and copy the preview link manually.');}}}>Copy link</button><button type="button" autoFocus onClick={closeShareToast}>Done</button></div>}
+
+      {TEMPLATES_ON && templatePickerOpen && <Suspense fallback={null}><TemplatePicker onClose={() => setTemplatePickerOpen(false)} onUse={id => void addTemplate(id)} /></Suspense>}
+      {repeatedItemId && (() => {
+        const item = board.items.find(entry => entry.id === repeatedItemId);
+        if (!item) return null;
+        const home = board.outfits.find(outfit => outfit.itemIds.includes(item.id));
+        return <div className="modal-backdrop" role="presentation" onPointerDown={event => { if (event.target === event.currentTarget) setRepeatedItemId(null); }}>
+          <section className="add-modal repeated-modal" role="dialog" aria-modal="true" aria-labelledby="repeated-title">
+            <div className="modal-heading"><div><span className="eyebrow">ALREADY SAVED</span><h2 id="repeated-title">You have this one</h2></div><button type="button" onClick={() => setRepeatedItemId(null)} aria-label="Close">×</button></div>
+            <p className="modal-note">“{cardProductTitle(item)}” is already {home ? `in ${home.name}` : 'on your canvas'}. If you add it again, both count in your totals.</p>
+            <div className="delete-confirmation-actions"><button type="button" onClick={() => setRepeatedItemId(null)}>Keep one</button><button type="button" className="submit-button" onClick={() => { setRepeatedItemId(null); duplicateItem(item); }}>Add it again</button></div>
+          </section>
+        </div>;
+      })()}
+      {priceCheck && (() => {
+        const item = board.items.find(entry => entry.id === priceCheck.itemId);
+        if (!item || item.price === null) return null;
+        const { state } = priceCheck, saved = item.price;
+        const change = state === 'found' && priceCheck.currency === item.currency && priceCheck.price !== undefined ? Math.round((priceCheck.price - saved) * 100) / 100 : 0;
+        const heading = state === 'looking' ? 'Looking…' : state === 'same' ? 'Same price' : state === 'wait' ? 'Checked not long ago' : state === 'missing' ? 'No price found' : change < 0 ? 'The price went down' : change > 0 ? 'The price went up' : 'The price changed';
+        const note = state === 'looking' ? 'Asking the store. This can take a few seconds.'
+          : state === 'missing' ? 'The store did not give a clear price. Your saved price is unchanged.'
+          : state === 'wait' ? `You can check this one again in ${priceCheck.minutes} minute${priceCheck.minutes === 1 ? '' : 's'}.`
+          : state === 'same' ? 'Nothing to change.'
+          : change ? `${itemMoney(Math.abs(change), item.currency)} ${change < 0 ? 'less' : 'more'} than on your canvas. Check that the colour and size match.`
+          : 'The store answered in another currency. Check that it is the right store page.';
+        return <div className="modal-backdrop" role="presentation" onPointerDown={event => { if (event.target === event.currentTarget) setPriceCheck(null); }}>
+          <section className="add-modal price-check-modal" role="dialog" aria-modal="true" aria-labelledby="price-check-title">
+            <div className="modal-heading"><div><span className="eyebrow">CHECK PRICE</span><h2 id="price-check-title">{heading}</h2></div><button type="button" onClick={() => setPriceCheck(null)} aria-label="Close">×</button></div>
+            <p className="modal-note">{cardProductTitle(item)}</p>
+            <dl className="price-compare">
+              {item.firstPrice && <div><dt>First saved</dt><dd>{itemMoney(item.firstPrice.price, item.firstPrice.currency)}</dd></div>}
+              <div><dt>On your canvas</dt><dd>{itemMoney(saved, item.currency)}</dd></div>
+              {(state === 'found' || state === 'same') && <div className="is-new"><dt>Store today</dt><dd>{itemMoney(priceCheck.price!, priceCheck.currency!)}</dd></div>}
+            </dl>
+            <p className="modal-note" role="status">{note}</p>
+            <div className="delete-confirmation-actions"><button type="button" onClick={() => setPriceCheck(null)}>{state === 'found' ? 'Keep my price' : 'Close'}</button>{state === 'found' && <button type="button" className="submit-button" onClick={acceptFoundPrice}>Use the new price</button>}</div>
+          </section>
+        </div>;
+      })()}
 
       {quotaPrompt && <div className="modal-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setQuotaPrompt(null); }}>
         <section className="add-modal" role="dialog" aria-modal="true" aria-labelledby="quota-title" onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-heading"><div><span className="eyebrow">AUTOMATIC IMPORTS</span><h2 id="quota-title">{quotaPrompt.reason === 'signup-required' ? 'You’ve used your 10 guest imports' : 'Monthly automatic imports used'}</h2></div><button type="button" onClick={() => setQuotaPrompt(null)} aria-label="Close">×</button></div>
-          <p className="modal-note">{quotaPrompt.reason === 'signup-required' ? 'Accounts aren’t ready yet. Your link is saved, and you can keep going in this browser.' : "You've used your 30 automatic imports for this month."}</p>
-          {quotaPrompt.reason === 'signup-required' && <button className="submit-button" type="button" onClick={continueWithFreeAccount}>Keep going</button>}
+          <p className="modal-note">{quotaPrompt.reason === 'signup-required' ? 'Sign up free for 30 a month. You can still add products by hand without an account.' : "You've used your 30 automatic imports for this month."}</p>
+          {quotaPrompt.reason === 'signup-required' && <button className="submit-button" type="button" onClick={() => { setQuotaPrompt(null); if (account) account.onSignIn(); else continueWithFreeAccount(); }}>{account ? 'Sign in or sign up' : 'Keep going'}</button>}
         </section>
       </div>}
 
       {isSavedCollectionsOpen && <div className="saved-collections-panel" role="dialog" aria-modal="true" aria-labelledby="saved-collections-title" tabIndex={-1}>
         <div><strong id="saved-collections-title">Saved collections</strong><button type="button" onClick={() => setIsSavedCollectionsOpen(false)} aria-label="Close saved collections">×</button></div>
         {savedCollections.map((reference) => <button type="button" key={reference.sharedCollectionId} onClick={() => openSavedCollection(reference)}><strong>{reference.title}</strong><small>Original collection · saved {new Date(reference.savedAt).toLocaleDateString()}</small></button>)}
-        {!savedCollections.length && <p>Collections you save will remain available on this device.</p>}
+        {savedLinks.map(link => <div className="saved-link" key={link.id}><a href={`/?share=${link.id}`}><strong>{link.title}</strong><small>{link.owner && link.owner !== 'Someone' ? `Shared by ${link.owner} · ` : ''}saved {new Date(link.savedAt).toLocaleDateString()}</small></a><button type="button" aria-label={`Remove ${link.title}`} onClick={() => { if (account) account.onForgetLink(link.id); else removeSavedLink(link.id); setSavedLinks(links => links.filter(entry => entry.id !== link.id)); }}>Remove</button></div>)}
+        {!savedCollections.length && !savedLinks.length && <p>Open a board someone shared and press Save link. It then waits for you here.</p>}
       </div>}
 
       {sharedCollection && <div className="modal-backdrop shared-collection-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) { setSharedCollection(null); setSharedSelectedIds([]); } }}>
@@ -4675,7 +4813,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
                 if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea')) return;
                 if (itemMovedRef.current) { itemMovedRef.current = false; return; }
                 const url = productLink(item.sourceUrl);
-                if (!editingMode) { if (url && !item.placeholder && event.detail <= 1) window.open(url, '_blank', 'noopener,noreferrer'); return; }
+                if (!editingMode) { if (url && !item.placeholder && event.detail <= 1) openStore(url); return; }
                 if (multiSelectMode) {
                   if (lastItemPointerTypeRef.current === 'touch' && !(containingOutfit?.presentation?.visualTemplate && item.placeholder)) toggleProductSelection(item);
                   return;
@@ -4684,7 +4822,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
                 const now = Date.now(), previous = productTapRef.current;
                 const doubleTap = previous?.id === item.id && now - previous.at < 320;
                 productTapRef.current = doubleTap ? null : { id: item.id, at: now };
-                if (doubleTap && url && !item.placeholder) { setItemMenu(null); window.open(url, '_blank', 'noopener,noreferrer'); return; }
+                if (doubleTap && url && !item.placeholder) { setItemMenu(null); openStore(url); return; }
                 if (item.placeholder) { openPlaceholder(item); return; }
                 setSelectedIds((current) => current.includes(item.id) ? current : [item.id]); setItemMenu(null);
               }}
@@ -4692,7 +4830,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
               tabIndex={canvasObjectTabStop === `item:${item.id}` ? 0 : -1}
               onKeyDown={(event) => {
                 if (shouldIgnoreCanvasKey(event) || event.target !== event.currentTarget) return;
-                if (!editingMode) { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); const url = productLink(item.sourceUrl); if (shouldOpenProductLink(editingMode, 'enter', Boolean(url) && !item.placeholder)) window.open(url, '_blank', 'noopener,noreferrer'); } return; }
+                if (!editingMode) { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); const url = productLink(item.sourceUrl); if (shouldOpenProductLink(editingMode, 'enter', Boolean(url) && !item.placeholder)) openStore(url); } return; }
                 if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
                   event.preventDefault(); event.stopPropagation(); setContextInput('pointer');
                   const r=event.currentTarget.getBoundingClientRect(); showItemMenu(event.currentTarget,r.left+12,r.top+12); return;
@@ -4747,7 +4885,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
                 {showPrices && presentation.showPrice && <strong className="product-price" style={{ color: presentation.textColor || undefined }}>{itemPriceLabel(item, userSettings.preferredCurrency, userSettings.convertItemPrices, exchangeRates)}</strong>}
                 {item.priceStale && <small className="resolution-status">Price may be out of date</small>}
                 {item.isLoading && <small className="resolution-status" role="status">Finding product details…</small>}
-                {editingMode && selectedIds.includes(item.id) && !item.isLoading && (!item.imageUrl || !hasValidProductPrice(item.price,item.currency)) && item.importStatus && item.importStatus !== 'complete' && <small className="resolution-status">{item.importStatus === 'blocked_site' ? 'This site can’t be added to Cura.' : item.importStatus === 'rate_limited' ? 'Too many imports right now. Try again soon.' : 'Couldn’t get everything from this store. Retry, or add it yourself.'}</small>}
+                {editingMode && selectedIds.includes(item.id) && !item.isLoading && (!item.imageUrl || !hasValidProductPrice(item.price,item.currency)) && item.importStatus && item.importStatus !== 'complete' && <small className="resolution-status">{item.importStatus === 'blocked_site' ? 'This site can’t be added to Cura.' : item.importStatus === 'limit_reached' ? (accountRef.current?.boardKey === storageKey ? 'You’ve reached today’s limit for this store. Sign in for more, or add it yourself.' : 'You’ve reached this month’s limit for this store. You can add it yourself.') : item.importStatus === 'rate_limited' ? 'Too many imports right now. Try again soon.' : 'Couldn’t get everything from this store. Retry, or add it yourself.'}</small>}
                 {presentation.showBrand && item.brand && <small className="product-brand" style={{ color: presentation.textColor || undefined }}>{item.brand}</small>}
                 {presentation.showAvailability && (item.color || availability) && <small className="product-availability" style={{ color: presentation.textColor || undefined }}>{[item.color, availability].filter(Boolean).join(' · ')}</small>}
                 {containingOutfit?.presentation?.templateId === 'reveal' && <div className="reveal-details">
@@ -4831,6 +4969,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
           <details className="canvas-more"><summary>More</summary><div className="canvas-more-menu" onClick={e=>{if(e.target instanceof Element&&e.target.closest('button'))e.currentTarget.parentElement?.removeAttribute('open');}}>
           <button className="compact-zoom-reset" type="button" onClick={()=>setZoomLevel(1)}>Reset zoom ({Math.round(viewport.zoom*100)}%)</button>
           {editingMode && <><button type="button" className={multiSelectMode ? 'is-active' : ''} onClick={() => { setCanvasMode('select'); setMultiSelectMode(!multiSelectMode); }} aria-pressed={multiSelectMode}>{multiSelectMode ? 'Done selecting' : 'Select multiple'}</button>{multiSelectMode && <button type="button" onClick={()=>setSelectedIds(board.items.map((item) => item.id))}>Select all</button>}</>}
+          {TEMPLATES_ON && editingMode && !board.locked && <button type="button" onClick={() => setTemplatePickerOpen(true)}>Start from a template</button>}
           <button type="button" onClick={overviewCanvas} aria-label="View all boards">Overview</button>
           {(selectedIds.length>0||selectedBoardIds.length>0) && <button type="button" onClick={zoomToSelection} aria-label="Zoom to selection">Zoom to selection</button>}
           {editingMode && <><button type="button" onClick={()=>{dispatchHistory({type:"undo"});clearCanvasSelection();}} disabled={!history.past.length}>Undo</button><button type="button" onClick={()=>{dispatchHistory({type:"redo"});clearCanvasSelection();}} disabled={!history.future.length}>Redo</button><button type="button" onClick={expandCanvasPage} disabled={Boolean(board.locked) || (board.canvasSize?.width ?? DEFAULT_CANVAS_SIZE.width) >= MAX_CANVAS_SIZE.width && (board.canvasSize?.height ?? DEFAULT_CANVAS_SIZE.height) >= MAX_CANVAS_SIZE.height} title="Add more room to this page">Expand page</button></>}
@@ -4980,8 +5119,8 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
             <label className="switch-row"><input type="checkbox" checked={!userSettings.skipBoardDeleteConfirmation} onChange={(event) => setUserSettings((settings) => ({ ...settings, skipBoardDeleteConfirmation: !event.target.checked }))} /> Confirm before removing a board and its items</label>
             <label className="switch-row"><input type="checkbox" checked={!userSettings.skipExternalLinkConfirmation} onChange={(event) => setUserSettings((settings) => ({ ...settings, skipExternalLinkConfirmation: !event.target.checked }))} /> Confirm before opening external product websites</label>
 
-            <p className="modal-note"><a href="/privacy.html" target="_blank" rel="noreferrer">Privacy: what Cura stores</a> · <a href="/terms.html" target="_blank" rel="noreferrer">Terms of use</a></p>
-            <button className="clear-board-button" type="button" onClick={() => downloadBoardsCopy(storageKey)}>Download a copy of my boards</button>
+            <p className="modal-note"><a href="/privacy.html" target="_blank" rel="noreferrer">Privacy: what Cura stores</a> · <a href="/terms.html" target="_blank" rel="noreferrer">Terms of use</a> · <a href="/help.html" target="_blank" rel="noreferrer">Help</a></p>
+            <button className="clear-board-button" type="button" onClick={() => downloadBoardsCopy(boardKey)}>Download a copy of my boards</button>
             <button className="submit-button" type="submit">Save settings</button>
             <button className="clear-board-button" type="button" onClick={confirmClearBoard ? clearEntireBoard : () => setConfirmClearBoard(true)}>
               {confirmClearBoard ? 'Confirm: delete all items and boards' : 'Clear all items and boards'}
@@ -5266,6 +5405,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
           <div className="context-primary">{!protectedItem&&<button onClick={() => { updateItem(item.id, { locked: true }); setItemMenu(null); }}>Lock</button>}<button disabled={protectedItem} onClick={()=>{setSelectedIds([item.id]);setInspectorTab('details');setItemDetailsOpenId(item.id);setItemMenu(null);}}>Edit</button></div>
           {!board.locked && !currentBoard?.locked && availableBoards.length > 0 && <label className="board-select"><select aria-label="Move to board" defaultValue="" onChange={(event) => { if (event.target.value) { addToBoard(item.id, event.target.value); setItemMenu(null); } }}><option value="" disabled>{isInBoard?'Move to board':'Add to board'}</option>{availableBoards.map((outfit) => <option key={outfit.id} value={outfit.id}>{outfit.name}</option>)}</select></label>}
           {!protectedItem && !hasValidProductPrice(item.price, item.currency) && !item.isLoading && <button onClick={() => openProductPriceEditor(item.id)}>Add price</button>}
+          {!protectedItem && productLink(item.sourceUrl) && hasValidProductPrice(item.price, item.currency) && !item.isLoading && <button onClick={() => { setItemMenu(null); void checkPrice(item); }}>Check price now</button>}
           {!protectedItem && isInBoard && <button onClick={() => {removeFromCurrentBoard(item.id);setItemMenu(null);}}>Remove from board</button>}
           <details className="menu-advanced compact-item-actions"><summary>More actions</summary><div>
           <button disabled={Boolean(board.locked||currentBoard?.locked)} onClick={createBoardFromSelection}>Make board</button>
@@ -5299,6 +5439,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
         }));
         return <div className="board-menu" role="group" aria-label="Board actions" style={floatingPosition(boardMenu.x, boardMenu.y, 200, 310)}>
           {contextSheetGrip()}<span>{validSelectedBoardIds.length>1?`${validSelectedBoardIds.length} boards selected`:outfit.name}</span>
+          {validSelectedBoardIds.length<2 && outfit.copiedFrom && <small className="copied-from">Copied from {outfit.copiedFrom}</small>}
           {board.locked?<button onClick={()=>setBoard(c=>({...c,locked:false}))}>Unlock canvas</button>:outfit.locked?<button onClick={()=>{updateOutfit(outfit.id,{locked:false});setBoardMenu(null);}}>Unlock board</button>:null}
           {validSelectedBoardIds.length>1 && <button className="menu-danger" onClick={()=>{setBoardMenu(null);requestDeleteSelectedBoardsAndContents();}}>Delete selected boards</button>}
           <details className="menu-advanced board-edit-menu"><summary>Edit</summary><div>
@@ -5381,7 +5522,7 @@ export const App = ({ savedTemplates }: { savedTemplates: CanvasTemplate[] }) =>
             <label className="switch-row"><input type="checkbox" checked={neverAskExternalLink} onChange={(event) => setNeverAskExternalLink(event.target.checked)} /> Don’t ask again for any item</label>
             <div className="delete-confirmation-actions"><button type="button" onClick={() => setExternalLinkItemId(null)}>Cancel</button><button type="button" className="submit-button" onClick={() => {
               if (neverAskExternalLink) setUserSettings((settings) => ({ ...settings, skipExternalLinkConfirmation: true }));
-              setExternalLinkItemId(null); window.open(url, '_blank', 'noopener,noreferrer');
+              setExternalLinkItemId(null); openStore(url);
             }}>Open website</button></div>
           </section>
         </div>;

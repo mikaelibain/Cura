@@ -16,7 +16,7 @@ const apiError = (error, status, headers = {}) => Response.json({ error }, { sta
 const switchedOn = value => /^(?:1|true|yes|on)$/i.test(String(value ?? '').trim());
 
 // Requests allowed per visitor in one minute.
-const PER_MINUTE = { import: 20, image: 240, share: 6, read: 120, relay: 60, search: 10 };
+const PER_MINUTE = { count: 60, takedown: 10, admin: 60, import: 20, image: 240, share: 6, read: 120, relay: 60, search: 10 };
 const LIMIT_BINDINGS = { import: 'IMPORT_LIMITER', image: 'IMAGE_LIMITER', share: 'SHARE_LIMITER', read: 'READ_LIMITER', search: 'SEARCH_LIMITER' };
 const recentCalls = new Map();
 function countLocally(kind, visitor, now = Date.now()) {
@@ -76,6 +76,222 @@ async function siteBlocked(hostname, env) {
     siteVerdicts.set(host, { blocked, until: Date.now() + 60 * 60_000 });
     return blocked;
   } catch { return false; } // if the filter cannot be reached, the built-in list still applies
+}
+
+// Scam and virus sites, checked with Google Web Risk. Off until GOOGLE_WEB_RISK_API_KEY is set.
+const riskVerdicts = new Map();
+async function dangerousLink(href, env) {
+  if (!env.GOOGLE_WEB_RISK_API_KEY) return false;
+  const uri = href.split('#')[0];
+  const known = riskVerdicts.get(uri);
+  if (known && known.until > Date.now()) return known.danger;
+  try {
+    const response = await fetch('https://webrisk.googleapis.com/v1/uris:search?threatTypes=MALWARE&threatTypes=SOCIAL_ENGINEERING&threatTypes=UNWANTED_SOFTWARE&uri=' + encodeURIComponent(uri), {
+      headers: { 'X-Goog-Api-Key': env.GOOGLE_WEB_RISK_API_KEY }, redirect: 'error', signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) { console.error('Cura link check failed', { status: response.status }); return false; }
+    const danger = Boolean((await response.json())?.threat?.threatTypes?.length);
+    if (riskVerdicts.size > 2000) riskVerdicts.clear();
+    riskVerdicts.set(uri, { danger, until: Date.now() + 30 * 60_000 });
+    return danger;
+  } catch { return false; } // The other filters still apply when Google cannot be reached.
+}
+async function anyDangerousLink(links, env) {
+  if (!env.GOOGLE_WEB_RISK_API_KEY) return false;
+  const waiting = [...new Set(links)].slice(0, 500);
+  while (waiting.length) if ((await Promise.all(waiting.splice(0, 6).map(link => dangerousLink(link, env)))).some(Boolean)) return true;
+  return false;
+}
+
+// --- Paid lookups: 30 a month for an account (counted by the database), 15 a day for a visitor without one ---
+const SUPABASE_URL = 'https://zxflvnrubwsgkpdvbivk.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_F2nzSGYEpLj-m1P0bAANyg_gJLQloBU'; // public, the same one as in the website
+const VISITOR_PAID_PER_DAY = 15;
+const today = () => new Date().toISOString().slice(0, 10);
+async function visitorCode(visitor, env) {
+  // The address itself is never stored: only a code that changes daily and cannot be reversed without the server's key.
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('visitor ' + (env.FIRECRAWL_API_KEY || env.FIRECRAWL_RELAY_TOKEN || 'cura')), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const signed = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(today() + ' ' + visitor));
+  return Array.from(new Uint8Array(signed).slice(0, 16), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+// "yes", "no" (allowance used up) or "unknown" (it could not be checked, so nothing is spent).
+// The most Cura will spend in one day, whoever is asking. Change it with PAID_LOOKUPS_PER_DAY.
+async function underDailyCeiling(env) {
+  if (!env.BUCKET) return true;
+  try {
+    const key = 'paid-total/' + today(), used = Number(await (await env.BUCKET.get(key))?.text()) || 0;
+    if (used >= (Number(env.PAID_LOOKUPS_PER_DAY) || 300)) return false;
+    await env.BUCKET.put(key, String(used + 1));
+  } catch { /* storage was busy: the limits for each person still apply */ }
+  return true;
+}
+async function mayPay(request, env) {
+  const allowed = await hasAllowance(request, env);
+  return allowed === 'yes' && !await underDailyCeiling(env) ? 'unknown' : allowed;
+}
+async function hasAllowance(request, env) {
+  const token = request.headers.get('authorization')?.match(/^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/)?.[1];
+  if (token) {
+    try {
+      const response = await fetch((env.SUPABASE_URL || SUPABASE_URL) + '/rest/v1/rpc/take_import', {
+        method: 'POST', headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY || SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: '{}', redirect: 'error', signal: AbortSignal.timeout(4000),
+      });
+      if (response.ok) return (await response.json()) >= 0 ? 'yes' : 'no';
+      if (response.status >= 500 || response.status === 429) return 'unknown';
+      // An expired or made-up sign-in counts as a visitor.
+    } catch { return 'unknown'; }
+  }
+  const visitor = visitorKey(request.headers.get('cf-connecting-ip') || 'unknown');
+  if (visitor === 'unknown' || !env.BUCKET) return 'yes'; // on your own computer
+  try {
+    const key = `guest-imports/${today()}/${await visitorCode(visitor, env)}`;
+    const used = Number(await (await env.BUCKET.get(key))?.text()) || 0;
+    if (used >= VISITOR_PAID_PER_DAY) return 'no';
+    await env.BUCKET.put(key, String(used + 1));
+    return 'yes';
+  } catch { return 'unknown'; }
+}
+
+// --- Who is asking: checked with the sign-in service, never taken from the request itself ---
+const bearer = request => request.headers.get('authorization')?.match(/^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/)?.[1] ?? '';
+const askSupabase = (env, path, token, body) => fetch((env.SUPABASE_URL || SUPABASE_URL) + path, {
+  method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(4000),
+  headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY || SUPABASE_KEY, ...(token ? { Authorization: 'Bearer ' + token } : {}), 'Content-Type': 'application/json' },
+  ...(body ? { body: JSON.stringify(body) } : {}),
+});
+async function accountOf(request, env) {
+  const token = bearer(request);
+  if (!token) return '';
+  try {
+    const response = await askSupabase(env, '/auth/v1/user', token);
+    const id = response.ok ? (await response.json())?.id : '';
+    return /^[a-f\d-]{36}$/i.test(id) ? id : '';
+  } catch { return ''; }
+}
+async function isPaused(request, env) {
+  if (!bearer(request)) return false;
+  try { const response = await askSupabase(env, '/rest/v1/rpc/is_suspended', bearer(request), {}); return response.ok && await response.json() === true; } catch { return false; }
+}
+async function isOwnerOfCura(request, env) {
+  const token = bearer(request);
+  if (!token) return false;
+  try { const response = await askSupabase(env, '/rest/v1/rpc/is_admin', token, {}); return response.ok && await response.json() === true; } catch { return false; }
+}
+
+// --- Totals: how many, never who. Off until COUNTS_KEY is set ---
+const PAGE_COUNTS = new Set(['board_made', 'template_used', 'store_click', 'price_check', 'share_copied', 'sign_in', 'guest_locked', 'save_failed', 'crash']);
+const storeName = value => { const name = String(value ?? '').toLowerCase().replace(/^www\./, ''); return /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(name) && name.length <= 80 ? name : ''; };
+function tally(request, env, ctx, name, detail = '') {
+  if (!env.COUNTS_KEY || request.headers.get('x-cura-quiet')) return;
+  const sent = askSupabase(env, '/rest/v1/rpc/add_count', '', { server_key: env.COUNTS_KEY, count_name: name, count_detail: detail }).catch(() => {});
+  ctx?.waitUntil?.(sent);
+}
+async function countFromPage(request, env, ctx) {
+  const { bytes, truncated } = await readUpTo(request, 500);
+  let sent = null;
+  try { if (!truncated) sent = JSON.parse(new TextDecoder().decode(bytes)); } catch { /* ignored */ }
+  if (PAGE_COUNTS.has(sent?.name)) tally(request, env, ctx, sent.name, sent.name === 'store_click' || sent.name === 'price_check' ? storeName(sent.detail) : ['crash', 'template_used'].includes(sent.name) && /^[a-z0-9-]{3,40}$/.test(sent.detail) ? sent.detail : '');
+  return new Response(null, { status: 204, headers: API_HEADERS });
+}
+
+// --- Taking a reported board down: a private link in the alert email, or the admin page ---
+async function takedownCode(id, env) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('takedown ' + env.RESEND_API_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(id))), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+const sameText = (a, b) => { if (a.length !== b.length) return false; let different = 0; for (let i = 0; i < a.length; i += 1) different |= a.charCodeAt(i) ^ b.charCodeAt(i); return different === 0; };
+const smallPage = (title, body, status = 200) => new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>body{margin:0;background:#f6f3ed;color:#2a302b;font:17px/1.6 system-ui}main{max-width:480px;margin:0 auto;padding:48px 20px}button{min-height:48px;padding:0 24px;border:1px solid #8f4640;border-radius:24px;background:#8f4640;color:#fff;font:600 16px system-ui;margin:0 8px 8px 0}button.keep{background:#fff;color:#2a302b;border-color:#bcb1a2}a{color:#3b5540}</style><main><h1>${title}</h1>${body}</main></html>`,
+  { status, headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE, 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' } });
+async function takedownPage(request, env) {
+  const url = new URL(request.url), id = url.searchParams.get('id') ?? '', code = url.searchParams.get('code') ?? '';
+  if (!env.RESEND_API_KEY || !env.BUCKET || !/^[a-f\d-]{36}$/i.test(id) || !sameText(code, await takedownCode(id, env))) return smallPage('This link does not work', '<p>It may be incomplete. Open it again from the email.</p>', 404);
+  // Opening the link only shows this page, because email apps open links by themselves. The button does the work.
+  if (request.method === 'GET') return smallPage('Reported board', `<p><a href="/?share=${id}" target="_blank" rel="noopener noreferrer">Look at the board</a></p><form method="post"><button name="do" value="remove">Take it down</button><button class="keep" name="do" value="keep">Keep it, clear the report</button></form>`);
+  if (request.method !== 'POST' || fromAnotherSite(request)) return smallPage('Not allowed', '', 405);
+  const { bytes } = await readUpTo(request, 200);
+  if (new URLSearchParams(new TextDecoder().decode(bytes)).get('do') === 'remove') { await removeShare(env.BUCKET, id); return smallPage('Taken down', '<p>The link has stopped working for everyone.</p>'); }
+  await env.BUCKET.delete(`reports/${id}`);
+  return smallPage('Kept', '<p>The board stays up and the report is cleared.</p>');
+}
+
+async function adminApi(request, env) {
+  if (!await isOwnerOfCura(request, env)) return apiError('API route not found.', 404);
+  if (request.method === 'GET') {
+    const found = env.BUCKET ? (await env.BUCKET.list({ prefix: 'reports/', limit: 50 })).objects : [];
+    const reports = await Promise.all(found.map(async entry => {
+      const id = entry.key.slice(8), share = await env.BUCKET.get('shares/' + id);
+      if (!share) { await env.BUCKET.delete(entry.key); return null; }
+      const note = JSON.parse(await (await env.BUCKET.get(entry.key))?.text() ?? '{}');
+      return { id, reportedAt: note.reportedAt ?? '', title: String(JSON.parse(await share.text()).title ?? '').slice(0, 120) };
+    }));
+    return Response.json({
+      reports: reports.filter(Boolean),
+      switches: Object.fromEntries(['IMPORTS_OFF', 'PAID_IMPORTS_OFF', 'IMAGES_OFF', 'SHARING_OFF', 'SEARCH_OFF'].map(name => [name, switchedOn(env[name])])),
+      // Only whether each one is set. The values never leave the server.
+      keys: Object.fromEntries(['FIRECRAWL_API_KEY', 'BRAVE_SEARCH_API_KEY', 'GOOGLE_WEB_RISK_API_KEY', 'RESEND_API_KEY', 'ALERT_EMAIL', 'COUNTS_KEY'].map(name => [name, Boolean(env[name])])),
+    }, { headers: API_HEADERS });
+  }
+  if (request.method !== 'POST' || fromAnotherSite(request)) return apiError('Not allowed.', 405);
+  const { bytes } = await readUpTo(request, 500);
+  const asked = JSON.parse(new TextDecoder().decode(bytes));
+  if (!/^[a-f\d-]{36}$/i.test(asked?.id ?? '') || !['remove', 'keep', 'pause', 'unpause'].includes(asked.action)) return apiError('Unknown request.', 400);
+  if (asked.action === 'pause' || asked.action === 'unpause') {
+    const answer = await askSupabase(env, '/rest/v1/rpc/admin_suspend', bearer(request), { who: asked.id, pause: asked.action === 'pause', reason: String(asked.reason ?? '').slice(0, 200) });
+    if (!answer.ok) return apiError('That account could not be changed.', 400);
+    // A paused account's shared boards come down with it.
+    if (asked.action === 'pause' && env.BUCKET) for (const entry of (await env.BUCKET.list({ prefix: `owners/${asked.id}/`, limit: 250 })).objects) await removeShare(env.BUCKET, entry.key.split('/')[2]);
+    return Response.json({ done: true }, { headers: API_HEADERS });
+  }
+  if (asked.action === 'remove') await removeShare(env.BUCKET, asked.id); else await env.BUCKET.delete('reports/' + asked.id);
+  await askSupabase(env, '/rest/v1/rpc/admin_note', bearer(request), { action: asked.action === 'remove' ? 'Took down a board' : 'Cleared a report', target: asked.id }).catch(() => {});
+  return Response.json({ done: true }, { headers: API_HEADERS });
+}
+
+// --- Report alerts by email. Off until RESEND_API_KEY and ALERT_EMAIL are set ---
+const ALERTS_PER_DAY = 10; // Resend's free 100 emails a day are also needed for sign-in links.
+async function alertReport(id, request, env) {
+  if (!env.RESEND_API_KEY || !env.ALERT_EMAIL) return;
+  try {
+    const key = `alerts/${today()}`, sent = Number(await (await env.BUCKET.get(key))?.text()) || 0;
+    if (sent >= ALERTS_PER_DAY) return;
+    await env.BUCKET.put(key, String(sent + 1));
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(6000),
+      headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: env.ALERT_FROM || 'Cura <onboarding@resend.dev>', to: [env.ALERT_EMAIL], subject: 'A shared Cura board was reported',
+        text: `Someone reported this shared board:\n${new URL(request.url).origin}/?share=${id}\n\nTake it down, or keep it:\n${new URL(request.url).origin}/takedown?id=${id}&code=${await takedownCode(id, env)}\n\nDo not forward this email: anyone with that link can take the board down.\n` + (sent + 1 === ALERTS_PER_DAY ? '\nThis is the last alert today. More reports may be waiting in the reports folder.\n' : ''),
+      }),
+    });
+    if (!response.ok) console.error('Cura report alert failed', { status: response.status });
+  } catch (error) { console.error('Cura report alert failed', { kind: error?.name ?? 'Error' }); }
+}
+
+// --- Daily clean-up: expired share links, and yesterday's visitor counts ---
+async function dailyCleanup(env) {
+  if (!env.BUCKET) return;
+  const sweep = async (prefix, expired) => {
+    let cursor;
+    for (let page = 0; page < 50; page += 1) {
+      const found = await env.BUCKET.list({ prefix, cursor, limit: 500, include: ['customMetadata'] });
+      const old = found.objects.filter(expired).map(entry => entry.key);
+      if (old.length) await env.BUCKET.delete(old);
+      if (!found.truncated) return;
+      cursor = found.cursor;
+    }
+  };
+  const day = today();
+  await sweep('guest-imports/', entry => !entry.key.startsWith(`guest-imports/${day}/`));
+  await sweep('alerts/', entry => entry.key !== `alerts/${day}`);
+  await sweep('paid-total/', entry => entry.key !== `paid-total/${day}`);
+  let cursor;
+  for (let page = 0; page < 50; page += 1) {
+    const found = await env.BUCKET.list({ prefix: 'shares/', cursor, limit: 500, include: ['customMetadata'] });
+    for (const entry of found.objects) { const until = Number(entry.customMetadata?.expiresAt); if (until > 0 && until < Date.now()) await removeShare(env.BUCKET, entry.key.slice(7)); }
+    if (!found.truncated) break;
+    cursor = found.cursor;
+  }
 }
 const STATIC_ASSETS = __CURA_STATIC_ASSETS__;
 __CURA_SHARE_SERVICE__
@@ -498,6 +714,7 @@ async function extractProduct(request, env) {
   if (pageUrl) dropTrackers(pageUrl);
   if (!pageUrl || pageUrl.href.length > 3000) return apiError('This product link could not be used.', 400);
   if (await siteBlocked(pageUrl.hostname, env)) return apiError('This site can’t be added to Cura.', 403);
+  if (await dangerousLink(pageUrl.href, env)) return apiError('This link may be unsafe, so it wasn’t added.', 403);
   const empty = { title: '', brand: '', retailer: retailerOf(pageUrl), imageUrl: '', imageUrls: [], price: '', currency: '', colors: [], sizes: [], fieldSources: {}, fieldConfidence: {}, imageFallbackTried: false };
   const rejectedImages = new Set(Array.isArray(payload.rejectedImages) ? payload.rejectedImages.slice(0, 50) : []);
   // Read the store's own page first, which costs nothing. Pay only when that is not enough.
@@ -506,9 +723,15 @@ async function extractProduct(request, env) {
   let scrapePromise;
   if (early && freeReadIsEnough(early, pageUrl, rejectedImages, env)) scrapePromise = Promise.resolve({ status: 'not_needed' });
   else if (switchedOn(env.PAID_IMPORTS_OFF)) scrapePromise = Promise.resolve({ status: 'not_configured' });
-  // A retry after a broken photo asks for a fresh answer.
-  else if (rejectedImages.size) scrapePromise = resolvePaidImport(pageUrl.href, env);
-  else scrapePromise = rememberPaid(request, pageUrl.href, () => resolvePaidImport(pageUrl.href, env));
+  else {
+    // A saved answer costs nothing, so only a fresh lookup uses up the allowance.
+    const pay = async () => {
+      const allowed = await mayPay(request, env);
+      return allowed === 'yes' ? resolvePaidImport(pageUrl.href, env) : { status: allowed === 'no' ? 'limit_reached' : 'unavailable' };
+    };
+    // A retry after a broken photo asks for a fresh answer.
+    scrapePromise = rejectedImages.size ? pay() : rememberPaid(request, pageUrl.href, pay);
+  }
   const direct = await directRead;
   const scraped = await scrapePromise;
   const rejected = rejectedImages;
@@ -628,7 +851,7 @@ async function exchangeRates() {
 
 // Sent with every page and script. Only this site's own code may run.
 const PAGE_SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://chatgpt.com https://*.chatgpt.com",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://zxflvnrubwsgkpdvbivk.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://chatgpt.com https://*.chatgpt.com",
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   'X-Content-Type-Options': 'nosniff',
@@ -680,14 +903,30 @@ async function searchPictures(request, env) {
   return Response.json({ results }, { headers: API_HEADERS });
 }
 
-async function route(request, env) {
+async function route(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path === '/api/shares' || path.startsWith('/api/shares/')) {
       if (switchedOn(env.SHARING_OFF)) return apiError('Sharing is switched off for the moment.', 503);
       if (await tooMany(request, env, request.method === 'GET' ? 'read' : 'share')) return slowDown();
-      return handlePublicShare(request, env.BUCKET);
+      if (path === '/api/shares' && request.method === 'POST' && await isPaused(request, env)) return apiError('This account is paused, so it can’t share. Contact Cura if you think this is a mistake.', 403);
+      const answer = await handlePublicShare(request, env.BUCKET, {
+        owner: () => accountOf(request, env),
+        unsafe: links => anyDangerousLink(links, env),
+        reported: id => { const alert = alertReport(id, request, env); if (ctx?.waitUntil) ctx.waitUntil(alert); else return alert; },
+      });
+      if (path === '/api/shares' && answer.status === 201) tally(request, env, ctx, 'share_made');
+      else if (path === '/api/shares' && answer.status === 422) tally(request, env, ctx, 'share_refused');
+      else if (request.method === 'GET' && answer.ok && !path.endsWith('/mine')) tally(request, env, ctx, 'share_viewed');
+      else if (path.endsWith('/report') && answer.ok) tally(request, env, ctx, 'share_reported');
+      return answer;
     }
+    if (path === '/api/count' && request.method === 'POST') {
+      if (fromAnotherSite(request)) return apiError('This can only be used from Cura itself.', 403);
+      return countLocally('count', visitorKey(request.headers.get('cf-connecting-ip') || 'unknown')) ? slowDown() : countFromPage(request, env, ctx);
+    }
+    if (path === '/takedown') return countLocally('takedown', visitorKey(request.headers.get('cf-connecting-ip') || 'unknown')) ? slowDown() : takedownPage(request, env);
+    if (path === '/api/admin') return countLocally('admin', visitorKey(request.headers.get('cf-connecting-ip') || 'unknown')) ? slowDown() : adminApi(request, env);
     if (url.pathname === '/api/exchange-rates' && request.method === 'GET') return exchangeRates();
     // For an uptime monitor. It says the server answers and nothing else.
     if (path === '/api/health' && (request.method === 'GET' || request.method === 'HEAD')) return Response.json({ ok: true }, { headers: API_HEADERS });
@@ -701,7 +940,16 @@ async function route(request, env) {
       if (switchedOn(env.IMPORTS_OFF)) return apiError('Importing is switched off for the moment.', 503);
       if (fromAnotherSite(request)) return apiError('This can only be used from Cura itself.', 403);
       if (await tooMany(request, env, 'import')) return slowDown();
-      return extractProduct(request, env);
+      const asked = env.COUNTS_KEY && Number(request.headers.get('content-length') || Infinity) <= EXTRACT_REQUEST_BYTES ? await request.clone().text() : '';
+      const answer = await extractProduct(request, env);
+      if (env.COUNTS_KEY) {
+        const store = storeName((() => { try { return new URL(JSON.parse(asked).url).hostname; } catch { return ''; } })());
+        const result = answer.ok ? await answer.clone().json().catch(() => null) : null;
+        tally(request, env, ctx, answer.status === 403 ? 'import_refused' : result?.resolutionStatus === 'RESOLVED' ? 'import_complete' : result?.resolutionStatus === 'PARTIAL' ? 'import_partly' : 'import_failed', store);
+        if (['ok', 'complete', 'partial'].includes(result?.importStatus) && Object.values(result.fieldSources ?? {}).some(source => String(source).startsWith('firecrawl'))) tally(request, env, ctx, 'import_paid', store);
+        if (result?.importStatus === 'limit_reached') tally(request, env, ctx, 'import_limit');
+      }
+      return answer;
     }
     if (path === '/api/image-proxy' && request.method === 'GET') {
       if (switchedOn(env.IMAGES_OFF)) return apiError('Picture loading is switched off for the moment.', 503);
@@ -719,17 +967,55 @@ async function route(request, env) {
     const body = STATIC_ASSETS['/index.html'];
     if (!body) return new Response('Cura app shell is missing.', { status: 503 });
     // A shared board is for the people who have the link, so search engines are told not to list it.
-    const unlisted = url.searchParams.has('share') || url.searchParams.has('collection') ? { 'X-Robots-Tag': 'noindex, nofollow' } : {};
+    const unlisted = env.SITE_NAME === 'staging' || url.hostname.endsWith('.workers.dev') || path === '/admin' || url.searchParams.has('share') || url.searchParams.has('collection') ? { 'X-Robots-Tag': 'noindex, nofollow' } : {};
     return new Response(request.method === 'HEAD' ? null : body.body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...unlisted, ...PAGE_SECURITY_HEADERS } });
 }
 
+// --- Once a day: an email to the owner, only when something needs a look ---
+async function dailyCheck(env) {
+  if (!env.COUNTS_KEY || !env.RESEND_API_KEY || !env.ALERT_EMAIL) return;
+  const problems = [];
+  try {
+    const response = await askSupabase(env, '/rest/v1/rpc/health', '', { server_key: env.COUNTS_KEY });
+    if (!response.ok) problems.push(`The database did not answer (${response.status}). On the free plan it pauses after a quiet week: open Supabase to wake it.`);
+    else {
+      const seen = await response.json(), day = seen.yesterday ?? {}, total = name => Number(day[name]) || 0;
+      const megabytes = Math.round(seen.database_bytes / 1_048_576), limit = Number(env.DATABASE_LIMIT_MB) || 500, paid = Number(env.PAID_LOOKUPS_LIMIT) || 200; // Firecrawl's free 1,000 credits, at 5 credits a lookup
+      const failed = total('import_failed'), tried = failed + total('import_complete') + total('import_partly');
+      if (megabytes > limit * .8) problems.push(`The database holds ${megabytes} of ${limit} MB.`);
+      if (seen.paid_this_month > paid * .8) problems.push(`${seen.paid_this_month} paid lookups used this month, of ${paid}.`);
+      if (total('server_error') >= 20) problems.push(`${total('server_error')} server errors yesterday.`);
+      if (total('crash') >= 10) problems.push(`${total('crash')} screens broke yesterday.`);
+      if (total('save_failed') >= 5) problems.push(`${total('save_failed')} canvases could not be saved yesterday.`);
+      if (tried >= 20 && failed > tried / 2) problems.push(`${failed} of ${tried} imports failed yesterday.`);
+      if (seen.last_cleanup && Date.now() - Date.parse(seen.last_cleanup) > 3 * 86_400_000) problems.push('The daily database clean-up has not run for 3 days.');
+    }
+  } catch { problems.push('The database could not be reached.'); }
+  const waiting = env.BUCKET ? (await env.BUCKET.list({ prefix: 'reports/', limit: 100 })).objects.length : 0;
+  if (waiting) problems.push(`${waiting} reported board${waiting === 1 ? ' is' : 's are'} waiting for you.`);
+  if (!problems.length) return;
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000), headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: env.ALERT_FROM || 'Cura <onboarding@resend.dev>', to: [env.ALERT_EMAIL], subject: `Cura needs a look: ${problems.length} thing${problems.length === 1 ? '' : 's'}`, text: problems.map(line => '- ' + line).join('\n') + '\n\nOpen your admin page for details.\n' }),
+  });
+  if (!response.ok) console.error('Cura daily check email failed', { status: response.status });
+}
+
+// Every answer from the server carries a number, so one report can be matched to one log line.
+const numbered = (response, id) => { const copy = new Response(response.body, response); copy.headers.set('X-Request-Id', id); return copy; };
+
 export default {
-  async fetch(request, env) {
-    try { return await route(request, env); }
+  async scheduled(_event, env) {
+    for (const job of [dailyCleanup, dailyCheck]) try { await job(env); } catch (error) { console.error('Cura daily job failed', { job: job.name, kind: error?.name ?? 'Error' }); }
+  },
+  async fetch(request, env, ctx) {
+    const id = request.headers.get('cf-ray') || crypto.randomUUID();
+    try { return numbered(await route(request, env, ctx), id); }
     catch (error) {
       // Record what broke, never the link, the board or the visitor.
-      console.error('Cura request failed', { kind: error?.name ?? 'Error', area: new URL(request.url).pathname.split('/').slice(0, 3).join('/') });
-      return apiError('Something went wrong. Please try again.', 500);
+      tally(request, env, ctx, 'server_error', new URL(request.url).pathname.split('/').slice(1, 3).join('/').replace(/[^a-z0-9./_-]/gi, '').slice(0, 60));
+      console.error('Cura request failed', { id, kind: error?.name ?? 'Error', area: new URL(request.url).pathname.split('/').slice(0, 3).join('/') });
+      return numbered(apiError('Something went wrong. Please try again.', 500), id);
     }
   },
 };

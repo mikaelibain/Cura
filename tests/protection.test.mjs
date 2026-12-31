@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 
 const shareSource = (await readFile(new URL('../src/publicShare.mjs', import.meta.url), 'utf8')).replace(/^export /gm, '');
 const source = (await readFile(new URL('../worker/index.js', import.meta.url), 'utf8'))
-  .replace('__CURA_STATIC_ASSETS__', '{}').replace('__CURA_SHARE_SERVICE__', () => `const handlePublicShare=(()=>{${shareSource}\nreturn handlePublicShare;})();`);
+  .replace('__CURA_STATIC_ASSETS__', '{}').replace('__CURA_SHARE_SERVICE__', () => `const {handlePublicShare,removeShare}=(()=>{${shareSource}\nreturn {handlePublicShare,removeShare};})();`);
 let copy = 0;
 // A fresh copy of the server for each test, so counts do not carry over.
 const freshWorker = async () => (await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64') + '#' + copy++)).default;
@@ -189,7 +189,7 @@ test('picture search stays off without a key and never filters loosely', async (
 test('a share link can expire, and click trackers are not shared', async () => {
   const stored = new Map();
   const bucket = { put: async (key, value, options) => { stored.set(key, { value, options }); }, delete: async key => { stored.delete(key); },
-    get: async key => stored.has(key) ? { text: async () => stored.get(key).value, customMetadata: stored.get(key).options.customMetadata } : null };
+    get: async key => stored.has(key) ? { text: async () => stored.get(key).value, customMetadata: stored.get(key).options.customMetadata } : null, head: async key => stored.has(key) ? { customMetadata: stored.get(key).options.customMetadata } : null };
   const worker = await freshWorker();
   const env = { ...off, BUCKET: bucket };
   const body = { version: 1, expiresInDays: 7, boards: [], items: [{ id: 'a', rect: {}, link: 'https://shop.example.com/p?color=2&utm_source=chat&fbclid=x&ref=seller' }] };
