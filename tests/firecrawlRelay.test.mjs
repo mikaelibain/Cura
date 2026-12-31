@@ -58,7 +58,7 @@ test('authenticated provider preserves exact Canadian variant, keeps credentials
     calls++;
     assert.equal(String(input), 'https://api.firecrawl.dev/v2/scrape');
     assert.equal(options.headers.Authorization, 'Bearer ' + apiKey);
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     assert.ok(!JSON.stringify(options).includes(token));
     const body = JSON.parse(options.body);
     assert.equal(body.url, productUrl);
@@ -92,7 +92,7 @@ test('private preview calls authenticated relay, forwards only product URL and c
       return noRetailer();
     }
     assert.equal(String(input), relayUrl);
-    assert.equal(options.redirect,'error');
+    assert.equal(options.redirect,'manual');
     assert.equal(options.headers.Authorization,'Bearer '+token);
     assert.deepEqual(JSON.parse(options.body),{url:productUrl});
     return Response.json({status:'ok',title:'Define Jacket Nulu fixture',brand:'Lululemon',price:'128.00',currency:'CAD',imageUrl:'https://images.example/fixture.jpg',imageUrls:['https://images.example/alternate.jpg'],fieldSources:{price:'firecrawl_json',currency:'firecrawl_json',imageUrl:'firecrawl_json'}});
@@ -113,7 +113,7 @@ test('client fails closed if relay is missing, redirects, or replies with untrus
   mockFetch(t, async (input, options) => {
     if (String(input) === productUrl) return noRetailer();
     relayCalls++;
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     return Response.json({status:'ok', title:'Access denied', imageUrl:'http://127.0.0.1/item', price:'10', currency:'not a currency'});
   });
   const payload = {url:productUrl};
