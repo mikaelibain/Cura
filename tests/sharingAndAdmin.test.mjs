@@ -137,3 +137,15 @@ test('answers carry a number, and test addresses are kept out of search engines'
   const answer = await call(base(), 'GET', '/api/health', { headers: { 'cf-ray': 'abc123-YYZ' } }); assert.equal(answer.headers.get('x-request-id'), 'abc123-YYZ');
   assert.match((await call(base(), 'GET', '/api/nothing')).headers.get('x-request-id'), /^[a-f0-9-]{36}$/);
 });
+
+test('people can always take their own links down, even with sharing off or after sharing a lot', async () => {
+  const BUCKET = bucket(), full = { limit: async () => ({ success: false }) }, open = { limit: async () => ({ success: true }) };
+  const ask = async (method, path, env, headers = {}, body) => (await freshWorker()).fetch(new Request('https://cura.test' + path, { method, headers: { 'cf-connecting-ip': '203.0.113.7', ...headers }, body }), { BUCKET, LINK_FILTER: 'off', READ_LIMITER: open, SHARE_LIMITER: open, ...env });
+  const made = await (await ask('POST', '/api/shares', {}, {}, JSON.stringify(canvas()))).json();
+  const secret = Object.values(made).find(value => typeof value === 'string' && value.length > 40);
+  assert.ok(made.id && secret);
+  assert.equal((await ask('POST', '/api/shares', { SHARING_OFF: 'on' }, {}, JSON.stringify(canvas()))).status, 503);
+  assert.equal((await ask('POST', '/api/shares', { SHARE_LIMITER: full }, {}, JSON.stringify(canvas()))).status, 429);
+  assert.equal((await ask('DELETE', '/api/shares/' + made.id, { SHARING_OFF: 'on', SHARE_LIMITER: full }, { authorization: 'Bearer ' + secret })).status, 200);
+  assert.equal((await ask('GET', '/api/shares/' + made.id, {})).status, 404);
+});

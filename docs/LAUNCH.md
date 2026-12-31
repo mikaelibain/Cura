@@ -25,7 +25,9 @@ Real devices to try once: iPhone Safari, Android Chrome, an iPad, Windows Edge.
 ## The day before
 
 - [ ] Supabase is on Pro, and one backup has been restored as a trial
-- [ ] Contact address is on the help, privacy, terms and copyright pages
+- [ ] Contact address is on the help, privacy, terms and copyright pages. Set it in GitHub: Settings, Secrets and variables, Actions, Variables, `CONTACT_EMAIL`, then publish
+- [ ] Cloudflare Workers is on the paid plan (US$5 a month). The free plan stops at 100,000 server visits a day and 10 ms of work each, and large store pages need more
+- [ ] Cura has its own web address, so Cloudflare's flood protection settings can be used
 - [ ] A lawyer has read the privacy page, terms and copyright page. Ask them about Quebec too: a French version, a privacy assessment for keeping data outside Quebec, and naming a privacy officer
 - [ ] Google sign-in is published, not in testing
 - [ ] Sign-in email works with a Gmail and an Outlook address
