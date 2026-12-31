@@ -9,7 +9,7 @@ type Overview = {
   stores: { name: string; detail: string; total: number }[];
   log: { id: number; at: string; action: string; target: string }[];
 };
-type Server = { reports: { id: string; reportedAt: string; title: string }[]; switches: Record<string, boolean>; keys: Record<string, boolean> };
+type Server = { reports: { id: string; reportedAt: string; title: string }[]; feedback?: { id: string; text: string; email: string; at: string }[]; switches: Record<string, boolean>; keys: Record<string, boolean> };
 
 const NAMES: Record<string, string> = {
   board_made: 'Boards made', import_complete: 'Imports, complete', import_partly: 'Imports, partly', import_failed: 'Imports, failed', import_refused: 'Imports refused (unsafe or adult)',
@@ -58,11 +58,11 @@ export function Admin() {
   }, []);
   useEffect(() => { document.title = 'Cura admin'; void load(); }, [load]);
 
-  const decide = async (id: string, action: 'remove' | 'keep') => {
+  const decide = async (id: string, action: 'remove' | 'keep' | 'feedback-done') => {
     if (action === 'remove' && !window.confirm('Take this board down? The link stops working for everyone and cannot be brought back.')) return;
     setBusy(true); setMessage('');
     const done = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json', ...await authHeader() }, body: JSON.stringify({ id, action }) }).then(answer => answer.ok, () => false);
-    setMessage(done ? action === 'remove' ? 'Taken down.' : 'Report cleared.' : 'That did not work. Try again.');
+    setMessage(done ? action === 'remove' ? 'Taken down.' : action === 'keep' ? 'Report cleared.' : 'Message removed.' : 'That did not work. Try again.');
     await load(); setBusy(false);
   };
 
@@ -89,6 +89,12 @@ export function Admin() {
     {!server ? <p>Reports show here once Cura runs on Cloudflare.</p> : server.reports.length === 0 ? <p>None waiting.</p> : <div className="admin-scroll"><table><tbody>{server.reports.map(report => <tr key={report.id}>
       <td><a href={`/?share=${report.id}`} target="_blank" rel="noopener noreferrer">{report.title || 'Shared board'}</a><br /><small>Reported {when(report.reportedAt)}</small></td>
       <td className="number"><button type="button" disabled={busy} onClick={() => void decide(report.id, 'keep')}>Keep it</button> <button type="button" className="danger" disabled={busy} onClick={() => void decide(report.id, 'remove')}>Take down</button></td></tr>)}</tbody></table></div>}
+
+    <h2>Messages</h2>
+    {!server?.feedback?.length ? <p>None waiting. People can write from Settings or their account menu.</p> : <><div className="admin-scroll"><table><tbody>{server.feedback.map(note => <tr key={note.id}>
+      <td><div className="admin-message">{note.text}</div><small>{when(note.at)}{note.email && <> · {note.email}</>}</small></td>
+      <td className="number"><button type="button" disabled={busy} onClick={() => void decide(note.id, 'feedback-done')}>Done, remove it</button></td></tr>)}</tbody></table></div>
+      <p className="admin-note">Anyone can write here, so never open links or send passwords because a message asks. Messages are removed after 90 days.</p></>}
 
     <h2>Now</h2>
     <dl className="admin-tiles">

@@ -1,0 +1,19 @@
+@font-face{font-family:CuraPlayfair;src:url(/fonts/playfair-latin.woff2) format("woff2");font-weight:400 900;font-display:swap}
+@font-face{font-family:"CuraDM Sans";src:url(/template-assets/first-ten/fonts/DMSans.ttf) format("truetype");font-weight:100 1000;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;background:#f7f5f1;color:#322e2b;font:400 1rem/1.65 "CuraDM Sans",system-ui,sans-serif}
+a{color:#425d38;text-underline-offset:.2em}
+a:focus-visible{outline:2px solid #425d38;outline-offset:3px;border-radius:4px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem 1.5rem;max-width:68rem;margin:0 auto;padding:1rem 1.25rem}
+.wordmark{color:#425d38;font:500 2rem/1.4 CuraPlayfair,Georgia,serif;letter-spacing:-.02em;text-decoration:none}
+nav{display:flex;flex-wrap:wrap;gap:0 1.25rem}
+nav a{display:inline-flex;min-height:44px;align-items:center;color:#625b51;font-size:.9375rem;text-decoration:none}
+nav a:hover{text-decoration:underline}
+nav a[aria-current]{color:#322e2b;font-weight:600}
+main{max-width:42rem;margin:0 auto;padding:2.5rem 1.25rem 5rem}
+h1{margin:0 0 .75rem;font:500 clamp(2.25rem,1.8rem + 2vw,3.25rem)/1.12 CuraPlayfair,Georgia,serif;letter-spacing:-.02em}
+h1+p{margin:0 0 2.5rem;color:#625b51;font-size:1.125rem}
+h2{margin:2.25rem 0 .4rem;font-size:1.125rem;font-weight:600;line-height:1.35}
+p{margin:0 0 .75rem;overflow-wrap:anywhere}
+.open{display:inline-flex;min-height:48px;align-items:center;margin-top:2.5rem;padding:0 1.4rem;border-radius:999px;background:#425d38;color:#fff;font-weight:600;text-decoration:none}
+@media print{header,.open{display:none}}

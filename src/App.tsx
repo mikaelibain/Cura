@@ -27,6 +27,8 @@ import { captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardRes
 import { count, openStore, quietHeader } from './counts';
 import { loadSavedLinks, removeSavedLink } from './savedLinks';
 import { TEMPLATES_ON } from './features';
+import { openFeedback } from './Feedback';
+import { FindProduct } from './FindProduct';
 import { SharePanel, defaultSharePrivacy, visibility, SHARE_COPY_KEY, type SharePrivacy } from './ShareView';
 import { sanitizeShareSnapshot, type PublicShareSnapshot } from './publicShare.mjs';
 import { addsPastBoardLimit, BOARD_FULL_MESSAGE, MAX_BOARD_ITEMS } from './canvas/boardLimit';
@@ -904,6 +906,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const [addDestinationId,setAddDestinationId]=useState('');
   const [isManual, setIsManual] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isFinding, setIsFinding] = useState(false);
   const [isSizingOpen, setIsSizingOpen] = useState(false);
   const [sharedCollection, setSharedCollection] = useState<SharedCollection<Board> | null>(sharedCollectionFromLocation);
   const [sharedSelectedIds, setSharedSelectedIds] = useState<string[]>([]);
@@ -4144,6 +4147,18 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     return { ...current, canvasSize: { width: Math.max(size.width,Math.min(MAX_CANVAS_SIZE.width,size.width+800)), height: Math.max(size.height,Math.min(MAX_CANVAS_SIZE.height,size.height+600)) } };
   }); };
 
+  // The first thing a new visitor reads. It leaves as soon as there is anything on the canvas.
+  const firstLook = editingMode && !board.locked && !board.items.length && !board.outfits.length && !board.sections?.length;
+  const findable = board.items.filter((item) => !item.placeholder).map((item) => ({ id: item.id, title: item.title, brand: item.brand, board: board.outfits.find((outfit) => outfit.itemIds.includes(item.id))?.name ?? '', image: item.imageUrl ? displayedImage(item.imageUrl) : undefined }));
+  const showProduct = (id: string) => {
+    const item = board.items.find((candidate) => candidate.id === id);
+    setIsFinding(false);
+    if (!item) return;
+    const outfit = board.outfits.find((candidate) => candidate.itemIds.includes(id));
+    setSelectedIds([id]);
+    fitBounds([{ left: item.x, top: item.y, width: itemCardWidth(item, outfit) * itemScale(item), height: itemHeight(item, layoutHeights, outfit) }], 1.25);
+  };
+
   const zoomToSelection = () => {
     const selectedItems = board.items.filter((item) => selectedIds.includes(item.id));
     const selectedOutfits = board.outfits.filter((outfit) => selectedBoardIds.includes(outfit.id));
@@ -4568,7 +4583,12 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
           }
         }}
       >
-        <div className={`canvas-background-hint ${board.items.length ? 'has-content' : ''}`} aria-hidden="true">
+        {firstLook && <div className="first-look" onPointerDownCapture={(event) => { if (event.target instanceof Element && event.target.closest('a, button')) event.stopPropagation(); }}>
+          <h2>Everything you want to buy, in one place.</h2>
+          <ol><li><b>Paste</b> a product link</li><li><b>Arrange</b> it on a board</li><li><b>See</b> what it all costs</li></ol>
+          <div><button type="button" onClick={openAddLink}>Add your first product</button><a href="/help.html" target="_blank" rel="noopener">How it works</a></div>
+        </div>}
+        <div className={`canvas-background-hint ${board.items.length ? 'has-content' : ''} ${firstLook ? 'is-below' : ''}`} aria-hidden="true">
           <strong className="hint-mouse">Paste a link (Cmd/Ctrl + V) or drag one in to add to your board</strong>
           <strong className="hint-touch">Tap + Add to paste a product link</strong>
           <span className="hint-mouse">Drag to pan <i>•</i> Scroll to zoom</span>
@@ -5001,6 +5021,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
           <button className="compact-zoom-reset" type="button" onClick={()=>setZoomLevel(1)}>Reset zoom ({Math.round(viewport.zoom*100)}%)</button>
           {editingMode && <><button type="button" className={multiSelectMode ? 'is-active' : ''} onClick={() => { setCanvasMode('select'); setMultiSelectMode(!multiSelectMode); }} aria-pressed={multiSelectMode}>{multiSelectMode ? 'Done selecting' : 'Select multiple'}</button>{multiSelectMode && <button type="button" onClick={()=>setSelectedIds(board.items.map((item) => item.id))}>Select all</button>}</>}
           {TEMPLATES_ON && editingMode && !board.locked && <button type="button" onClick={() => setTemplatePickerOpen(true)}>Start from a template</button>}
+          {findable.length > 0 && <button type="button" onClick={() => setIsFinding(true)}>Find a product</button>}
           <button type="button" onClick={overviewCanvas} aria-label="View all boards">Overview</button>
           {(selectedIds.length>0||selectedBoardIds.length>0) && <button type="button" onClick={zoomToSelection} aria-label="Zoom to selection">Zoom to selection</button>}
           {editingMode && <><button type="button" onClick={()=>{dispatchHistory({type:"undo"});clearCanvasSelection();}} disabled={!history.past.length}>Undo</button><button type="button" onClick={()=>{dispatchHistory({type:"redo"});clearCanvasSelection();}} disabled={!history.future.length}>Redo</button><button type="button" onClick={expandCanvasPage} disabled={Boolean(board.locked) || (board.canvasSize?.width ?? DEFAULT_CANVAS_SIZE.width) >= MAX_CANVAS_SIZE.width && (board.canvasSize?.height ?? DEFAULT_CANVAS_SIZE.height) >= MAX_CANVAS_SIZE.height} title="Add more room to this page">Expand page</button></>}
@@ -5143,7 +5164,6 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
 
             <button className="sizing-settings-button" type="button" onClick={() => { setIsSettingsOpen(false); setIsSizingOpen(true); }}>Sizing preferences</button>
             <p className="modal-note">Set category-specific clothing and shoe sizes for more relevant availability.</p>
-            <div className="planned-setting" aria-disabled="true"><span><strong>Turn into template</strong><small>Save this board as a reusable template</small></span><span className="coming-soon-badge">Coming soon</span></div>
 
             <label className="switch-row"><input type="checkbox" checked={Boolean(board.locked)} onChange={event=>setBoard(c=>({...c,locked:event.target.checked}))} /> Lock entire canvas</label>
             <label className="switch-row"><input type="checkbox" checked={!userSettings.skipBulkDeleteConfirmation} onChange={(event) => setUserSettings((settings) => ({ ...settings, skipBulkDeleteConfirmation: !event.target.checked }))} /> Confirm before deleting multiple items</label>
@@ -5151,7 +5171,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
             <label className="switch-row"><input type="checkbox" checked={!userSettings.skipExternalLinkConfirmation} onChange={(event) => setUserSettings((settings) => ({ ...settings, skipExternalLinkConfirmation: !event.target.checked }))} /> Confirm before opening external product websites</label>
 
             <p className="modal-note"><a href="/privacy.html" target="_blank" rel="noreferrer">Privacy: what Cura stores</a> · <a href="/terms.html" target="_blank" rel="noreferrer">Terms of use</a> · <a href="/help.html" target="_blank" rel="noreferrer">Help</a></p>
-            <button className="clear-board-button" type="button" onClick={() => downloadBoardsCopy(boardKey)}>Download a copy of my boards</button>
+            <button className="clear-board-button is-plain" type="button" onClick={openFeedback}>Send feedback</button>
+            <button className="clear-board-button is-plain" type="button" onClick={() => downloadBoardsCopy(boardKey)}>Download a copy of my boards</button>
             <button className="submit-button" type="submit">Save settings</button>
             <button className="clear-board-button" type="button" onClick={confirmClearBoard ? clearEntireBoard : () => setConfirmClearBoard(true)}>
               {confirmClearBoard ? 'Confirm: delete all items and boards' : 'Clear all items and boards'}
@@ -5408,6 +5429,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
         <button type="submit" disabled={!quickAddUrl.trim()}>Add item</button></div>
         <div className="quick-add-secondary"><button type="button" onClick={()=>{createNewBoard(quickAdd.position);setQuickAdd(null);}}>New board</button><button type="button" onClick={()=>{setMultiSelectMode(true);setQuickAdd(null);}}>Select multiple</button></div>
       </form>}
+      {isFinding && <FindProduct products={findable} onClose={() => setIsFinding(false)} onPick={showProduct} />}
       {itemMenu && (() => {
         const item = board.items.find((candidate) => candidate.id === itemMenu.id);
         if (!item) return null;

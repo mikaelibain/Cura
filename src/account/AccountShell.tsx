@@ -11,6 +11,8 @@ import { loadSavedLinks, mergeSavedLinks, removeSavedLink, savedLinksKey, writeS
 import { auth, authHeader, createCanvas, deleteAccount, downloadEverything, forgetLink, keepCopy, listSavedLinks, loadCopy, saveLinks, eraseCanvas, eraseDeletedBoard, listCanvases, listDeletedBoards, loadCanvas, plainError, renameCanvas, restoreCanvas, saveCanvas, sessionKey, trashCanvas, type CanvasRow, type Copy, type DeletedBoard } from './cloud';
 import { guestStatus, hasWork } from './guest';
 import { CanvasSync, type SyncUpdate } from './sync';
+import { Dialog } from './Dialog';
+import { openFeedback } from '../Feedback';
 import './account.css';
 
 const guestClockKey = 'cura-guest-since-v1';
@@ -36,16 +38,6 @@ type Dialog = 'sign-in' | 'rename' | 'new' | 'delete' | 'trash' | 'clash' | 'ful
 type Clash = { revision: number; data: unknown };
 
 // A native dialog keeps the keyboard inside it, closes with Escape and gives focus back.
-function Dialog({ title, onClose, children, required = false }: { title: string; onClose: () => void; children: ReactNode; required?: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const node = ref.current; if (node && !node.open) node.showModal(); return () => node?.close(); }, []);
-  return <dialog ref={ref} className="account-dialog" aria-labelledby="account-dialog-title" onCancel={event => { event.preventDefault(); if (!required) onClose(); }}
-    onKeyDown={event => event.stopPropagation()} onPaste={event => event.stopPropagation()}
-    onPointerDown={event => { if (!required && event.target === event.currentTarget) onClose(); }}>
-    <div><h2 id="account-dialog-title">{title}</h2>{children}</div>
-  </dialog>;
-}
-
 function SignIn({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [sent, setSent] = useState(false), [proof, setProof] = useState(''), [round, setRound] = useState(0);
   // Asked once in each browser. Cura is for adults.
@@ -179,6 +171,7 @@ function AccountButton({ email, status, onSignIn, onSignOut, onDownload, onLeave
       <p className="account-who"><strong>{email}</strong><small role="status">{status}</small></p>
       <a href="/help.html" target="_blank" rel="noopener">Help</a>
       <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a>
+      <button type="button" onClick={() => { setOpen(false); openFeedback(); }}>Send feedback</button>
       <button type="button" onClick={() => { setOpen(false); onDownload(); }}>Download my data</button>
       <button type="button" onClick={() => { setOpen(false); onLeave(); }}>Delete my account</button>
       <hr />
@@ -521,6 +514,7 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
       <hr />
       <button type="button" onClick={() => { close(); setDialog('sign-in'); }}><span>+ New canvas</span><small>Sign in</small></button>
       <p>You can add lots of boards here. Sign in to have more canvases.</p>
+      <button type="button" onClick={() => { close(); openFeedback(); }}>Send feedback</button>
       <p><a href="/help.html" target="_blank" rel="noopener">Help</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></p>
     </>}</CanvasMenu>,
     button: <AccountButton email={cloud?.email ?? null} status={sync.message ?? STATUS[sync.state]} onSignIn={() => setDialog('sign-in')} onSignOut={() => void signOut()} onDownload={() => void download()} onLeave={() => setDialog('leave')} />,

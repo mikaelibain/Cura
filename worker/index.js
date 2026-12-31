@@ -16,7 +16,7 @@ const apiError = (error, status, headers = {}) => Response.json({ error }, { sta
 const switchedOn = value => /^(?:1|true|yes|on)$/i.test(String(value ?? '').trim());
 
 // Requests allowed per visitor in one minute.
-const PER_MINUTE = { count: 60, takedown: 10, admin: 60, import: 20, image: 240, share: 6, read: 120, relay: 60, search: 10 };
+const PER_MINUTE = { count: 60, takedown: 10, admin: 60, import: 20, image: 240, share: 6, read: 120, relay: 60, search: 10, feedback: 3 };
 const LIMIT_BINDINGS = { import: 'IMPORT_LIMITER', image: 'IMAGE_LIMITER', share: 'SHARE_LIMITER', read: 'READ_LIMITER', search: 'SEARCH_LIMITER' };
 const recentCalls = new Map();
 function countLocally(kind, visitor, now = Date.now()) {
@@ -218,6 +218,31 @@ async function takedownPage(request, env) {
   return smallPage('Kept', '<p>The board stays up and the report is cleared.</p>');
 }
 
+// --- Feedback: people write from inside Cura, and it waits on the admin page. Kept 90 days at most ---
+const FEEDBACK_TEXT = 1500, FEEDBACK_PER_DAY = 200, FEEDBACK_DAYS = 90;
+const FEEDBACK_ID = /^\d{4}-\d\d-\d\d\/[a-f\d-]{36}$/;
+async function takeFeedback(request, env) {
+  if (!env.BUCKET) return apiError('Feedback is unavailable right now.', 503);
+  const { bytes, truncated } = await readUpTo(request, 10_000);
+  let sent = null;
+  try { if (!truncated) sent = JSON.parse(new TextDecoder().decode(bytes)); } catch { /* refused below */ }
+  const text = typeof sent?.text === 'string' ? sent.text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, FEEDBACK_TEXT) : '';
+  const email = typeof sent?.email === 'string' ? sent.email.trim() : '';
+  if (!text) return apiError('Write a few words first.', 400);
+  if (email && (email.length > 200 || !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email))) return apiError('That email address looks incomplete.', 400);
+  // A flood of messages must not fill the storage.
+  if ((await env.BUCKET.list({ prefix: `feedback/${today()}/`, limit: FEEDBACK_PER_DAY })).objects.length >= FEEDBACK_PER_DAY) return apiError('Too many messages today. Please try again tomorrow.', 429);
+  await env.BUCKET.put(`feedback/${today()}/${crypto.randomUUID()}`, JSON.stringify({ text, email, at: new Date().toISOString() }), { httpMetadata: { contentType: 'application/json' } });
+  return Response.json({ sent: true }, { status: 201, headers: API_HEADERS });
+}
+async function readFeedback(env) {
+  const found = env.BUCKET ? (await env.BUCKET.list({ prefix: 'feedback/', limit: 50 })).objects : [];
+  const notes = await Promise.all(found.map(async entry => {
+    try { const note = JSON.parse(await (await env.BUCKET.get(entry.key)).text()); return { id: entry.key.slice(9), text: String(note.text), email: String(note.email ?? ''), at: String(note.at ?? '') }; } catch { return null; }
+  }));
+  return notes.filter(Boolean);
+}
+
 async function adminApi(request, env) {
   if (!await isOwnerOfCura(request, env)) return apiError('API route not found.', 404);
   if (request.method === 'GET') {
@@ -230,6 +255,7 @@ async function adminApi(request, env) {
     }));
     return Response.json({
       reports: reports.filter(Boolean),
+      feedback: await readFeedback(env),
       switches: Object.fromEntries(['IMPORTS_OFF', 'PAID_IMPORTS_OFF', 'IMAGES_OFF', 'SHARING_OFF', 'SEARCH_OFF'].map(name => [name, switchedOn(env[name])])),
       // Only whether each one is set. The values never leave the server.
       keys: Object.fromEntries(['FIRECRAWL_API_KEY', 'BRAVE_SEARCH_API_KEY', 'GOOGLE_WEB_RISK_API_KEY', 'RESEND_API_KEY', 'ALERT_EMAIL', 'COUNTS_KEY'].map(name => [name, Boolean(env[name])])),
@@ -238,6 +264,11 @@ async function adminApi(request, env) {
   if (request.method !== 'POST' || fromAnotherSite(request)) return apiError('Not allowed.', 405);
   const { bytes } = await readUpTo(request, 500);
   const asked = JSON.parse(new TextDecoder().decode(bytes));
+  if (asked?.action === 'feedback-done') {
+    if (typeof asked.id !== 'string' || !FEEDBACK_ID.test(asked.id) || !env.BUCKET) return apiError('Unknown request.', 400);
+    await env.BUCKET.delete('feedback/' + asked.id);
+    return Response.json({ done: true }, { headers: API_HEADERS });
+  }
   if (!/^[a-f\d-]{36}$/i.test(asked?.id ?? '') || !['remove', 'keep', 'pause', 'unpause'].includes(asked.action)) return apiError('Unknown request.', 400);
   if (asked.action === 'pause' || asked.action === 'unpause') {
     const answer = await askSupabase(env, '/rest/v1/rpc/admin_suspend', bearer(request), { who: asked.id, pause: asked.action === 'pause', reason: String(asked.reason ?? '').slice(0, 200) });
@@ -288,6 +319,8 @@ async function dailyCleanup(env) {
   await sweep('guest-imports/', entry => !entry.key.startsWith(`guest-imports/${day}/`));
   await sweep('alerts/', entry => entry.key !== `alerts/${day}`);
   await sweep('paid-total/', entry => entry.key !== `paid-total/${day}`);
+  const oldest = new Date(Date.now() - FEEDBACK_DAYS * 86_400_000).toISOString().slice(0, 10);
+  await sweep('feedback/', entry => entry.key.slice(9, 19) < oldest);
   let cursor;
   for (let page = 0; page < 50; page += 1) {
     const found = await env.BUCKET.list({ prefix: 'shares/', cursor, limit: 500, include: ['customMetadata'] });
@@ -809,8 +842,7 @@ function imageTypeOf(bytes) {
   return '';
 }
 
-async function proxyImage(request, env) {
-  const raw = new URL(request.url).searchParams.get('url') ?? '';
+async function proxyImage(raw, env) {
   const target = raw.length <= 4096 ? publicUrl(raw) : null;
   if (!target) return apiError('Please provide a public product-image URL.', 400);
   if (await siteBlocked(target.hostname, env)) return apiError('This picture can’t be shown in Cura.', 403);
@@ -908,6 +940,44 @@ async function searchPictures(request, env) {
   return Response.json({ results }, { headers: API_HEADERS });
 }
 
+// --- What a chat app shows when a link to Cura is posted ---
+async function sharedCard(id, env) {
+  if (!env.BUCKET || switchedOn(env.SHARING_OFF) || !/^[a-f\d-]{36}$/i.test(id ?? '')) return null;
+  try {
+    const found = await env.BUCKET.head('shares/' + id), until = Number(found?.customMetadata?.expiresAt);
+    if (!found || until && until < Date.now()) return null;
+    if (found.customMetadata?.card) return JSON.parse(decodeURIComponent(found.customMetadata.card));
+    // Boards shared before this existed have no note, so the board itself is read.
+    const board = JSON.parse(await (await env.BUCKET.get('shares/' + id)).text());
+    return { title: board.title, owner: board.owner, count: board.items.length, picture: board.items.map(item => item.imageUrl).find(link => /^https?:/i.test(link ?? '')) };
+  } catch { return null; }
+}
+async function sharePicture(id, request, env) {
+  if (switchedOn(env.IMAGES_OFF)) return apiError('Picture loading is switched off for the moment.', 503);
+  if (await tooMany(request, env, 'image')) return slowDown();
+  const card = await sharedCard(id, env);
+  if (!card?.picture) return apiError('No picture.', 404);
+  const picture = await proxyImage(card.picture, env);
+  if (!picture.ok) return picture;
+  const answer = new Response(request.method === 'HEAD' ? null : picture.body, picture);
+  answer.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
+  answer.headers.set('Cache-Control', 'public, max-age=3600'); // short, so a link that was ended soon stops showing it
+  return answer;
+}
+const asText = value => String(value ?? '').replace(/[&<>"']/g, letter => `&#${letter.charCodeAt(0)};`);
+async function pageWithPreview(html, url, env, request) {
+  const id = url.searchParams.get('share');
+  const card = id && !await tooMany(request, env, 'read') ? await sharedCard(id, env) : null;
+  const title = card ? card.title : 'Cura — shopping canvas';
+  const about = card ? `${card.owner && card.owner !== 'Someone' ? `Shared by ${card.owner}. ` : ''}${card.count} product${card.count === 1 ? '' : 's'} on Cura.` : 'Paste product links, arrange them into boards and see what it all costs.';
+  const picture = url.origin + (card?.picture ? '/share-picture/' + id : '/social-card.png');
+  // The markers are in index.html. A function keeps "$" in a title from being read as a command.
+  return html.replace(/<!--preview-->[\s\S]*?<!--\/preview-->/, () => [
+    ['property="og:title"', title], ['property="og:description"', about], ['property="og:image"', picture], ['name="twitter:card"', 'summary_large_image'],
+    ...(card ? [] : [['property="og:image:width"', '1200'], ['property="og:image:height"', '630'], ['property="og:image:alt"', 'Cura, a canvas for things you want to buy']]),
+  ].map(([name, value]) => `<meta ${name} content="${asText(value)}" />`).join('\n    '));
+}
+
 async function route(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -932,6 +1002,12 @@ async function route(request, env, ctx) {
       if (fromAnotherSite(request)) return apiError('This can only be used from Cura itself.', 403);
       return countLocally('count', visitorKey(request.headers.get('cf-connecting-ip') || 'unknown')) ? slowDown() : countFromPage(request, env, ctx);
     }
+    if (path === '/api/feedback' && request.method === 'POST') {
+      if (fromAnotherSite(request)) return apiError('This can only be used from Cura itself.', 403);
+      return countLocally('feedback', visitorKey(request.headers.get('cf-connecting-ip') || 'unknown')) ? slowDown() : takeFeedback(request, env);
+    }
+    const pictured = path.match(/^\/share-picture\/([a-f\d-]{36})$/i)?.[1];
+    if (pictured && (request.method === 'GET' || request.method === 'HEAD')) return sharePicture(pictured, request, env);
     if (path === '/takedown') return countLocally('takedown', visitorKey(request.headers.get('cf-connecting-ip') || 'unknown')) ? slowDown() : takedownPage(request, env);
     if (path === '/api/admin') return countLocally('admin', visitorKey(request.headers.get('cf-connecting-ip') || 'unknown')) ? slowDown() : adminApi(request, env);
     if (url.pathname === '/api/exchange-rates' && request.method === 'GET') return exchangeRates();
@@ -962,7 +1038,7 @@ async function route(request, env, ctx) {
       if (switchedOn(env.IMAGES_OFF)) return apiError('Picture loading is switched off for the moment.', 503);
       if (fromAnotherSite(request)) return apiError('This can only be used from Cura itself.', 403);
       if (await tooMany(request, env, 'image')) return slowDown();
-      return proxyImage(request, env);
+      return proxyImage(url.searchParams.get('url') ?? '', env);
     }
     if (path.startsWith('/api/')) return apiError('API route not found.', 404);
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
@@ -977,7 +1053,8 @@ async function route(request, env, ctx) {
     if (!body) return new Response('Cura app shell is missing.', { status: 503 });
     // A shared board is for the people who have the link, so search engines are told not to list it.
     const unlisted = env.SITE_NAME === 'staging' || url.hostname.endsWith('.workers.dev') || path === '/admin' || url.searchParams.has('share') || url.searchParams.has('collection') ? { 'X-Robots-Tag': 'noindex, nofollow' } : {};
-    return new Response(request.method === 'HEAD' ? null : body.body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...unlisted, ...PAGE_SECURITY_HEADERS } });
+    const page = request.method === 'HEAD' ? null : await pageWithPreview(body.body, url, env, request);
+    return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...unlisted, ...PAGE_SECURITY_HEADERS } });
 }
 
 // --- Once a day: an email to the owner, only when something needs a look ---
@@ -1002,6 +1079,8 @@ async function dailyCheck(env) {
   } catch { problems.push('The database could not be reached.'); }
   const waiting = env.BUCKET ? (await env.BUCKET.list({ prefix: 'reports/', limit: 100 })).objects.length : 0;
   if (waiting) problems.push(`${waiting} reported board${waiting === 1 ? ' is' : 's are'} waiting for you.`);
+  const messages = env.BUCKET ? (await env.BUCKET.list({ prefix: 'feedback/', limit: 100 })).objects.length : 0;
+  if (messages) problems.push(`${messages} message${messages === 1 ? '' : 's'} from people using Cura.`);
   if (!problems.length) return;
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(8000), headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },

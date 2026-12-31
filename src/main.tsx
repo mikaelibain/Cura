@@ -4,6 +4,7 @@ import { storageKey, legacyPublicSnapshot } from './App';
 import { AccountShell } from './account/AccountShell';
 import { ShareView } from './ShareView';
 import { Recovery } from './Recovery';
+import { Feedback } from './Feedback';
 import { countCrashes, countStoreLinks } from './counts';
 import './styles.css';
 import './canvas/editor.css';
@@ -27,7 +28,7 @@ async function start(container: HTMLElement) {
   let saved: string | null = null;
   try { saved = window.localStorage.getItem(storageKey); } catch { /* storage is blocked: start empty */ }
   const savedTemplates = saved?.includes('"backgroundImage"') ? (await import('./templates')).starterTemplates : [];
-  show(<AccountShell savedTemplates={savedTemplates} />);
+  show(<><AccountShell savedTemplates={savedTemplates} /><Feedback /></>);
 }
 
 void start(root);
