@@ -114,3 +114,49 @@ test('the first screen, menus and information pages are in place', async () => {
   for (const name of ['help', 'privacy', 'terms', 'copyright']) { const html = await read(`public/${name}.html`); assert.match(html, /href="\/pages\.css"/); assert.match(html, /A contact address will be added here before launch\./); assert.equal(html.match(/aria-current="page"/g).length, 1); }
   assert.match(await read('public/privacy.html'), /When you send feedback/);
 });
+
+test('a Shopify store’s “no image” stand-in is never used, and its real photos are found for free', async () => {
+  const real = globalThis.fetch, calls = [];
+  const html = extra => `<html><head><link href="//brand.example.com/cdn/shop/t/1/a.css"><meta property="og:title" content="Boy Brow">${extra}<script type="application/ld+json">{"@type":"Product","name":"Boy Brow","image":"https://brand.example.com/cdn/shopifycloud/storefront/assets/no-image-2048-a2addb12_348x.gif","offers":{"price":"22.00","priceCurrency":"USD"}}</script></head></html>`;
+  let shop = { featured_image: '//brand.example.com/cdn/shop/files/brow.png?v=1', images: ['//brand.example.com/cdn/shop/files/brow.png?v=1', '//brand.example.com/cdn/shop/files/no-image-50.gif'] };
+  globalThis.fetch = async (url, options = {}) => { const u = new URL(url); calls.push(u.href);
+    if (u.hostname === 'api.firecrawl.dev') return Response.json({ success: false }, { status: 500 });
+    if (u.pathname.endsWith('.js')) return shop ? Response.json(shop) : new Response('', { status: 404 });
+    if (u.hostname === 'brand.example.com') return new Response(html(''), { headers: { 'content-type': 'text/html' } });
+    return new Response('', { status: 403 }); };
+  try {
+    const run = async path => (await ask({ ...env(), FIRECRAWL_API_KEY: 'f' }, '/api/extract-product', post({ url: 'https://brand.example.com' + path }))).json();
+    const found = await run('/collections/brows/products/boy-brow');
+    assert.equal(found.imageUrl, 'https://brand.example.com/cdn/shop/files/brow.png?v=1'); assert.deepEqual(found.imageUrls, [found.imageUrl]); assert.equal(found.price, '22.00');
+    assert.ok(calls.includes('https://brand.example.com/products/boy-brow.js')); assert.ok(!calls.some(call => call.includes('firecrawl')), 'nothing was paid for');
+    shop = null; calls.length = 0;
+    const bare = await run('/products/boy-brow');
+    assert.equal(bare.imageUrl, '', 'no picture is better than a “no image” sign'); assert.ok(calls.some(call => call.includes('firecrawl')), 'then the paid reader is asked');
+  } finally { globalThis.fetch = real; }
+});
+
+test('what real beauty stores taught us: signs in names, run-together titles, shades that are sold out', async () => {
+  const real = globalThis.fetch, asked = [];
+  let page = '';
+  globalThis.fetch = async (url, options = {}) => { const u = new URL(url); asked.push({ url: u.href, headers: options.headers });
+    if (u.hostname === 'store.example.com') return u.pathname === '/a.jpg' ? new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]), { headers: { 'content-type': 'image/jpeg' } }) : new Response(page, { headers: { 'content-type': 'text/html' } });
+    return new Response('', { status: 403 }); };
+  const run = async (body, path = '/p') => { page = `<html><head>${body}</html>`; return (await ask(env(), '/api/extract-product', post({ url: 'https://store.example.com' + path }))).json(); };
+  const data = product => `<script type="application/ld+json">${JSON.stringify({ '@type': 'Product', image: 'https://store.example.com/a.jpg', ...product })}</script>`;
+  const offer = (availability, id, price = '25.00') => ({ price, priceCurrency: 'USD', availability: 'https://schema.org/' + availability, url: 'https://store.example.com/p?variant=' + id });
+  try {
+    assert.equal((await run(data({ name: 'botanical repair&trade; cr&egrave;me', offers: offer('InStock', 1) }))).title, 'botanical repair™ crème');
+    assert.equal((await run(data({ name: 'MATTE REVOLUTIONPILLOW TALK', offers: offer('InStock', 1) }) + '</head><h1><span>MATTE REVOLUTION</span><span>PILLOW TALK</span></h1>')).title, 'MATTE REVOLUTION PILLOW TALK');
+    assert.equal((await run(data({ name: 'Lip Oil', offers: offer('InStock', 1) }) + '</head><h1>Something else entirely</h1>')).title, 'Lip Oil');
+    const shades = { name: 'Blush', offers: [offer('OutOfStock', 1), offer('InStock', 2, '18.00')] };
+    assert.match((await run(data(shades))).availability, /InStock/, 'one sold-out shade does not sell out the product');
+    const one = await run(data(shades), '/p?variant=1'); assert.match(one.availability, /OutOfStock/); assert.equal(one.price, '25.00');
+    const two = await run(data(shades), '/p?variant=2'); assert.match(two.availability, /InStock/); assert.equal(two.price, '18.00', 'a link to one shade has that shade’s price');
+    assert.match((await run(data({ name: 'Blush', offers: [offer('OutOfStock', 1), offer('OutOfStock', 2)] }))).availability, /OutOfStock/);
+    const group = await run(`<script type="application/ld+json">${JSON.stringify({ '@type': 'ProductGroup', name: 'Blush', hasVariant: [{ name: 'Blush - Joy', offers: offer('InStock', 1) }] })}</script>`);
+    assert.equal(group.price, '25.00'); assert.equal(group.title, 'Blush');
+    asked.length = 0;
+    assert.equal((await ask(env(), '/api/image-proxy?url=' + encodeURIComponent('https://store.example.com/a.jpg'))).status, 200);
+    assert.match(asked.at(-1).headers.Accept, /image\/webp/); assert.match(asked.at(-1).headers['User-Agent'], /CuraImageProxy/, 'Cura always says who it is');
+  } finally { globalThis.fetch = real; }
+});

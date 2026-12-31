@@ -475,13 +475,17 @@ async function fetchPublic(raw, init = {}, maxRedirects = 4, refuse) {
   throw new Error('REDIRECT_LIMIT');
 }
 
+// The named letters and signs that turn up in product names, such as "botanical repair&trade;" and "Cr&egrave;me".
+const NAMED = Object.fromEntries('trade™ reg® copy© deg° ndash– mdash— lsquo‘ rsquo’ ldquo“ rdquo” hellip… bull• middot· times× frac12½ frac14¼ frac34¾ euro€ pound£ cent¢ yen¥ laquo« raquo» eacuteé Eacuteé egraveè Egraveè ecircê euml ë agraveà aacuteá acircâ auml ä aringå aeligæ ccedilç iacuteí icircî iumlï ntildeñ oacuteó ocircô oumlö oslashø oeligœ ugraveù uacuteú ucircû uumlü szligß'.replace('euml ë', 'eumlë').replace('auml ä', 'aumlä').split(' ').map(entry => [entry.slice(0, -1), entry.slice(-1)]));
+Object.assign(NAMED, { Eacute: 'É', Egrave: 'È', Agrave: 'À', Ccedil: 'Ç', Ouml: 'Ö', Uuml: 'Ü', Auml: 'Ä' });
 const htmlDecode = (value = '') => value
   .replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
   .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&nbsp;/gi, ' ')
   .replace(/&#(x[\da-f]+|\d+);/gi, (_m, code) => {
     const n = code[0].toLowerCase() === 'x' ? parseInt(code.slice(1), 16) : parseInt(code, 10);
     return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : _m;
-  });
+  })
+  .replace(/&([a-z]{3,6}\d{0,2});/gi, (whole, name) => Object.hasOwn(NAMED, name) ? NAMED[name] : whole);
 
 // The page being read may be written to stall the server, so nothing here rescans the whole page:
 // each tag is found once, and oversized tags and lists are ignored.
@@ -558,7 +562,7 @@ function productPhoto(value, base) {
   const image = safeImageUrl(value, base);
   if (!image) return '';
   const url = new URL(image);
-  if (/(?:^|[\/_-])(?:swatch|logo|icon|sprite|placeholder|tracking-pixel)(?:[\/_.-]|$)/i.test(url.pathname)) return '';
+  if (/(?:^|[\/_-])(?:swatch|logo|icon|sprite|placeholder|tracking-pixel|no-?_?(?:image|photo|picture)|image-?_?(?:not-?_?available|coming-?_?soon)|coming-?_?soon)(?:[\/_.-]|$)/i.test(url.pathname)) return '';
   if (/(?:^|\.)lululemon\.com$/i.test(url.hostname)) {
     if (/\/is\/image\/lululemon\/\d+(?:\.[a-z]+)?$/i.test(url.pathname)) return '';
     const selectedColor = new URL(base).searchParams.get('color');
@@ -644,7 +648,7 @@ async function scrapeWithFirecrawl(pageUrl, apiKey) {
     if (!fields || typeof fields !== 'object') fields = {};
     const structured = typeof data.rawHtml === 'string' ? parsePage(data.rawHtml, pageUrl) : typeof data.html === 'string' ? parsePage(data.html, pageUrl) : {};
     const jsonTitle = usableTitle(plain(fields.title));
-    const title = jsonTitle || structured.title || usableTitle(plain(metadata.ogTitle ?? metadata.title));
+    const title = spacedTitle(htmlDecode(jsonTitle), data.html ?? data.rawHtml) || structured.title || usableTitle(plain(htmlDecode(plain(metadata.ogTitle ?? metadata.title))));
     const brand = plain(fields.brand) || structured.brand || '';
     const jsonImage = productPhoto(fields.imageUrl, pageUrl);
     const jsonImages = list(fields.imageUrls).map(image => productPhoto(image, pageUrl)).filter(Boolean);
@@ -676,6 +680,15 @@ function usableTitle(title) {
   return /^(?:access denied|forbidden|just a moment|attention required|captcha|verify (?:you|your)|robot check|request blocked|page not found|error|loading)(?:\b|$)/i.test(title) ? '' : title;
 }
 
+// Some pages run two lines of a name together: "MATTE REVOLUTIONPILLOW TALK". When the page's own heading has the
+// same letters with the spaces in place, its spacing is used.
+function spacedTitle(title, html) {
+  if (!title || typeof html !== 'string') return title;
+  const letters = text => text.replace(/\s+/g, '').toLowerCase();
+  const heading = contentsOf(html, 'h1', undefined, 3).map(text => plain(htmlDecode(text))).find(text => text.length > title.length && letters(text) === letters(title));
+  return heading ?? title;
+}
+
 function parsePage(html, pageUrl) {
   const products = [];
   for (const text of contentsOf(html, 'script', tag => /application\/ld\+json/i.test(attributes(tag).type ?? ''))) {
@@ -683,21 +696,27 @@ function parsePage(html, pageUrl) {
   }
   const product = products.find((entry) => list(entry['@type']).some((type) => /product/i.test(String(type)))) ?? {};
   const name = usableTitle(plain(product.name) || meta(html, 'og:title') || meta(html, 'twitter:title')
-    || plain(contentsOf(html, 'h1', undefined, 1)[0]) || plain(contentsOf(html, 'title', undefined, 1)[0])).slice(0, 300);
+    || plain(htmlDecode(contentsOf(html, 'h1', undefined, 1)[0])) || plain(htmlDecode(contentsOf(html, 'title', undefined, 1)[0]))).slice(0, 300);
   const brand = plain(product.brand?.name ?? product.brand) || meta(html, 'product:brand') || meta(html, 'og:site_name');
   const images = [...new Set([
     ...list(product.image).slice(0, 40).map((image) => productPhoto(image, pageUrl)),
     productPhoto(meta(html, 'og:image'), pageUrl),
     productPhoto(meta(html, 'twitter:image'), pageUrl),
   ].filter(Boolean))];
-  const offers = list(product.offers).slice(0, 500);
+  // A page can describe the product as a group of shades or sizes, each with its own offer.
+  const offers = (list(product.offers).length ? list(product.offers) : list(product.hasVariant).slice(0, 200).flatMap((variant) => list(variant?.offers))).slice(0, 500);
   const productEntries = products.filter((entry) => list(entry['@type']).some((type) => /(?:^|\/)product$/i.test(String(type))));
   const singleOffer = productEntries.length === 1 && productEntries[0] === product && Boolean(plain(product.name) && product.image)
     && offers.length > 0 && offers.every((item) => item?.price != null && item.lowPrice == null && !item.offers)
     && new Set(offers.map((item) => plain(item.price))).size === 1 && Boolean(plain(offers[0].priceCurrency))
     // Only a plain number is trusted without a second opinion.
     && /^\d+(?:\.\d{1,2})?$/.test(plain(offers[0].price)) && Number(plain(offers[0].price)) > 0;
-  const offer = offers.find((item) => item && item.price != null) ?? {};
+  // A link to one shade means that shade. Otherwise the first one with a price stands for the product.
+  const variantId = new URL(pageUrl).searchParams.get('variant');
+  const offer = (variantId && offers.find((item) => item?.price != null && String(item.url ?? '').includes('variant=' + variantId))) || (offers.find((item) => item && item.price != null) ?? {});
+  // One sold-out shade does not make the product sold out: it is, only when every shade is.
+  const inStock = offers.find((item) => /instock|limitedavailability|lowstock/i.test(plain(item?.availability).replace(/[^a-z]/gi, '')));
+  const availability = plain((variantId && offer.availability) || inStock?.availability || offer.availability);
   const priceText = plain(offer.price ?? (meta(html, 'product:price:amount') || meta(html, 'og:price:amount')));
   const amount = priceText.match(/[0-9][0-9,.]*/)?.[0] ?? '';
   // "24,50" and "1.299,00" use a comma before the cents; "1,299.00" uses it between thousands.
@@ -705,15 +724,15 @@ function parsePage(html, pageUrl) {
   const currency = (plain(offer.priceCurrency) || meta(html, 'product:price:currency')).toUpperCase();
   return {
     singleOffer,
-    title: name,
+    title: spacedTitle(name, html),
     brand,
     retailer: retailerOf(new URL(pageUrl)),
     imageUrl: images[0] ?? '',
     imageUrls: images.slice(0, 12),
     price,
     currency,
-    availability: plain(offer.availability),
-    availabilityVerified: Boolean(offer.availability),
+    availability,
+    availabilityVerified: Boolean(availability),
     colors: [], sizes: [],
     fieldSources: { ...(name ? { title: 'retailer_structured_data' } : {}), ...(brand ? { brand: 'retailer_structured_data' } : {}), ...(images.length ? { imageUrl: 'retailer_metadata' } : {}), ...(price ? { price: 'retailer_structured_data' } : {}), ...(currency ? { currency: 'retailer_structured_data' } : {}) },
     fieldConfidence: { ...(name ? { title: 'HIGH' } : {}) },
@@ -825,10 +844,25 @@ async function readStorePage(pageUrl, env, empty) {
     const response = await fetchPublic(pageUrl.href, { headers: { ...PAGE_HEADERS, Accept: 'text/html,application/xhtml+xml' }, signal: AbortSignal.timeout(9_000) }, 4, host => siteBlocked(host, env));
     if (response.ok && /text\/html|application\/xhtml\+xml/i.test(response.headers.get('content-type') ?? '')) {
       const html = new TextDecoder().decode((await readUpTo(response, 3_000_000)).bytes);
-      return { ...empty, ...parsePage(html, pageUrl.href) };
+      return await withShopPhotos({ ...empty, ...parsePage(html, pageUrl.href) }, html, response.url || pageUrl.href, env);
     }
   } catch { /* blocked retailer */ }
   return empty;
+}
+// Many beauty brands use Shopify. When such a page names no usable picture, the same store lists them in a small
+// public file beside the page. Reading it is free, so nobody has to pay for a lookup just to get the photo.
+async function withShopPhotos(found, html, pageUrl, env) {
+  const url = new URL(pageUrl), handle = url.pathname.match(/^((?:\/[a-z]{2}(?:-[a-z]{2})?)?)(?:\/collections\/[^/]+)?\/products\/([^/]+?)\/?$/i);
+  if (found.imageUrl || !handle || !/cdn\.shopify\.com|\/cdn\/shop(?:ifycloud)?\//i.test(html)) return found;
+  try {
+    const response = await fetchPublic(`${url.origin}${handle[1]}/products/${handle[2]}.js`, { headers: { ...PAGE_HEADERS, Accept: 'application/json' }, signal: AbortSignal.timeout(4_000) }, 2, host => siteBlocked(host, env));
+    const file = await readUpTo(response, 1_000_000);
+    if (!response.ok || file.truncated) return found;
+    const shop = JSON.parse(new TextDecoder().decode(file.bytes));
+    const photos = [...new Set([shop.featured_image, ...list(shop.images)].map(photo => productPhoto(photo, pageUrl)).filter(Boolean))].slice(0, 12);
+    if (!photos.length) return found;
+    return { ...found, imageUrl: photos[0], imageUrls: photos, fieldSources: { ...found.fieldSources, imageUrl: 'retailer_metadata' } };
+  } catch { return found; }
 }
 
 // Skip the paid reader only when the store's own data is unmistakable: one product, one price,
@@ -962,7 +996,7 @@ async function proxyImage(raw, env) {
   if (!target) return apiError('Please provide a public product-image URL.', 400);
   if (await siteBlocked(target.hostname, env)) return apiError('This picture can’t be shown in Cura.', 403);
   try {
-    const response = await fetchPublic(raw, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CuraImageProxy/1.0)' }, signal: AbortSignal.timeout(12_000) }, 4, host => siteBlocked(host, env));
+    const response = await fetchPublic(raw, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CuraImageProxy/1.0)', 'Accept-Language': PAGE_HEADERS['Accept-Language'], Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,*/*;q=0.5' }, signal: AbortSignal.timeout(12_000) }, 4, host => siteBlocked(host, env));
     const declared = Number(response.headers.get('content-length') ?? 0);
     if (!response.ok || !/^image\//i.test(response.headers.get('content-type') ?? '') || declared > MAX_IMAGE_BYTES) throw new Error('IMAGE_FETCH_FAILED');
     const { bytes, truncated } = await readUpTo(response, MAX_IMAGE_BYTES);
