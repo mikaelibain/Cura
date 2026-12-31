@@ -10,3 +10,9 @@ test('server calls only use redirect settings that Cloudflare accepts', () => {
     assert.doesNotMatch(source, /redirect:\s*['"]error['"]/, file);
   }
 });
+
+test('the admin page can scroll, although the canvas behind it never does', () => {
+  const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
+  assert.match(read('../src/styles.css'), /^body \{[^}]*overflow: hidden/m);
+  assert.match(read('../src/account/account.css'), /body:has\(\.admin\) \{ overflow: auto; \}/);
+});

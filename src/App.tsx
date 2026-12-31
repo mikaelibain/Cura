@@ -250,6 +250,7 @@ type QuotaPrompt = { reason: 'signup-required' | 'monthly-limit'; pendingUrl: st
 
 // v3 intentionally starts with a clean board and removes every earlier board store.
 export const storageKey = 'cura-link-only-board-v3';
+const SITE_REFUSED_MESSAGE = 'That link may be unsafe or isn’t allowed in Cura, so it wasn’t added.';
 const retiredStorageKeys = ['thread-shopping-canvas-v1', 'thread-shopping-canvas-v2', 'thread-shopping-canvas-v3', 'cura-link-only-board-v1', 'cura-link-only-board-v2'];
 const userSettingsKey = 'thread-shopping-canvas-user-settings';
 const exchangeRateCacheKey = 'cura-exchange-rates-v1';
@@ -1740,6 +1741,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
 
   const hydrateItemFromUrl = async (itemId: string, url: string, countsAsNewImport = false, background = false, alreadyReserved = false) => {
     if (countsAsNewImport && !alreadyReserved && !reserveExternalImport(url)) return;
+    let siteRefused = false;
     const currentItem = board.items.find((candidate) => candidate.id === itemId);
     const roleAtStart = devViewRef.current;
     importControllersRef.current.get(itemId)?.abort();
@@ -1845,12 +1847,24 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     } catch (error) {
       // Preserve existing data but expose a recoverable error instead of silently pretending it imported.
       const importStatus = (error as { importStatus?: string } | null)?.importStatus ?? 'unavailable';
-      if (stillCurrent()) setBoardSystem(current => ({ ...current, items: current.items.map(item => item.id === itemId ? { ...item, importStatus } : item) }));
+      if (stillCurrent()) setBoardSystem(current => {
+        // A refused site leaves nothing behind, unless the person had already filled the product in.
+        const refused = importStatus === 'blocked_site' && countsAsNewImport && current.items.find(item => item.id === itemId);
+        if (refused && !refused.imageUrl && !refused.titleManual && !hasValidProductPrice(refused.price, refused.currency)) return { ...current,
+          items: current.items.filter(item => item.id !== itemId),
+          outfits: current.outfits.map(outfit => outfit.itemIds.includes(itemId) ? { ...outfit, itemIds: outfit.itemIds.filter(id => id !== itemId) } : outfit) };
+        return { ...current, items: current.items.map(item => item.id === itemId ? { ...item, importStatus } : item) };
+      });
+      siteRefused = importStatus === 'blocked_site' && !background;
     } finally {
       if (countsAsNewImport) releaseExternalImport(url);
       if (stillCurrent()) setBoardSystem((current) => ({ ...current, items: current.items.map((item) => item.id === itemId && productLink(item.sourceUrl) === productLink(url) ? { ...item, isLoading: false } : item) }));
       if (stillCurrent()) importControllersRef.current.delete(itemId);
       if (!background) setProcessingLabel(null);
+      if (siteRefused) {
+        setProcessingLabel(SITE_REFUSED_MESSAGE);
+        window.setTimeout(() => setProcessingLabel(current => current === SITE_REFUSED_MESSAGE ? null : current), 7000);
+      }
     }
   };
 
@@ -4912,7 +4926,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
                   {item.notes && <small className="reveal-notes" style={{ color: presentation.textColor || undefined }}>{item.notes}</small>}
                   {productLink(item.sourceUrl) && <a href={productLink(item.sourceUrl)} target="_blank" rel="noreferrer" onPointerDown={(event) => event.stopPropagation()}>Open product ↗</a>}
                 </div>}
-                {editingMode && !item.locked && !board.locked && !containingOutfit?.locked && selectedIds.includes(item.id) && productLink(item.sourceUrl) && !item.isLoading && (!item.imageUrl || !hasValidProductPrice(item.price, item.currency)) && <button type="button" className="add-price-action retry-import-action" title="Retry importing product information" onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();void hydrateItemFromUrl(item.id,item.sourceUrl);}}>Retry import</button>}
+                {editingMode && !item.locked && !board.locked && !containingOutfit?.locked && selectedIds.includes(item.id) && productLink(item.sourceUrl) && !item.isLoading && item.importStatus !== 'blocked_site' && (!item.imageUrl || !hasValidProductPrice(item.price, item.currency)) && <button type="button" className="add-price-action retry-import-action" title="Retry importing product information" onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();void hydrateItemFromUrl(item.id,item.sourceUrl);}}>Retry import</button>}
                 {editingMode && selectedIds.includes(item.id) && showPrices && presentation.showPrice && !hasValidProductPrice(item.price, item.currency) && !item.isLoading && <button className="add-price-action" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); openProductPriceEditor(item.id); }}>Add price</button>}
               </div>}
               </>}

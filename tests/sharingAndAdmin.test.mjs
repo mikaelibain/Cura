@@ -149,3 +149,22 @@ test('people can always take their own links down, even with sharing off or afte
   assert.equal((await ask('DELETE', '/api/shares/' + made.id, { SHARING_OFF: 'on', SHARE_LIMITER: full }, { authorization: 'Bearer ' + secret })).status, 200);
   assert.equal((await ask('GET', '/api/shares/' + made.id, {})).status, 404);
 });
+
+test('a link to an adult or known-bad site cannot be shared, even when it was typed in by hand', async () => {
+  const real = globalThis.fetch, asked = [];
+  globalThis.fetch = async (url, options) => {
+    const at = new URL(url);
+    if (at.hostname !== 'family.cloudflare-dns.com') return real(url, options);
+    asked.push(at.searchParams.get('name'));
+    return Response.json({ Answer: [{ data: at.searchParams.get('name') === 'bad.example.net' ? '0.0.0.0' : '93.184.216.34' }] });
+  };
+  try {
+    const worker = await freshWorker();
+    const share = link => worker.fetch(new Request('https://cura.test/api/shares', { method: 'POST', body: JSON.stringify({ version: 1, title: 'Hair', boards: [], items: [{ id: 'i', name: 'Serum', link }] }) }), { BUCKET: bucket() });
+    // The well-known ones never reach the check: their link is taken off the board.
+    assert.equal(sanitizeShareSnapshot({ version: 1, title: 'Hair', boards: [], items: [{ id: 'i', link: 'https://www.pornhub.com/view' }] }).items[0].link, undefined);
+    assert.equal((await share('https://bad.example.net/p')).status, 422);
+    assert.equal((await share('https://shop.example.com/p')).status, 201);
+    assert.deepEqual(asked, ['bad.example.net', 'shop.example.com']);
+  } finally { globalThis.fetch = real; }
+});
