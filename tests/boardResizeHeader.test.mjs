@@ -66,3 +66,21 @@ for(const handle of ['n','s','e','w']) test(handle+' edge changes only the board
   assert.ok(members.every(m=>contains(preview.content,m.rect)));
  }
 });
+
+test('titles stay full size when a board is made smaller, on empty boards and boards with products',()=>{
+ const empty={id:'empty',name:'Board 1',budget:null,itemIds:[]}, wide={x:100,y:100,width:780,height:620};
+ const lane=boardHeaderLayout(empty,wide,75), snap=captureBoardResize(empty,wide,[],lane);
+ const small={x:100,y:100,width:298,height:464,headerHeight:75}, r=projectBoardResize(snap,small);
+ assert.equal(fitBoardHeader(small,r.headerLayout).scale,1);
+ // Boards that were already shrunk by the old rule recover without being touched.
+ const old={...empty,headerLayout:{inset:80,width:744,height:75}};
+ assert.equal(fitBoardHeader(small,boardHeaderLayout(old,small,75)).scale,1);
+ const half={...frame,width:300,height:400,headerHeight:120}, products=projectBoardResize(snapshot,half);
+ assert.ok(fitBoardHeader(half,products.headerLayout).scale>.95);
+ assert.ok(products.members.every(m=>contains(products.content,m.rect)));
+});
+test('making a board small and then big again gives the title its original room',()=>{
+ const small={...frame,width:260,height:260,headerHeight:150}, once=projectBoardResize(snapshot,small);
+ const back=projectBoardResize(captureBoardResize(outfit,small,once.members,once.headerLayout),{...frame,headerHeight:116});
+ assert.equal(back.headerLayout.inset,header.inset);assert.equal(back.headerLayout.width,header.width);
+});
