@@ -52,7 +52,7 @@ test('board bounds grow around products and independent board elements', () => {
 
 test('manual board frames use the proportional parent resize transaction', () => {
   assert.match(app, /captureBoardResize\(outfit,frame/);
-  assert.match(app, /applyBoardResize\(current,snapshot,next\)/);
+  assert.match(app, /applyBoardResize\(current,snapshot,measured\)/);
   assert.match(app, /projectBoardResize\(resize\.snapshot,next\)/);
   assert.match(app, /resizeHandles\(bounds\.width\*viewport\.zoom/);
   assert.doesNotMatch(app, /onDoubleClick=\{\(\) => updateOutfit\(outfit\.id, outfit\.itemIds\.length/);

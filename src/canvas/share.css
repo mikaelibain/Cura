@@ -145,8 +145,8 @@
 .board .world .sticker.price-large:not(.layered-template-product) .sticker-meta .product-price{
   font-size:calc(var(--product-label-unit,16px) * 1.0);
 }
-.board .world .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-price>strong{font-size:20px}
-.board .world .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-price>span{font-size:16px}
+.board .world .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-price>strong{font-size:22px}
+.board .world .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-price>span{font-size:18px}
 .app-shell:not(.dev-visitor-view) .board[data-zoom="far"] .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-price{display:flex!important}
 .app-shell:not(.dev-visitor-view) .board[data-zoom="far"] .sticker-meta .product-price{display:block!important}
 .topbar .board-total strong{font-size:16px}
@@ -320,9 +320,9 @@
 .board .outfit-header .board-title-size-small { font-size:calc(var(--text-md) * 1.2) !important; }
 .board .outfit-header .board-title-size-medium { font-size:calc(var(--text-lg) * 1.2) !important; }
 .board .outfit-header .board-title-size-large { font-size:calc(var(--text-xl) * 1.2) !important; }
-.app-shell .board .world .outfit-frame .outfit-header .outfit-price > strong { font-size:20px; }
+.app-shell .board .world .outfit-frame .outfit-header .outfit-price > strong { font-size:22px; }
 .app-shell .board .world .outfit-frame .outfit-header .outfit-price :is(span,small),
-.board .world .outfit-frame .outfit-header .set-budget-label { font-size:16px; }
+.board .world .outfit-frame .outfit-header .set-budget-label { font-size:18px; }
 
 /* Use the same left edge and type metrics across the board summary. */
 .board .world .outfit-frame:not(.layered-template-board):not(.visual-reference-template):not(.has-authored-title) .outfit-header {
@@ -359,3 +359,14 @@
   line-height: 1.3;
 }
 .shared-shell header a.shared-save{display:inline-flex;min-height:44px;align-items:center;padding:0 6px;font-size:13px;color:#3b5540}
+/* Shared boards use the same readable title sizes as the canvas. */
+.shared-board{container-type:inline-size}
+.shared-board-heading{font-size:clamp(13px,7cqi,26px);line-height:1.22}
+.shared-board-heading small{font-size:clamp(12px,5cqi,18px);line-height:1.3;align-self:center}
+@media(max-width:767px){
+  .app-shell .board .world .outfit-frame .outfit-header .outfit-price > small{font-size:16px}
+  .app-shell .empty-board-copy{font-size:22px}
+}
+/* Tall products, such as tubes and bottles, are shown whole on shared links. */
+.shared-art,.shared-pick-art{grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.shared-art img,.shared-pick-art img{min-width:0;min-height:0}

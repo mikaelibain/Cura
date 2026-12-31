@@ -1,6 +1,6 @@
 /* Sign-in, the canvas menu and the notes above the canvas. */
 .topbar .wordmark.has-canvas-menu { display: flex; align-items: center; gap: .15rem; }
-.app-shell .topbar-inner { width: min(100%, 90rem); }
+.app-shell .topbar-inner { width: 100%; }
 .account-menu { position: relative; flex: 0 1 auto; min-width: 0; pointer-events: auto; font-family: var(--font-ui); }
 .canvas-menu-button { display: flex; max-width: 12rem; min-height: var(--touch-target); align-items: center; gap: .4rem; padding: 0 .6rem; border: 0; border-radius: var(--radius-small); background: transparent; color: var(--color-text-secondary); font: 500 var(--text-sm) var(--font-ui); letter-spacing: normal; cursor: pointer; }
 .topbar .wordmark.has-canvas-menu .canvas-menu-button span { overflow: hidden; color: inherit; font: inherit; letter-spacing: normal; text-overflow: ellipsis; white-space: nowrap; }
@@ -69,7 +69,7 @@
 .app-shell.dev-visitor-view .topbar .topbar-inner > .account-end { display: block !important; margin-inline-start: auto; }
 
 /* Header layout: the account button always sits beside Settings. */
-.app-shell:has(.board.is-empty) .topbar .topbar-inner { width: min(100%, 90rem); }
+.app-shell:has(.board.is-empty) .topbar .topbar-inner { width: 100%; }
 .app-shell .topbar .wordmark.has-canvas-menu { overflow: visible; }
 .app-shell .topbar .wordmark .account-menu, .app-shell .topbar .wordmark .account-menu span { font-size: var(--text-sm) !important; }
 .account-notes { z-index: 4; }

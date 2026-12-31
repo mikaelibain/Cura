@@ -6,13 +6,30 @@ export type BoardHeaderLayout = { inset: number; width: number; height: number }
 
 export function boardHeaderLayout(outfit: Outfit, frame: Rect, measuredHeight?: number): BoardHeaderLayout | undefined {
   if (outfit.presentation?.layeredTemplate || outfit.presentation?.visualTemplate || outfit.presentation?.hasAuthoredTitle) return;
-  const saved = outfit.headerLayout;
+  // An empty board has nothing to line up with, so its title always gets full size and room.
+  const filled = Boolean(outfit.itemIds.length || outfit.elements?.length);
+  const saved = filled ? outfit.headerLayout : undefined;
   const height = Math.max(1, measuredHeight || saved?.height || 110);
   return {
     inset: Math.min(frame.height * .8, Math.max(1, saved?.inset ?? Math.max(92, height + 32))),
-    width: Math.max(1, saved?.width ?? Math.max(100, frame.width - 36)),
+    width: Math.max(1, saved?.width ?? boardHeaderWidth(frame.width,filled)),
     height,
   };
+}
+
+/** Titles wrap to the board. They only shrink on boards too narrow for a few words. */
+export const boardHeaderWidth = (frameWidth: number, filled: boolean) => Math.max(filled ? 260 : 180, frameWidth - 36);
+const isFilled = (snapshot: BoardResizeSnapshot) => Boolean(snapshot.members.length || snapshot.elements.length);
+
+/** Room for the title and total at full size after a board changes size. */
+function resizedHeader(snapshot: BoardResizeSnapshot, next: ResizeTarget): BoardHeaderLayout | undefined {
+  const {header} = snapshot;
+  if (!header) return;
+  const filled = isFilled(snapshot), width = boardHeaderWidth(next.width,filled), height = next.headerHeight ?? header.height;
+  if (next.edgeOnly) return {...header,width,height};
+  // Products keep most of a small board; an empty one can give the title what it needs.
+  const share = filled ? .36 : .8;
+  return {inset:Math.max(1,Math.min(next.height*share,Math.max(92,height+32))),width,height};
 }
 
 export function fitBoardHeader(frame: Rect, header: BoardHeaderLayout) {
@@ -45,7 +62,8 @@ export function captureBoardResize(outfit: Outfit, frame: Rect, members: BoardRe
   return {id:outfit.id,frame:{...frame},members:structuredClone(members),elements,header,source:union([contentFrame(frame,header),...members.map(m=>m.rect),...elementBounds])!};
 }
 
-type ResizeTarget = Rect & { edgeOnly?: boolean };
+/** headerHeight is the title's measured height once wrapped to the new width. */
+export type ResizeTarget = Rect & { edgeOnly?: boolean; headerHeight?: number };
 
 export function resizeBoardFrame(snapshot: BoardResizeSnapshot, handle: ResizeHandle, delta: Point, page: Rect): ResizeTarget {
   const {frame, members, elements, header} = snapshot;
@@ -67,9 +85,9 @@ export function projectBoardResize(snapshot: BoardResizeSnapshot, next: ResizeTa
     const elements = snapshot.elements.map(e => ({...e,
       x:e.x+(snapshot.frame.x-next.x), y:e.y+(snapshot.frame.y-next.y)}));
     return {members:snapshot.members.map(m=>({...m,cardSize:{width:m.rect.width/m.scale,height:m.rect.height/m.scale,imageHeight:m.artHeight/m.scale}})),elements,
-      uniform:1,headerLayout:snapshot.header,content:contentFrame(next,snapshot.header)};
+      uniform:1,headerLayout:resizedHeader(snapshot,next),content:contentFrame(next,snapshot.header)};
   }
-  const headerLayout=snapshot.header?{...snapshot.header,inset:Math.min(next.height*.8,snapshot.header.inset*next.height/snapshot.frame.height)}:undefined;
+  const headerLayout=resizedHeader(snapshot,next);
   const content=contentFrame(next,headerLayout);
   const source=snapshot.source, sx=content.width/Math.max(.01,source.width), sy=content.height/Math.max(.01,source.height);
   const uniform=Math.min(sx,sy);

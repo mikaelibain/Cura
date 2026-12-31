@@ -23,7 +23,7 @@ import { captureResponsiveLayout, projectResponsiveLayout, responsiveCamera, com
 import type { LayoutTarget, ResponsiveLayout } from './canvas/responsiveLayout';
 import { respectCanvasLocks } from './canvas/lockProtection';
 import { captureBoardMove, applyBoardMove, type BoardMoveSnapshot } from './canvas/boardMove';
-import { captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardResize, boardHeaderLayout, fitBoardHeader, type BoardHeaderLayout, type BoardResizeSnapshot } from './canvas/boardResize';
+import { captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardResize, boardHeaderLayout, boardHeaderWidth, fitBoardHeader, type BoardHeaderLayout, type BoardResizeSnapshot, type ResizeTarget } from './canvas/boardResize';
 import { count, openStore, quietHeader } from './counts';
 import { loadSavedLinks, removeSavedLink } from './savedLinks';
 import { TEMPLATES_ON } from './features';
@@ -1257,6 +1257,12 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     boardRef.current?.querySelectorAll('[data-layout-key]').forEach((element) => observer.observe(element));
     return () => observer.disconnect();
   }, [layoutIds]);
+  // A title already wrapped by a resize preview does not change size again, so measure it here too.
+  useLayoutEffect(() => {
+    if(outfitResizeRef.current)return;
+    const headings=[...boardRef.current?.querySelectorAll<HTMLElement>('[data-layout-key^="header:"]')??[]].map(node=>[node.dataset.layoutKey!,node.offsetHeight] as const);
+    setLayoutHeights(previous=>headings.every(([key,height])=>previous[key]===height)?previous:{...previous,...Object.fromEntries(headings)});
+  }, [board.outfits]);
 
   // A single frame-coalesced reflow path handles window resizing, split view and rotation.
   // Keep the saved world and normalized parent-relative layout immutable.
@@ -3806,9 +3812,20 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   };
 
   const boardResizeSnapshot=(outfit:Outfit,frame:Rect)=>captureBoardResize(outfit,frame,board.items.filter(item=>outfit.itemIds.includes(item.id)).map(item=>({id:item.id,rect:itemRect(item),scale:itemScale(item),artHeight:itemArtworkHeight(item,outfit)*itemScale(item)})),boardHeaderLayout(outfit,frame,layoutHeights[`header:${outfit.id}`]));
-  const commitParentResize=(snapshot:BoardResizeSnapshot,next:Rect)=>{
+  // Titles wrap to the new width, so read their real height before making room for them.
+  const measureBoardHeader=(snapshot:BoardResizeSnapshot,next:ResizeTarget):ResizeTarget=>{
+    const heading=snapshot.header?worldRef.current?.querySelector<HTMLElement>(`[data-layout-key="header:${snapshot.id}"]`):null;
+    if(!heading)return next;
+    const before=heading.style.width;
+    heading.style.width=boardHeaderWidth(next.width,Boolean(snapshot.members.length||snapshot.elements.length))+'px';
+    const headerHeight=heading.offsetHeight;
+    heading.style.width=before;
+    return {...next,headerHeight};
+  };
+  const commitParentResize=(snapshot:BoardResizeSnapshot,next:ResizeTarget)=>{
     if(!editingMode||devViewRef.current==='visitor')return;
-    dispatchHistory({type:'edit',group:historyGroup.current,update:current=>applyBoardResize(current,snapshot,next)});
+    const measured=measureBoardHeader(snapshot,next);
+    dispatchHistory({type:'edit',group:historyGroup.current,update:current=>applyBoardResize(current,snapshot,measured)});
   };
   const restoreBoardResizePreview=(resize:OutfitResizeState)=>{
     if(boardResizeFrameRef.current!==null)cancelAnimationFrame(boardResizeFrameRef.current);
@@ -3818,7 +3835,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     resize.frame?.removeAttribute('data-resizing-parent');
   };
   const previewBoardResize=(resize:OutfitResizeState)=>{
-    const next=resize.next, projected=projectBoardResize(resize.snapshot,next);
+    const next=measureBoardHeader(resize.snapshot,resize.next), projected=projectBoardResize(resize.snapshot,next);
     resize.frame?.setAttribute('data-resizing-parent','true');
     const patch=(node:HTMLElement|null|undefined,style:Record<string,string>)=>{if(!node)return;if(!resize.preview.has(node))resize.preview.set(node,node.getAttribute('style')??'');for(const [key,value] of Object.entries(style))node.style.setProperty(key,value);};
     const geometry=(r:Rect)=>({left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px'});
