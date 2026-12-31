@@ -12,13 +12,15 @@ export function boardHeaderLayout(outfit: Outfit, frame: Rect, measuredHeight?: 
   const height = Math.max(1, measuredHeight || saved?.height || 110);
   return {
     inset: Math.min(frame.height * .8, Math.max(1, saved?.inset ?? Math.max(92, height + 32))),
-    width: Math.max(1, saved?.width ?? boardHeaderWidth(frame.width,filled)),
+    width: boardHeaderWidth(frame.width,filled),
     height,
   };
 }
 
-/** Titles wrap to the board. They only shrink on boards too narrow for a few words. */
-export const boardHeaderWidth = (frameWidth: number, filled: boolean) => Math.max(filled ? 260 : 180, frameWidth - 36);
+/** Titles wrap to the board and ease down with it: full size from 420 wide, never below about four fifths
+ * until the board is too narrow for a few words. */
+const titleEase = (frameWidth: number) => Math.min(1, Math.max(.82, frameWidth / 420));
+export const boardHeaderWidth = (frameWidth: number, filled: boolean) => Math.max(filled ? 260 : 180, (frameWidth - 36) / titleEase(frameWidth));
 const isFilled = (snapshot: BoardResizeSnapshot) => Boolean(snapshot.members.length || snapshot.elements.length);
 
 /** Room for the title and total at full size after a board changes size. */
