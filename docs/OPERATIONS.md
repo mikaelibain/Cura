@@ -8,6 +8,7 @@ You get an email only if something needs a look. Open /admin when it comes, or e
 
 - /admin: which stores fail to import, and whether new people come back.
 - Supabase, Reports: database size.
+- /admin, Messages: feedback people sent from inside Cura. Answer, then press Done. Messages are erased after 90 days.
 - Firecrawl, Cloudflare and Google Cloud: spending.
 
 ## Every month

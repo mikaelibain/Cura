@@ -39,6 +39,14 @@
 .account-dialog p { margin: 0; color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
 .account-dialog input { width: 100%; min-height: 48px; box-sizing: border-box; padding: 0 .9rem; border: 1px solid var(--color-border-strong); border-radius: .9rem; background: #fff; color: var(--color-text); font: 400 1rem var(--font-ui); }
 .account-dialog label { font-size: var(--text-sm); }
+.account-dialog textarea { width: 100%; min-height: 8rem; box-sizing: border-box; padding: .75rem .9rem; border: 1px solid var(--color-border-strong); border-radius: .9rem; background: #fff; color: var(--color-text); font: 400 1rem/1.5 var(--font-ui); resize: vertical; }
+.find-results { display: grid; max-height: min(24rem, 50dvh); gap: .25rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.find-results button { display: flex; width: 100%; min-height: 60px; align-items: center; gap: .8rem; padding: .4rem .5rem; border: 0; border-radius: .9rem; background: transparent; color: var(--color-text); font: 400 var(--text-sm)/1.35 var(--font-ui); text-align: start; cursor: pointer; }
+.find-results button:hover, .find-results button:focus-visible { background: var(--color-surface-muted); }
+.find-results :is(img, i) { width: 44px; height: 52px; flex: none; border-radius: .5rem; background: var(--color-surface-muted); object-fit: contain; }
+.find-results span { display: grid; min-width: 0; }
+.find-results strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.find-results small { overflow: hidden; color: var(--color-text-secondary); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
 .account-check { display: flex; align-items: flex-start; gap: .6rem; line-height: 1.45; }
 .account-dialog .account-check input { width: 20px; min-height: 20px; flex: none; margin: .1rem 0 0; accent-color: var(--color-focus); }
 .account-bot { min-height: 65px; }
@@ -119,6 +127,7 @@ body:has(.admin) { overflow: auto; }
 .admin th, .admin td { padding: .55rem .6rem; border-bottom: 1px solid var(--color-border); text-align: start; }
 .admin td.number, .admin th.number { text-align: end; font-variant-numeric: tabular-nums; }
 .admin-note { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.admin .admin-message { max-width: 44rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .admin .is-off { color: #8f4640; font-weight: 600; }
 /* Two buttons side by side in a pop-up: the main one must not push the other off the edge. */
 .add-modal .delete-confirmation-actions { flex-wrap: wrap; align-items: center; }

@@ -35,6 +35,14 @@ export function findBlockedWord(snapshot){
   return '';
 }
 const LINKS_PER_ACCOUNT=200;
+// What a chat app shows when a link is posted: the title, the name on it, how many products and one picture.
+// Kept as a short note beside the board. Storage allows 2 KB of notes, so a very long picture address is left out.
+export function shareCard(snapshot){
+  const card={title:snapshot.title.slice(0,70),owner:snapshot.owner.slice(0,40),count:snapshot.items.length,picture:snapshot.items.map(i=>i.imageUrl).find(u=>/^https?:/i.test(u??''))};
+  const text=encodeURIComponent(JSON.stringify(card));
+  if(text.length<=1500)return text;
+  return encodeURIComponent(JSON.stringify({...card,picture:undefined})).slice(0,4000);
+}
 // Removes a shared board, its note in the owner's list and any report about it.
 export async function removeShare(bucket,id){
   const object=await bucket.head(`shares/${id}`);
@@ -85,7 +93,7 @@ export async function handlePublicShare(request,bucket,checks={}){
       if(owner&&(await bucket.list({prefix:`owners/${owner}/`,limit:LINKS_PER_ACCOUNT})).objects.length>=LINKS_PER_ACCOUNT)return shareJson({error:'You have 200 shared links. Revoke some first.'},409);
       const days=[7,30].includes(sent.expiresInDays)?sent.expiresInDays:0;
       const shareId=crypto.randomUUID(),secret=crypto.randomUUID()+crypto.randomUUID();
-      await bucket.put(`shares/${shareId}`,JSON.stringify(snapshot),{customMetadata:{revokeHash:await digest(secret),...(owner?{owner}:{}),...(days?{expiresAt:String(Date.now()+days*86_400_000)}:{})},httpMetadata:{contentType:'application/json'}});
+      await bucket.put(`shares/${shareId}`,JSON.stringify(snapshot),{customMetadata:{revokeHash:await digest(secret),card:shareCard(snapshot),...(owner?{owner}:{}),...(days?{expiresAt:String(Date.now()+days*86_400_000)}:{})},httpMetadata:{contentType:'application/json'}});
       if(owner)await bucket.put(`owners/${owner}/${shareId}`,'',{customMetadata:{title:encodeURIComponent(snapshot.title.slice(0,80))}});
       return shareJson({id:shareId,secret},201);
     }catch{return shareJson({error:'Unable to publish this canvas'},400);}

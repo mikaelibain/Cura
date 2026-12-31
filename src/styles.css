@@ -2086,10 +2086,6 @@ body .app-shell > .inspector.selected-product-inspector.compact-template-inspect
 .sticker-resize.corner-se { inset: auto -10px -10px auto; cursor: nwse-resize; }
 .item-size-stepper { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; padding: .3rem; }
 .item-size-stepper button { min-width: 0; min-height: 2.5rem; border: 1px solid var(--color-border); border-radius: var(--radius-small); background: var(--color-sage-soft); color: var(--color-focus); }
-.planned-setting { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: .75rem; margin-block: .75rem; padding: .75rem; border: 1px solid var(--color-border); border-radius: var(--radius-medium); background: var(--color-surface-muted); color: var(--color-text-secondary); }
-.planned-setting > span:first-child { display: grid; min-width: 0; gap: .2rem; }
-.planned-setting small { color: var(--color-text-muted); }
-.coming-soon-badge { flex: 0 0 auto; padding: .25rem .5rem; border-radius: var(--radius-pill); background: var(--color-surface-raised); color: var(--color-text-muted); font-size: var(--text-xs); }
 .paste-clipboard-button { align-self: flex-start; min-height: var(--touch-target); padding: .45rem .8rem; border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-sage-soft); color: var(--color-focus); }
 .settings-modal, .add-product-modal { max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 2 * var(--outer-gutter)); max-height: var(--sheet-max-block); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-sage) 38%, transparent) transparent; }
 .settings-modal::-webkit-scrollbar, .add-product-modal::-webkit-scrollbar, .inspector::-webkit-scrollbar, .item-menu::-webkit-scrollbar { width: 5px; }
@@ -2240,3 +2236,21 @@ body .app-shell[data-pointer="coarse"] > .inspector.selected-product-inspector.c
 }
 
 .outfit-price > small.budget-over { color: var(--color-danger); font-weight: 600; }
+
+/* What a new visitor reads on an empty canvas. */
+.first-look { position: absolute; z-index: 1; top: 47%; left: 50%; display: grid; width: min(40rem, calc(100% - 2.5rem)); justify-items: center; gap: 1.4rem; transform: translate(-50%, -50%); color: var(--color-text); text-align: center; }
+.first-look h2 { margin: 0; font-family: var(--font-decorative); font-size: var(--text-display); font-weight: 500; line-height: 1.12; letter-spacing: -.02em; text-wrap: balance; }
+.first-look ol { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1.6rem; margin: 0; padding: 0; color: var(--color-text-secondary); font-size: var(--text-md); list-style: none; }
+.first-look ol b { color: var(--color-text); font-weight: 600; }
+.first-look > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem 1.25rem; }
+.first-look button { min-height: 48px; padding: 0 1.4rem; border: 0; border-radius: var(--radius-pill); background: var(--color-focus); color: var(--color-surface-raised); font: 600 var(--text-sm) var(--font-ui); cursor: pointer; }
+.first-look a { display: inline-flex; min-height: 44px; align-items: center; color: var(--color-focus); font-size: var(--text-sm); font-weight: 600; text-underline-offset: .2em; }
+.first-look :is(a, button):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.canvas-background-hint.is-below { top: auto; bottom: 6.5rem; transform: translateX(-50%); }
+.app-shell[data-pointer="coarse"] .canvas-background-hint.is-below { display: none; }
+@media (max-width: 40rem) { .first-look ol { display: grid; gap: .3rem; } }
+@media (max-height: 30rem), (max-width: 22rem) { .first-look { gap: .8rem; } .first-look ol, .canvas-background-hint.is-below { display: none; } .first-look h2 { font-size: var(--text-xl); } }
+@media (max-width: 22rem) { .first-look { top: 56%; } .app-shell .topbar .board-total strong { flex-wrap: nowrap; white-space: nowrap; overflow-wrap: normal; font-size: var(--text-xs); } .app-shell .topbar .board-total strong > span, .app-shell .topbar .wordmark > span { display: none; } }
+/* Red is kept for buttons that erase something. */
+.settings-modal .clear-board-button.is-plain { border-color: var(--color-border-strong); background: var(--color-surface-raised); color: var(--color-text); }
+.settings-modal .modal-note a { color: var(--color-focus); }

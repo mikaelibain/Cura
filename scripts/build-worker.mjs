@@ -8,6 +8,7 @@ const contentType = (file) => ({
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
 }[path.extname(file).toLowerCase()] ?? 'application/octet-stream');
@@ -47,7 +48,7 @@ addTree('dist/fonts', '/fonts');
 // falls back to whatever font the phone has.
 const uiFont = 'template-assets/first-ten/fonts/DMSans.ttf';
 if (existsSync(path.join('dist', uiFont))) addFile(path.join('dist', uiFont), '/' + uiFont);
-for (const name of ['favicon.ico', 'favicon.svg', 'robots.txt', 'privacy.html', 'terms.html', 'help.html', 'copyright.html']) {
+for (const name of ['favicon.ico', 'favicon.svg', 'robots.txt', 'privacy.html', 'terms.html', 'help.html', 'copyright.html', 'pages.css', 'apple-touch-icon.png', 'icon-192.png', 'social-card.png']) {
   if (statSync(path.join('dist', name), { throwIfNoEntry: false })?.isFile()) addFile(path.join('dist', name), `/${name}`);
 }
 
@@ -74,7 +75,7 @@ if (existsSync('.openai/hosting.json')) copyFileSync('.openai/hosting.json', 'di
 // Cloudflare serves these itself (see "assets" in wrangler.jsonc): free, unlimited, and without waking the
 // Worker, so a flood of visits cannot use up its daily allowance on them. The Worker keeps its own copy
 // for hosts without that feature. Pages stay with the Worker, which marks shared links as unlisted.
-const served = Object.keys(assets).filter(urlPath => /^\/(?:assets|fonts|template-assets)\//.test(urlPath) || /^\/favicon\./.test(urlPath));
+const served = Object.keys(assets).filter(urlPath => /^\/(?:assets|fonts|template-assets)\//.test(urlPath) || /^\/(?:favicon\.|[\w-]+\.png$)/.test(urlPath));
 rmSync('dist/static', { recursive: true, force: true });
 for (const urlPath of served) {
   const target = path.join('dist/static', urlPath);
@@ -83,6 +84,7 @@ for (const urlPath of served) {
 }
 const kept = '  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  X-Content-Type-Options: nosniff\n  Strict-Transport-Security: max-age=31536000\n';
 writeFileSync('dist/static/_headers', ['/assets/*', '/fonts/*', '/template-assets/*'].map(rule => rule + '\n' + kept).join('')
+  + served.filter(urlPath => urlPath.endsWith('.png')).map(urlPath => urlPath + '\n  ! Cache-Control\n  Cache-Control: public, max-age=86400\n  X-Content-Type-Options: nosniff\n').join('')
   + "/favicon.*\n  ! Cache-Control\n  Cache-Control: public, max-age=3600\n  X-Content-Type-Options: nosniff\n  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\n");
 
 // The Worker embeds the application shell and compiled bundles. Keep the
