@@ -67,16 +67,18 @@ for(const handle of ['n','s','e','w']) test(handle+' edge changes only the board
  }
 });
 
-test('titles stay full size when a board is made smaller, on empty boards and boards with products',()=>{
+test('titles ease down gently with a smaller board and stay readable',()=>{
  const empty={id:'empty',name:'Board 1',budget:null,itemIds:[]}, wide={x:100,y:100,width:780,height:620};
- const lane=boardHeaderLayout(empty,wide,75), snap=captureBoardResize(empty,wide,[],lane);
- const small={x:100,y:100,width:298,height:464,headerHeight:75}, r=projectBoardResize(snap,small);
- assert.equal(fitBoardHeader(small,r.headerLayout).scale,1);
- // Boards that were already shrunk by the old rule recover without being touched.
- const old={...empty,headerLayout:{inset:80,width:744,height:75}};
- assert.equal(fitBoardHeader(small,boardHeaderLayout(old,small,75)).scale,1);
- const half={...frame,width:300,height:400,headerHeight:120}, products=projectBoardResize(snapshot,half);
- assert.ok(fitBoardHeader(half,products.headerLayout).scale>.95);
+ const lane=boardHeaderLayout(empty,wide,62), snap=captureBoardResize(empty,wide,[],lane);
+ const size=width=>{const next={...wide,width,headerHeight:62};return fitBoardHeader(next,projectBoardResize(snap,next).headerLayout).scale;};
+ assert.equal(size(780),1);assert.equal(size(1200),1);
+ assert.ok(size(360)<1&&size(360)>size(298));
+ assert.ok(size(298)>.8&&size(298)<.9);
+ // Boards shrunk by the old rule, which squeezed the title to a third, recover without being touched.
+ const old={...empty,headerLayout:{inset:80,width:744,height:62}}, small={x:100,y:100,width:298,height:464};
+ assert.ok(fitBoardHeader(small,boardHeaderLayout(old,small,62)).scale>.8);
+ const half={...frame,width:300,height:400,headerHeight:100}, products=projectBoardResize(snapshot,half);
+ assert.ok(fitBoardHeader(half,products.headerLayout).scale>.8);
  assert.ok(products.members.every(m=>contains(products.content,m.rect)));
 });
 test('making a board small and then big again gives the title its original room',()=>{
