@@ -11,7 +11,7 @@ const freshWorker = async () => (await import('data:text/javascript;base64,' + B
 const bucket = () => {
   const files = new Map();
   return { files, head: async k => files.get(k) ?? null, get: async k => files.has(k) ? { text: async () => files.get(k).body, customMetadata: files.get(k).customMetadata } : null,
-    put: async (k, body, o = {}) => { files.set(k, { body, customMetadata: o.customMetadata }); }, delete: async k => { for (const x of [k].flat()) files.delete(x); },
+    put: async (k, body, o = {}) => { if (o.onlyIf && files.has(k)) return null; files.set(k, { body, customMetadata: o.customMetadata }); return {}; }, delete: async k => { for (const x of [k].flat()) files.delete(x); },
     list: async ({ prefix }) => ({ truncated: false, objects: [...files].filter(([k]) => k.startsWith(prefix)).map(([key, v]) => ({ key, customMetadata: v.customMetadata })) }) };
 };
 // Stands in for the internet: blocked stores, Firecrawl, Supabase, Google and Resend.
@@ -44,7 +44,7 @@ test('an account is counted by the database, not by address', async () => {
     const worker = await freshWorker(), signedIn = { authorization: 'Bearer ' + TOKEN };
     await ask(worker, e, 1, signedIn); assert.equal(count(calls, FIRE), 1);
     assert.equal((await (await ask(worker, e, 2, signedIn)).json()).importStatus, 'limit_reached');
-    assert.equal(count(calls, FIRE), 1); assert.ok(![...e.BUCKET.files.keys()].some(key => key.startsWith('guest-imports/')));
+    assert.equal(count(calls, FIRE), 1); assert.ok(![...e.BUCKET.files.keys()].some(key => key.includes('/guest-paid/')));
   });
 });
 
@@ -52,7 +52,7 @@ test('nothing is spent when the account cannot be checked, and a made-up sign-in
   const signedIn = { authorization: 'Bearer ' + TOKEN };
   await internet({ [SUPA]: () => new Response('', { status: 503 }) }, async calls => { await ask(await freshWorker(), env(), 1, signedIn); assert.equal(count(calls, FIRE), 0); });
   const e = env();
-  await internet({ [SUPA]: () => new Response('{}', { status: 401 }) }, async calls => { await ask(await freshWorker(), e, 1, signedIn); assert.equal(count(calls, FIRE), 1); assert.equal([...e.BUCKET.files.keys()].filter(key => key.startsWith('guest-imports/')).length, 1); });
+  await internet({ [SUPA]: () => new Response('{}', { status: 401 }) }, async calls => { await ask(await freshWorker(), e, 1, signedIn); assert.equal(count(calls, FIRE), 1); assert.equal([...e.BUCKET.files.keys()].filter(key => key.includes('/guest-paid/')).length, 1); });
 });
 
 test('dangerous links are refused on import and on sharing, with the key kept out of the address', async () => {
@@ -63,7 +63,7 @@ test('dangerous links are refused on import and on sharing, with the key kept ou
     const answer = await worker.fetch(new Request('https://cura.test/api/extract-product', { method: 'POST', body: JSON.stringify({ url: 'https://evil.example/login' }) }), e);
     assert.equal(answer.status, 403); assert.equal(count(calls, 'evil.example'), 0);
     assert.equal((await share([...Array(9)].map((_, i) => 'https://good.example/' + i).concat('https://evil.example/x'))).status, 422);
-    assert.equal(e.BUCKET.files.size, 0);
+    assert.ok(![...e.BUCKET.files.keys()].some(key => key.startsWith('shares/')));
     assert.equal((await share(['https://good.example/1'])).status, 201);
     assert.ok(calls.every(call => !call.url.includes('secret-key')));
   });
@@ -97,4 +97,90 @@ test('the whole site stops paying at the daily ceiling', async () => {
     for (let n = 0; n < 6; n += 1) await ask(await freshWorker(), e, n, { authorization: 'Bearer ' + TOKEN });
     assert.equal(count(calls, FIRE), 3); assert.equal(count(calls, 'shop.example.com'), 6, 'free reading goes on');
   });
+});
+
+const RISK = 'webrisk.googleapis.com', BRAVE = 'api.search.brave.com';
+const boardOf = links => JSON.stringify({ version: 1, title: 'T', boards: [], items: links.map((link, i) => ({ id: 'i' + i, link })) });
+const shareAs = (worker, e, links, headers = {}) => worker.fetch(new Request('https://cura.test/api/shares', { method: 'POST', headers: { 'cf-connecting-ip': '203.0.113.5', ...headers }, body: boardOf(links) }), e);
+
+test('strangers together can use only two thirds of a day, so members always have some left', async () => {
+  const e = env({ PAID_LOOKUPS_PER_DAY: '9' });
+  await internet({ [SUPA]: url => Response.json(url.includes('take_import') ? 20 : { id: '11111111-1111-4111-8111-111111111111' }) }, async calls => {
+    for (let n = 0; n < 20; n += 1) await ask(await freshWorker(), e, n, { 'cf-connecting-ip': '203.0.113.' + n });
+    assert.equal(count(calls, FIRE), 6);
+    await ask(await freshWorker(), e, 50, { authorization: 'Bearer ' + TOKEN }); assert.equal(count(calls, FIRE), 7, 'a member still can');
+  });
+});
+
+test('when storage cannot be read or written, nothing is spent', async () => {
+  for (const broken of ['list', 'put']) {
+    const e = env(); e.BUCKET[broken] = async () => { throw new Error('busy'); };
+    await internet({}, async calls => { await ask(await freshWorker(), e, 1); assert.equal(count(calls, FIRE), 0, broken); });
+  }
+});
+
+test('paid lookups can be kept for people with an account', async () => {
+  await internet({ [SUPA]: () => Response.json(20) }, async calls => {
+    const e = env({ GUEST_PAID_OFF: 'on' });
+    await ask(await freshWorker(), e, 1); assert.equal(count(calls, FIRE), 0);
+    await ask(await freshWorker(), e, 2, { authorization: 'Bearer ' + TOKEN }); assert.equal(count(calls, FIRE), 1);
+  });
+});
+
+test('picture searches stop for one visitor at 60 a day and for everyone at the ceiling', async () => {
+  const search = async (e, ip) => (await freshWorker()).fetch(new Request('https://cura.test/api/picture-search?q=hair', { headers: { 'cf-connecting-ip': ip } }), e);
+  await internet({ [BRAVE]: () => Response.json({ results: [] }) }, async calls => {
+    const e = env({ BRAVE_SEARCH_API_KEY: 'k', SEARCHES_PER_DAY: '99' });
+    for (let n = 0; n < 65; n += 1) await search(e, '203.0.113.7');
+    assert.equal(count(calls, BRAVE), 60);
+    for (let n = 0; n < 20; n += 1) await search(e, '203.0.114.' + n);
+    assert.equal(count(calls, BRAVE), 66); assert.equal((await search(e, '203.0.115.1')).status, 429);
+  });
+});
+
+test('link checks are remembered, capped, and running out never counts as safe', async () => {
+  const links = (n, from = 0) => Array.from({ length: n }, (_, i) => 'https://shop.example.com/' + (i + from));
+  await internet({ [RISK]: () => Response.json({}) }, async calls => {
+    const e = env({ GOOGLE_WEB_RISK_API_KEY: 'k' });
+    assert.equal((await shareAs(await freshWorker(), e, links(30))).status, 201); assert.equal(count(calls, RISK), 30);
+    assert.equal((await shareAs(await freshWorker(), e, links(30))).status, 201); assert.equal(count(calls, RISK), 30, 'not asked twice');
+    assert.doesNotMatch([...e.BUCKET.files.keys()].join(), /shop\.example/, 'links are remembered only in scrambled form');
+    // More new links than one request may check: it says so and carries on where it stopped.
+    const first = await shareAs(await freshWorker(), e, links(70, 100)); assert.equal(first.status, 503); assert.equal((await first.json()).again, true);
+    assert.equal((await shareAs(await freshWorker(), e, links(70, 100))).status, 201); assert.equal(count(calls, RISK), 100);
+  });
+  await internet({ [RISK]: () => Response.json({}) }, async calls => {
+    const e = env({ GOOGLE_WEB_RISK_API_KEY: 'k', LINK_CHECKS_PER_DAY: '60' });
+    for (let n = 0; n < 8; n += 1) await shareAs(await freshWorker(), e, links(10, n * 10), { 'cf-connecting-ip': '203.0.113.' + n });
+    assert.equal(count(calls, RISK), 40);
+    const refused = await shareAs(await freshWorker(), e, links(10, 900), { 'cf-connecting-ip': '203.0.113.99' });
+    assert.equal(refused.status, 503); assert.match((await refused.json()).error, /can’t be shared until tomorrow/);
+  });
+  // The free plan's cap on outgoing calls.
+  let left = 12;
+  await internet({ [RISK]: () => { if (left-- <= 0) throw new Error('Too many subrequests.'); return Response.json({}); } }, async () => {
+    const answer = await shareAs(await freshWorker(), env({ GOOGLE_WEB_RISK_API_KEY: 'k' }), links(30)); assert.equal(answer.status, 503); assert.equal((await answer.json()).again, true);
+  });
+});
+
+test('one visitor can make 40 links a day; a dangerous link never uses one up', async () => {
+  await internet({}, async () => {
+    const e = env(); let made = 0;
+    for (let n = 0; n < 45; n += 1) if ((await shareAs(await freshWorker(), e, ['https://shop.example.com/' + n])).status === 201) made += 1;
+    assert.equal(made, 40);
+  });
+});
+
+test('group totals: brands, kinds, prices and countries, each alone and never who', async () => {
+  const sent = [];
+  const page = '<meta property="og:title" content="Repair Hair Mask"><meta property="og:image" content="https://shop.example.com/a.jpg"><script type="application/ld+json">{"@type":"Product","name":"Repair Hair Mask","brand":"L’Oréal & Co","offers":{"price":"42.00","priceCurrency":"CAD"}}</script>';
+  const run = async (host, headers = {}, body = {}) => { const e = env({ COUNTS_KEY: 'count-key' }), waits = [];
+    await internet({ [host]: () => new Response(page, { headers: { 'content-type': 'text/html' } }), [SUPA]: (url, o) => { if (url.endsWith('/add_trends')) sent.push(JSON.parse(o.body)); return Response.json(null); } }, async () => {
+      await (await freshWorker()).fetch(new Request('https://cura.test/api/extract-product', { method: 'POST', headers: { 'content-length': '60', 'cf-ipcountry': 'CA', 'cf-connecting-ip': '203.0.113.9', ...headers }, body: JSON.stringify({ url: `https://${host}/p`, ...body }) }), e, { waitUntil: p => waits.push(p) }); await Promise.all(waits); }); return sent.splice(0); };
+  const [one] = await run('shop.example.com');
+  assert.deepEqual(one.entries, [['brand', 'loreal-and-co'], ['store', 'shop.example.com'], ['kind', 'haircare'], ['price', 'cad-25-to-50'], ['save_country', 'ca']]);
+  assert.doesNotMatch(JSON.stringify(one), /203\.0|\/p"/);
+  assert.equal((await run('shop.example.com', { 'x-cura-quiet': '1' })).length, 0, 'people who said no are left out');
+  assert.equal((await run('shop.example.com', {}, { checking: true })).length, 0, 'a price check is not a save');
+  assert.ok(!(await run('www.etsy.com'))[0].entries.some(([name]) => name === 'brand'), 'private sellers’ names are left out');
 });

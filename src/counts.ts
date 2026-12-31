@@ -8,11 +8,14 @@ export const isQuiet = (): boolean => {
     return /^(?:localhost|127\.|\[::1\])/.test(location.hostname) || signals.globalPrivacyControl === true || signals.doNotTrack === '1' || localStorage.getItem(quietKey) === '1';
   } catch { return true; }
 };
+// Anyone can switch themselves off in Settings. A browser that asks not to be tracked is left out already.
+export const isLeftOut = (): boolean => { try { return localStorage.getItem(quietKey) === '1'; } catch { return false; } };
+export const setLeftOutOfTotals = (out: boolean) => { try { if (out) localStorage.setItem(quietKey, '1'); else localStorage.removeItem(quietKey); } catch { /* storage is blocked, so nothing is counted anyway */ } };
 // The owner's own browser is left out after opening the admin page.
 export const leaveOutThisBrowser = () => { try { localStorage.setItem(quietKey, '1'); } catch { /* storage is blocked */ } };
 export const quietHeader = (): Record<string, string> => isQuiet() ? { 'X-Cura-Quiet': '1' } : {};
 
-export type CountName = 'board_made' | 'template_used' | 'store_click' | 'price_check' | 'share_copied' | 'sign_in' | 'guest_locked' | 'save_failed' | 'crash';
+export type CountName = 'visit' | 'board_made' | 'template_used' | 'store_click' | 'price_check' | 'share_copied' | 'sign_in' | 'guest_locked' | 'save_failed' | 'crash';
 export function count(name: CountName, link?: string, kind = '') {
   if (isQuiet()) return;
   let detail = kind;

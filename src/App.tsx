@@ -24,7 +24,7 @@ import type { LayoutTarget, ResponsiveLayout } from './canvas/responsiveLayout';
 import { respectCanvasLocks } from './canvas/lockProtection';
 import { captureBoardMove, applyBoardMove, type BoardMoveSnapshot } from './canvas/boardMove';
 import { captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardResize, boardHeaderLayout, boardHeaderWidth, fitBoardHeader, type BoardHeaderLayout, type BoardResizeSnapshot, type ResizeTarget } from './canvas/boardResize';
-import { count, openStore, quietHeader } from './counts';
+import { count, isLeftOut, openStore, quietHeader, setLeftOutOfTotals } from './counts';
 import { loadSavedLinks, removeSavedLink } from './savedLinks';
 import { TEMPLATES_ON } from './features';
 import { openFeedback } from './Feedback';
@@ -761,6 +761,8 @@ export const legacyPublicSnapshot=(id:string):PublicShareSnapshot|null=>{const o
 
 function appendPublicCopy(current:Board,snapshot:PublicShareSnapshot):Board|null {
   if(!snapshot.allowCopy||current.locked)return null;
+  // More than an account can hold would never be saved.
+  if(current.items.length+snapshot.items.length>500||current.outfits.length+snapshot.boards.length>100)return null;
   const group=union([...snapshot.boards.map(b=>b.rect),...snapshot.items.map(i=>i.rect),...snapshot.sections.map(s=>s.rect)]);if(!group)return null;
   const occupied=[...current.items.map(i=>({x:i.x,y:i.y,width:itemCardWidth(i,current.outfits.find(o=>o.itemIds.includes(i.id)))*itemScale(i),height:itemHeight(i,{},current.outfits.find(o=>o.itemIds.includes(i.id)))})),...current.outfits.flatMap(o=>{const b=getOutfitBounds(o,current.items);return b?[{x:b.left,y:b.top,width:b.width,height:b.height}]:[];}),...(current.sections??[])];
   let page={x:0,y:0,...(current.canvasSize??DEFAULT_CANVAS_SIZE)};let position=findOpenPlacement({x:24,y:24},group,page,occupied,24);
@@ -907,6 +909,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const [isManual, setIsManual] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isFinding, setIsFinding] = useState(false);
+  const [leftOut, setLeftOut] = useState(isLeftOut);
   const [isSizingOpen, setIsSizingOpen] = useState(false);
   const [sharedCollection, setSharedCollection] = useState<SharedCollection<Board> | null>(sharedCollectionFromLocation);
   const [sharedSelectedIds, setSharedSelectedIds] = useState<string[]>([]);
@@ -925,7 +928,10 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     setProcessingLabel(BOARD_FULL_MESSAGE);
     window.setTimeout(() => setProcessingLabel(current => current === BOARD_FULL_MESSAGE ? null : current), 4000);
   };
-  useEffect(()=>{if(new URLSearchParams(location.search).get('copy-share')!=='1')return;let snapshot:PublicShareSnapshot;try{const raw=sessionStorage.getItem(SHARE_COPY_KEY);if(!raw)return;snapshot=sanitizeShareSnapshot(JSON.parse(raw));}catch{return;}sessionStorage.removeItem(SHARE_COPY_KEY);window.history.replaceState(null,'',location.pathname);const next=appendPublicCopy(board,snapshot);if(next){setBoard(next);count('share_copied');setProcessingLabel('Editable copy added to your canvas.');}else setProcessingLabel('Could not fit the copy. Your existing canvas was not changed.');},[]);
+  useEffect(()=>{let snapshot:PublicShareSnapshot;try{const raw=sessionStorage.getItem(SHARE_COPY_KEY);if(!raw)return;snapshot=sanitizeShareSnapshot(JSON.parse(raw));}catch{return;}
+    // After the 7 days a guest signs in first. The copy waits in this tab and is added to the account.
+    if(account?.readOnly){window.history.replaceState(null,'',location.pathname);setProcessingLabel('Sign in to add this copy. It is waiting for you.');account.onSignIn();return;}
+    sessionStorage.removeItem(SHARE_COPY_KEY);window.history.replaceState(null,'',location.pathname);const next=appendPublicCopy(board,snapshot);if(next){setBoard(next);count('share_copied');setProcessingLabel('Editable copy added to your canvas.');}else setProcessingLabel('Could not fit the copy. Your existing canvas was not changed.');},[]);
   const [alternativeItemId, setAlternativeItemId] = useState<string | null>(null);
   const [matchPicker, setMatchPicker] = useState<MatchPicker | null>(null);
   const [imageIntentPicker, setImageIntentPicker] = useState<ImageIntentPicker | null>(null);
@@ -1626,7 +1632,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     let found: PriceCheck = { itemId: item.id, state: 'missing' };
     try {
       const response = await fetch('/api/extract-product', { method: 'POST', signal: AbortSignal.timeout(50_000),
-        headers: { 'Content-Type': 'application/json', ...quietHeader(), ...await accountRef.current?.authHeader() }, body: JSON.stringify({ url }) });
+        headers: { 'Content-Type': 'application/json', ...quietHeader(), ...await accountRef.current?.authHeader() }, body: JSON.stringify({ url, checking: true }) });
       const answer: { price?: string; currency?: string; priceEstimated?: boolean; priceStale?: boolean } = response.ok ? await response.json() : {};
       const price = Number.parseFloat(answer.price ?? ''), currency = (answer.currency ?? '').toUpperCase();
       if (hasValidProductPrice(price, currency) && price > 0 && !answer.priceEstimated && !answer.priceStale) {
@@ -5171,6 +5177,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
             <label className="switch-row"><input type="checkbox" checked={!userSettings.skipExternalLinkConfirmation} onChange={(event) => setUserSettings((settings) => ({ ...settings, skipExternalLinkConfirmation: !event.target.checked }))} /> Confirm before opening external product websites</label>
 
             <p className="modal-note"><a href="/privacy.html" target="_blank" rel="noreferrer">Privacy: what Cura stores</a> · <a href="/terms.html" target="_blank" rel="noreferrer">Terms of use</a> · <a href="/help.html" target="_blank" rel="noreferrer">Help</a></p>
+            <label className="switch-row"><input type="checkbox" checked={!leftOut} onChange={(event) => { setLeftOut(!event.target.checked); setLeftOutOfTotals(!event.target.checked); }} /> Count me in Cura’s group totals (never who you are)</label>
             <button className="clear-board-button is-plain" type="button" onClick={openFeedback}>Send feedback</button>
             <button className="clear-board-button is-plain" type="button" onClick={() => downloadBoardsCopy(boardKey)}>Download a copy of my boards</button>
             <button className="submit-button" type="submit">Save settings</button>

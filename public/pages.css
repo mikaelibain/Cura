@@ -15,5 +15,7 @@ h1{margin:0 0 .75rem;font:500 clamp(2.25rem,1.8rem + 2vw,3.25rem)/1.12 CuraPlayf
 h1+p{margin:0 0 2.5rem;color:#625b51;font-size:1.125rem}
 h2{margin:2.25rem 0 .4rem;font-size:1.125rem;font-weight:600;line-height:1.35}
 p{margin:0 0 .75rem;overflow-wrap:anywhere}
+ul{margin:0 0 .75rem;padding-inline-start:1.25rem}
+li{margin:0 0 .35rem}
 .open{display:inline-flex;min-height:48px;align-items:center;margin-top:2.5rem;padding:0 1.4rem;border-radius:999px;background:#425d38;color:#fff;font-weight:600;text-decoration:none}
 @media print{header,.open{display:none}}

@@ -127,6 +127,10 @@ body:has(.admin) { overflow: auto; }
 .admin th, .admin td { padding: .55rem .6rem; border-bottom: 1px solid var(--color-border); text-align: start; }
 .admin td.number, .admin th.number { text-align: end; font-variant-numeric: tabular-nums; }
 .admin-note { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.admin-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.25rem 2rem; }
+.admin h3 { margin: 0 0 .35rem; font-size: var(--text-md); }
+.admin select { min-height: 44px; padding: 0 .8rem; border: 1px solid var(--color-border-strong); border-radius: .7rem; background: #fff; color: var(--color-text); font: 400 1rem var(--font-ui); }
+.admin-groups td:first-child { overflow-wrap: anywhere; }
 .admin .admin-message { max-width: 44rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .admin .is-off { color: #8f4640; font-weight: 600; }
 /* Two buttons side by side in a pop-up: the main one must not push the other off the edge. */

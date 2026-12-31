@@ -15,7 +15,7 @@ const freshWorker = async () => (await import('data:text/javascript;base64,' + B
 const bucket = () => {
   const files = new Map(), read = [];
   return { files, read, head: async k => files.get(k) ?? null, get: async k => { read.push(k); return files.has(k) ? { text: async () => files.get(k).body, customMetadata: files.get(k).customMetadata } : null; },
-    put: async (k, body, o = {}) => { files.set(k, { body, customMetadata: o.customMetadata }); }, delete: async k => { [k].flat().forEach(key => files.delete(key)); },
+    put: async (k, body, o = {}) => { if (o.onlyIf && files.has(k)) return null; files.set(k, { body, customMetadata: o.customMetadata }); return {}; }, delete: async k => { [k].flat().forEach(key => files.delete(key)); },
     list: async ({ prefix, limit = 1000 }) => ({ truncated: false, objects: [...files].filter(([k]) => k.startsWith(prefix)).slice(0, limit).map(([key, v]) => ({ key, customMetadata: v.customMetadata })) }) };
 };
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]), asked = [];

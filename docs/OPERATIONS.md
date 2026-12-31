@@ -34,12 +34,13 @@ This takes seconds and does not touch anyone's boards. Database changes are only
 ## If something goes wrong
 
 **Stop it first.** In Cloudflare, Workers & Pages, cura, Settings, Variables, add the switch with the value `on`:
-IMPORTS_OFF, PAID_IMPORTS_OFF, IMAGES_OFF, SHARING_OFF or SEARCH_OFF. To stop new accounts: Supabase, Authentication, Sign In / Providers, switch off "Allow new users to sign up".
+IMPORTS_OFF, PAID_IMPORTS_OFF, GUEST_PAID_OFF, IMAGES_OFF, SHARING_OFF or SEARCH_OFF. To stop new accounts: Supabase, Authentication, Sign In / Providers, switch off "Allow new users to sign up".
 
 | What happened | What to do |
 | --- | --- |
 | A key leaked | Make a new one at that service, put it in Cloudflare, delete the old one. Then look at that service's usage |
 | Someone abuses Cura | /admin, Pause an account. It takes their shared boards down too |
+| Someone is using up paid lookups | /admin, Limits today. In Cloudflare set GUEST_PAID_OFF to on, so only people with an account can use them |
 | Flooded with visits | With your own web address: Cloudflare, your site, Security, turn on Under Attack mode. On the free workers.dev address there is no such switch, so use the switches above. Code, fonts and icons are served by Cloudflare itself and never count toward your limit |
 | The database does not answer | Supabase status page. On the free plan, open the project to wake it |
 | Someone may have seen another person's data | Follow the list below |

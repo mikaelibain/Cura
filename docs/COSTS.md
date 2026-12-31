@@ -25,7 +25,7 @@ These are guesses until real people use Cura. Replace them with the numbers on y
 
 - **Product lookups are nearly the whole bill as Cura grows.** The free store reading, the 30-minute memory for repeat links and the limits per person all exist to keep it down.
 - Firecrawl's free 1,000 credits are only about 200 lookups. The daily check emails you at 80% of that. Set PAID_LOOKUPS_LIMIT when you change plan.
-- PAID_LOOKUPS_PER_DAY (300 unless you change it) is a ceiling for the whole site. At 5 credits each that is 1,500 credits a day.
+- PAID_LOOKUPS_PER_DAY (300 unless you change it) is a ceiling for the whole site. At 5 credits each that is 1,500 credits a day. SEARCHES_PER_DAY (300) and LINK_CHECKS_PER_DAY (3,000) do the same for Brave and Google. People without an account can use two thirds of each, so a flood of strangers never uses up what is left for members.
 - The free database holds 500 MB. With earlier copies that is roughly 1,000 to 2,000 busy accounts. The free plan has no backups and pauses after a quiet week, so use Pro before inviting people.
 
 ## Speed, measured on a practice database

@@ -87,10 +87,13 @@ export async function handlePublicShare(request,bucket,checks={}){
       const sent=JSON.parse(new TextDecoder().decode(bytes));
       const snapshot=sanitizeShareSnapshot(sent);
       const owner=await checks.owner?.()??'';
-      if(await checks.unsafe?.(snapshot.items.map(i=>i.link).filter(Boolean)))return shareJson({error:'A link on this canvas may be unsafe, so it was not shared.'},422);
       const word=findBlockedWord(snapshot);
       if(word)return shareJson({error:`This canvas can’t be shared with the word “${word}” on it. Change it, or hide that name, and try again.`},422);
       if(owner&&(await bucket.list({prefix:`owners/${owner}/`,limit:LINKS_PER_ACCOUNT})).objects.length>=LINKS_PER_ACCOUNT)return shareJson({error:'You have 200 shared links. Revoke some first.'},409);
+      // The links are checked last, because each check can cost money.
+      const problem=await checks.unsafe?.(snapshot.items.map(i=>i.link).filter(Boolean));
+      if(problem)return shareJson({error:problem,...(/still checking/.test(problem)?{again:true}:{})},/unsafe/.test(problem)?422:503);
+      if(checks.may&&!await checks.may(owner))return shareJson({error:'You have shared a lot today. Try again tomorrow, or sign in.'},429);
       const days=[7,30].includes(sent.expiresInDays)?sent.expiresInDays:0;
       const shareId=crypto.randomUUID(),secret=crypto.randomUUID()+crypto.randomUUID();
       await bucket.put(`shares/${shareId}`,JSON.stringify(snapshot),{customMetadata:{revokeHash:await digest(secret),card:shareCard(snapshot),...(owner?{owner}:{}),...(days?{expiresAt:String(Date.now()+days*86_400_000)}:{})},httpMetadata:{contentType:'application/json'}});

@@ -10,6 +10,9 @@
 | Shared boards | Cloudflare R2, may be outside Canada | Until revoked, or 7 or 30 days if chosen |
 | Reports about a board (time only) | Cloudflare R2 | Until you decide |
 | Visitor's scrambled daily code | Cloudflare R2 | About a day |
+| Scrambled links that were safety-checked, never who | Cloudflare R2 | 3 days |
+| Feedback, and an email if one was given | Cloudflare R2 | Until dealt with, 90 days at most |
+| Monthly group totals (brand, store, kind, price range, country) | Supabase, Canada | 2 years. Groups under 20 are erased when the month ends |
 | Daily totals, never about a person | Supabase, Canada | 2 years |
 | What the admin did | Supabase, Canada | 1 year |
 | Sizes, measurements, settings, guests' boards | The person's own browser | Guests' boards: 14 days |
@@ -31,3 +34,22 @@ Keep this list, the privacy page and the code saying the same thing.
 ## Someone asks for their data, or to be deleted
 
 They can do both themselves in the Account menu. If they write to you instead, check that the email comes from the account's address and point them there. Quebec and federal rules give 30 days to answer.
+
+## Group totals: rules before showing or selling any
+
+- Use only what the admin page shows. It already leaves out groups counted fewer than 20 times. For anything published or sold, use groups of 100 or more.
+- Say "saved 40 times", never "40 people". Cura does not know how many people it was.
+- Never join one total to another, add a town or an age, or answer a question about one shop's or one person's customers.
+- Never hand over boards, emails, shared links or the database.
+- A new kind of total needs the privacy page changed first.
+
+## Privacy by region: what is built and what needs a lawyer
+
+This is a working list, not legal advice.
+
+| Where | Built | Still to do |
+| --- | --- | --- |
+| Canada | Download, delete, correct, a way to complain, breach steps in OPERATIONS.md | Contact address |
+| Quebec | No tracking to refuse, least data by default | Publish the title and contact details of the person in charge of privacy. Written privacy assessment for information kept outside Quebec. French version |
+| United States | Nothing sold about a person, Global Privacy Control respected, 18 and over | Check California again if Cura passes 100,000 Californians or large revenue |
+| European Union, United Kingdom | The same choices as everyone, no counting on the device | Not a launch market. Before advertising there: a representative in the EU and UK, contracts with each service, and a lawyer |

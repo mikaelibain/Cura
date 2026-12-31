@@ -61,7 +61,9 @@ function fromAnotherSite(request) {
 // which also blocks known malware sites. Only the site's name is sent to the filter, never the full link.
 const ADULT_HOST = /(?:\.(?:xxx|porn|adult|sex)$)|porn|hentai|(?:^|\.)(?:xvideos|xnxx|xhamster|redtube|chaturbate|onlyfans|fansly|stripchat|spankbang|brazzers|livejasmin|cam4|bongacams|rule34|motherless)\.[a-z.]+$/i;
 const siteVerdicts = new Map();
-async function siteBlocked(hostname, env) {
+// A host can cap how many calls one request makes (50 on Cloudflare's free plan). Past that, nothing is checked, so it must not look like a pass.
+const outOfCalls = error => /subrequest/i.test(String(error?.message ?? error));
+async function siteBlocked(hostname, env, strict = false) {
   const host = hostname.toLowerCase().replace(/\.+$/, '');
   if (ADULT_HOST.test(host)) return true;
   if (env.LINK_FILTER === 'off') return false;
@@ -75,16 +77,29 @@ async function siteBlocked(hostname, env) {
     if (siteVerdicts.size > 2000) siteVerdicts.clear();
     siteVerdicts.set(host, { blocked, until: Date.now() + 60 * 60_000 });
     return blocked;
-  } catch { return false; } // if the filter cannot be reached, the built-in list still applies
+  } catch (error) { if (strict && outOfCalls(error)) throw error; return false; } // if the filter cannot be reached, the built-in list still applies
 }
 
 // Scam and virus sites, checked with Google Web Risk. Off until GOOGLE_WEB_RISK_API_KEY is set.
+// Answers are remembered for 3 days under a scrambled form of the link, so sharing a board seldom has to ask again.
 const riskVerdicts = new Map();
-async function dangerousLink(href, env) {
-  if (!env.GOOGLE_WEB_RISK_API_KEY) return false;
-  const uri = href.split('#')[0];
+const scrambled = async text => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), byte => byte.toString(16).padStart(2, '0')).join('');
+async function rememberedVerdict(uri, env) {
   const known = riskVerdicts.get(uri);
   if (known && known.until > Date.now()) return known.danger;
+  if (!env.BUCKET) return null;
+  try {
+    const note = (await env.BUCKET.head('checked-links/' + await scrambled(uri)))?.customMetadata;
+    if (!note || !(Number(note.until) > Date.now())) return null;
+    riskVerdicts.set(uri, { danger: note.danger === 'yes', until: Math.min(Number(note.until), Date.now() + 30 * 60_000) });
+    return note.danger === 'yes';
+  } catch { return null; }
+}
+async function dangerousLink(href, env, strict = false) {
+  if (!env.GOOGLE_WEB_RISK_API_KEY) return false;
+  const uri = href.split('#')[0];
+  const known = await rememberedVerdict(uri, env);
+  if (known !== null) return known;
   try {
     const response = await fetch('https://webrisk.googleapis.com/v1/uris:search?threatTypes=MALWARE&threatTypes=SOCIAL_ENGINEERING&threatTypes=UNWANTED_SOFTWARE&uri=' + encodeURIComponent(uri), {
       headers: { 'X-Goog-Api-Key': env.GOOGLE_WEB_RISK_API_KEY }, redirect: 'manual', signal: AbortSignal.timeout(3000),
@@ -93,16 +108,44 @@ async function dangerousLink(href, env) {
     const danger = Boolean((await response.json())?.threat?.threatTypes?.length);
     if (riskVerdicts.size > 2000) riskVerdicts.clear();
     riskVerdicts.set(uri, { danger, until: Date.now() + 30 * 60_000 });
+    if (env.BUCKET) await env.BUCKET.put('checked-links/' + await scrambled(uri), '', { customMetadata: { danger: danger ? 'yes' : 'no', until: String(Date.now() + 3 * 86_400_000) } }).catch(() => {});
     return danger;
-  } catch { return false; } // The other filters still apply when Google cannot be reached.
+  } catch (error) { if (strict && outOfCalls(error)) throw error; return false; } // The other filters still apply when Google cannot be reached.
 }
 // Checked again when a canvas is shared: a link typed in by hand never went through the importer.
-async function anyDangerousLink(links, env) {
+// The answer is '' when nothing is wrong, or what to tell the person.
+const STILL_CHECKING = 'Cura is still checking the links on this canvas. Press “Create share link” again to finish.';
+async function problemWithLinks(links, request, env) {
+  try {
+    if (await anyDangerousLink(links, request, env)) return 'A link on this canvas may be unsafe, so it was not shared.';
+    return '';
+  } catch (error) {
+    if (error === TOO_MANY_CHECKS) return 'Cura has checked as many links as it can today, so new links can’t be shared until tomorrow. Links you already shared still work.';
+    if (outOfCalls(error)) return STILL_CHECKING;
+    throw error;
+  }
+}
+const TOO_MANY_CHECKS = new Error('TOO_MANY_CHECKS');
+async function anyDangerousLink(links, request, env) {
   const hosts = [...new Set(links.map(link => { try { return new URL(link).hostname; } catch { return ''; } }).filter(Boolean))].slice(0, 200);
-  while (hosts.length) if ((await Promise.all(hosts.splice(0, 6).map(host => siteBlocked(host, env)))).some(Boolean)) return true;
+  while (hosts.length) if ((await Promise.all(hosts.splice(0, 6).map(host => siteBlocked(host, env, true)))).some(Boolean)) return true;
   if (!env.GOOGLE_WEB_RISK_API_KEY) return false;
-  const waiting = [...new Set(links)].slice(0, 500);
-  while (waiting.length) if ((await Promise.all(waiting.splice(0, 6).map(link => dangerousLink(link, env)))).some(Boolean)) return true;
+  const asked = [...new Set(links.map(link => link.split('#')[0]))].slice(0, 1000), waiting = [];
+  while (asked.length) {
+    const some = asked.splice(0, 20), known = await Promise.all(some.map(link => rememberedVerdict(link, env)));
+    if (known.some(answer => answer === true)) return true;
+    waiting.push(...some.filter((_link, index) => known[index] === null));
+  }
+  // Every check past Google's free allowance costs money, so new ones are counted in tens and stop at a daily ceiling.
+  if (waiting.length) {
+    const tens = Math.ceil(Math.min(waiting.length, CHECKS_AT_ONCE) / 10), member = Boolean(bearer(request) && await accountOf(request, env));
+    if (!member && !await visitorMay('guest-checks', 30, request, env, tens)) throw TOO_MANY_CHECKS;
+    if (!await mayUse('link-checks', linkCheckPlaces(env), request, env, tens, member)) throw TOO_MANY_CHECKS;
+  }
+  const later = waiting.length > CHECKS_AT_ONCE;
+  const now = waiting.slice(0, CHECKS_AT_ONCE);
+  while (now.length) if ((await Promise.all(now.splice(0, 6).map(link => dangerousLink(link, env, true)))).some(Boolean)) return true;
+  if (later) throw new Error('more links than one request may check: subrequest limit');
   return false;
 }
 
@@ -119,18 +162,61 @@ async function visitorCode(visitor, env) {
 }
 // "yes", "no" (allowance used up) or "unknown" (it could not be checked, so nothing is spent).
 // The most Cura will spend in one day, whoever is asking. Change it with PAID_LOOKUPS_PER_DAY.
-async function underDailyCeiling(env) {
-  if (!env.BUCKET) return true;
-  try {
-    const key = 'paid-total/' + today(), used = Number(await (await env.BUCKET.get(key))?.text()) || 0;
-    if (used >= (Number(env.PAID_LOOKUPS_PER_DAY) || 300)) return false;
-    await env.BUCKET.put(key, String(used + 1));
-  } catch { /* storage was busy: the limits for each person still apply */ }
+// Each use takes one numbered place, and storage lets a place be taken only once. So a thousand requests arriving
+// together still cannot pass the limit, which adding one to a stored number would have allowed.
+async function takePlaces(env, prefix, from, to, amount = 1) {
+  const taken = new Set();
+  let cursor;
+  do {
+    const found = await env.BUCKET.list({ prefix, cursor, limit: 1000 });
+    for (const entry of found.objects) taken.add(Number(entry.key.slice(prefix.length)));
+    cursor = found.truncated ? found.cursor : undefined;
+  } while (cursor);
+  const free = [];
+  for (let place = from; place < to; place += 1) if (!taken.has(place)) free.push(place);
+  if (free.length < amount) return false;
+  for (let got = 0, tries = 0; got < amount; tries += 1) {
+    if (!free.length || tries > amount + 8) return false;
+    const [place] = free.splice(Math.floor(Math.random() * free.length), 1);
+    if (await env.BUCKET.put(prefix + place, '', { onlyIf: new Headers({ 'If-None-Match': '*' }) })) got += 1;
+  }
   return true;
 }
-async function mayPay(request, env) {
-  const allowed = await hasAllowance(request, env);
-  return allowed === 'yes' && !await underDailyCeiling(env) ? 'unknown' : allowed;
+const usedToday = kind => `used/${today()}/${kind}/`;
+// A ceiling for the whole site. People without an account can use two thirds of it, so a flood of
+// strangers can never use up what is left for members. When it cannot be checked, the answer is no.
+async function mayUse(kind, most, request, env, amount = 1, member = null) {
+  if (!env.BUCKET) return true;
+  const isMember = member ?? Boolean(bearer(request) && await accountOf(request, env));
+  const guests = Math.floor(most * 2 / 3), prefix = usedToday(kind);
+  try {
+    if (isMember && await takePlaces(env, prefix, guests, most, amount)) return true;
+    return await takePlaces(env, prefix, 0, guests, amount);
+  } catch { return false; }
+}
+// How often one visitor may do something in a day. Only today's scrambled code of the address is kept.
+async function visitorMay(kind, most, request, env, amount = 1) {
+  const visitor = visitorKey(request.headers.get('cf-connecting-ip') || 'unknown');
+  if (visitor === 'unknown' || !env.BUCKET) return true; // on your own computer
+  try { return await takePlaces(env, `${usedToday(kind)}${await visitorCode(visitor, env)}/`, 0, most, amount); } catch { return false; }
+}
+const CHECKS_AT_ONCE = 40;
+const linkCheckPlaces = env => Math.ceil((Number(env.LINK_CHECKS_PER_DAY) || 3000) / 10);
+// Adding one product checks one link. One in ten of these takes a place worth ten, which comes to the same total for a tenth of the work.
+let checksFinished = '';
+async function mayCheckOne(request, env) {
+  if (checksFinished === today()) return false;
+  if (Math.random() >= .1 || await mayUse('link-checks', linkCheckPlaces(env), request, env)) return true;
+  checksFinished = today();
+  return false;
+}
+async function mayPay(request, env, ctx) {
+  const { allowed, member } = await hasAllowance(request, env);
+  if (allowed !== 'yes') return allowed;
+  if (!member && switchedOn(env.GUEST_PAID_OFF)) return 'unknown';
+  if (await mayUse('paid', Number(env.PAID_LOOKUPS_PER_DAY) || 300, request, env, 1, member)) return 'yes';
+  tally(request, env, ctx, 'ceiling_reached', 'paid');
+  return 'unknown';
 }
 async function hasAllowance(request, env) {
   const token = request.headers.get('authorization')?.match(/^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/)?.[1];
@@ -140,20 +226,12 @@ async function hasAllowance(request, env) {
         method: 'POST', headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY || SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
         body: '{}', redirect: 'manual', signal: AbortSignal.timeout(4000),
       });
-      if (response.ok) return (await response.json()) >= 0 ? 'yes' : 'no';
-      if (response.status >= 500 || response.status === 429) return 'unknown';
+      if (response.ok) return { allowed: (await response.json()) >= 0 ? 'yes' : 'no', member: true };
+      if (response.status >= 500 || response.status === 429) return { allowed: 'unknown' };
       // An expired or made-up sign-in counts as a visitor.
-    } catch { return 'unknown'; }
+    } catch { return { allowed: 'unknown' }; }
   }
-  const visitor = visitorKey(request.headers.get('cf-connecting-ip') || 'unknown');
-  if (visitor === 'unknown' || !env.BUCKET) return 'yes'; // on your own computer
-  try {
-    const key = `guest-imports/${today()}/${await visitorCode(visitor, env)}`;
-    const used = Number(await (await env.BUCKET.get(key))?.text()) || 0;
-    if (used >= VISITOR_PAID_PER_DAY) return 'no';
-    await env.BUCKET.put(key, String(used + 1));
-    return 'yes';
-  } catch { return 'unknown'; }
+  return { allowed: await visitorMay('guest-paid', VISITOR_PAID_PER_DAY, request, env) ? 'yes' : 'no', member: false };
 }
 
 // --- Who is asking: checked with the sign-in service, never taken from the request itself ---
@@ -183,18 +261,42 @@ async function isOwnerOfCura(request, env) {
 }
 
 // --- Totals: how many, never who. Off until COUNTS_KEY is set ---
-const PAGE_COUNTS = new Set(['board_made', 'template_used', 'store_click', 'price_check', 'share_copied', 'sign_in', 'guest_locked', 'save_failed', 'crash']);
+const PAGE_COUNTS = new Set(['visit', 'board_made', 'template_used', 'store_click', 'price_check', 'share_copied', 'sign_in', 'guest_locked', 'save_failed', 'crash']);
 const storeName = value => { const name = String(value ?? '').toLowerCase().replace(/^www\./, ''); return /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(name) && name.length <= 80 ? name : ''; };
 function tally(request, env, ctx, name, detail = '') {
   if (!env.COUNTS_KEY || request.headers.get('x-cura-quiet')) return;
   const sent = askSupabase(env, '/rest/v1/rpc/add_count', '', { server_key: env.COUNTS_KEY, count_name: name, count_detail: detail }).catch(() => {});
   ctx?.waitUntil?.(sent);
 }
+// Group totals: which brands, kinds of product, price ranges and countries, counted by the month.
+// Each is counted alone. Nothing links a brand to a country, a visit or a person. Off until database part 7 is run.
+const countryOf = request => { const code = String(request.cf?.country ?? request.headers.get('cf-ipcountry') ?? '').toLowerCase(); return /^[a-z]{2}$/.test(code) && code !== 'xx' ? code : ''; };
+const asWord = value => String(value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’'®™©]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+// On these the "brand" is often a private seller's own name, so it is left out.
+const PERSONAL_SELLERS = /(?:^|\.)(?:etsy|ebay|depop|poshmark|vinted|mercari|grailed|kijiji|facebook|instagram|craigslist|vestiairecollective)\./i;
+const KINDS = [['haircare', /shampoo|conditioner|hair|scalp|curl/], ['fragrance', /perfume|parfum|fragrance|cologne|eau de|body mist/], ['makeup', /lipstick|lip ?(?:gloss|oil|liner|balm|stain)|mascara|foundation|concealer|blush|bronzer|highlighter|eyeshadow|eyeliner|brow|palette|primer|setting (?:spray|powder)|makeup/],
+  ['nails', /nail|manicure/], ['skincare', /serum|moisturi[sz]er|cleanser|toner|sunscreen|spf|retinol|face (?:cream|mask|wash|oil)|eye cream|exfoliant|skin/], ['body', /body (?:wash|lotion|cream|scrub|butter|oil)|deodorant|soap|bath|hand cream/],
+  ['bags', /\b(?:bag|tote|purse|backpack|clutch|wallet|handbag)s?\b/], ['shoes', /\b(?:shoe|sneaker|boot|heel|sandal|loafer|slipper|trainer)s?\b/], ['jewellery', /necklace|earring|bracelet|\brings?\b|jewel|watch/],
+  ['clothing', /dress|shirt|\btops?\b|jeans|trouser|\bpants?\b|legging|skirt|sweater|hoodie|jacket|coat|blazer|\bbra\b|swim|short|cardigan|\btee\b/], ['home', /candle|pillow|blanket|lamp|rug|vase|mug|kitchen|bedding|towel|chair|table|decor/], ['tech', /phone|laptop|headphone|charger|camera|speaker|tablet|keyboard/]];
+const kindOf = title => KINDS.find(([, words]) => words.test(String(title ?? '').toLowerCase()))?.[0] ?? 'other';
+function priceRange(product) {
+  const price = Number.parseFloat(product.price), currency = /^[A-Z]{3}$/.test(product.currency ?? '') ? product.currency.toLowerCase() : '';
+  if (!currency || !(price > 0)) return '';
+  const steps = [0, 10, 25, 50, 100, 200, 500], step = steps.findLastIndex(from => price >= from);
+  return `${currency}-${steps[step]}${steps[step + 1] ? '-to-' + steps[step + 1] : '-and-up'}`;
+}
+function trends(request, env, ctx, entries) {
+  const known = entries.filter(([, detail]) => detail);
+  if (!env.COUNTS_KEY || request.headers.get('x-cura-quiet') || !known.length) return;
+  ctx?.waitUntil?.(askSupabase(env, '/rest/v1/rpc/add_trends', '', { server_key: env.COUNTS_KEY, entries: known }).catch(() => {}));
+}
+const savedTrends = (request, product, store) => [['brand', PERSONAL_SELLERS.test('.' + store) ? '' : asWord(product.brand)], ['store', store.length <= 60 ? store : ''], ['kind', product.title ? kindOf(product.title) : ''], ['price', priceRange(product)], ['save_country', countryOf(request)]];
 async function countFromPage(request, env, ctx) {
   const { bytes, truncated } = await readUpTo(request, 500);
   let sent = null;
   try { if (!truncated) sent = JSON.parse(new TextDecoder().decode(bytes)); } catch { /* ignored */ }
-  if (PAGE_COUNTS.has(sent?.name)) tally(request, env, ctx, sent.name, sent.name === 'store_click' || sent.name === 'price_check' ? storeName(sent.detail) : ['crash', 'template_used'].includes(sent.name) && /^[a-z0-9-]{3,40}$/.test(sent.detail) ? sent.detail : '');
+  if (PAGE_COUNTS.has(sent?.name)) tally(request, env, ctx, sent.name, sent.name === 'store_click' || sent.name === 'price_check' ? storeName(sent.detail) : ['visit', 'crash', 'template_used'].includes(sent.name) && /^[a-z0-9-]{3,40}$/.test(sent.detail) ? sent.detail : '');
+  if (sent?.name === 'visit') trends(request, env, ctx, [['visit_country', countryOf(request)]]);
   return new Response(null, { status: 204, headers: API_HEADERS });
 }
 
@@ -243,6 +345,14 @@ async function readFeedback(env) {
   return notes.filter(Boolean);
 }
 
+// Today's use of everything that costs money, beside its ceiling.
+async function limitsToday(env) {
+  if (!env.BUCKET) return [];
+  const taken = async kind => { let total = 0, cursor; do { const found = await env.BUCKET.list({ prefix: usedToday(kind), cursor, limit: 1000 }); total += found.objects.length; cursor = found.truncated ? found.cursor : undefined; } while (cursor); return total; };
+  const [paid, searches, links] = await Promise.all(['paid', 'searches', 'link-checks'].map(taken));
+  return [{ name: 'Paid lookups (Firecrawl)', used: paid, most: Number(env.PAID_LOOKUPS_PER_DAY) || 300 }, { name: 'Picture searches (Brave)', used: searches, most: Number(env.SEARCHES_PER_DAY) || 300 }, { name: 'Link checks when sharing (Google)', used: links * 10, most: Number(env.LINK_CHECKS_PER_DAY) || 3000 }];
+}
+
 async function adminApi(request, env) {
   if (!await isOwnerOfCura(request, env)) return apiError('API route not found.', 404);
   if (request.method === 'GET') {
@@ -256,7 +366,8 @@ async function adminApi(request, env) {
     return Response.json({
       reports: reports.filter(Boolean),
       feedback: await readFeedback(env),
-      switches: Object.fromEntries(['IMPORTS_OFF', 'PAID_IMPORTS_OFF', 'IMAGES_OFF', 'SHARING_OFF', 'SEARCH_OFF'].map(name => [name, switchedOn(env[name])])),
+      used: await limitsToday(env),
+      switches: Object.fromEntries(['IMPORTS_OFF', 'PAID_IMPORTS_OFF', 'GUEST_PAID_OFF', 'IMAGES_OFF', 'SHARING_OFF', 'SEARCH_OFF'].map(name => [name, switchedOn(env[name])])),
       // Only whether each one is set. The values never leave the server.
       keys: Object.fromEntries(['FIRECRAWL_API_KEY', 'BRAVE_SEARCH_API_KEY', 'GOOGLE_WEB_RISK_API_KEY', 'RESEND_API_KEY', 'ALERT_EMAIL', 'COUNTS_KEY'].map(name => [name, Boolean(env[name])])),
     }, { headers: API_HEADERS });
@@ -317,6 +428,8 @@ async function dailyCleanup(env) {
   };
   const day = today();
   await sweep('guest-imports/', entry => !entry.key.startsWith(`guest-imports/${day}/`));
+  await sweep('used/', entry => !entry.key.startsWith(`used/${day}/`));
+  await sweep('checked-links/', entry => !(Number(entry.customMetadata?.until) > Date.now()));
   await sweep('alerts/', entry => entry.key !== `alerts/${day}`);
   await sweep('paid-total/', entry => entry.key !== `paid-total/${day}`);
   const oldest = new Date(Date.now() - FEEDBACK_DAYS * 86_400_000).toISOString().slice(0, 10);
@@ -743,7 +856,7 @@ function dropTrackers(url) {
   return url;
 }
 
-async function extractProduct(request, env) {
+async function extractProduct(request, env, ctx) {
   const body = await readUpTo(request, EXTRACT_REQUEST_BYTES);
   if (body.truncated) return apiError('That request is too large.', 413);
   let payload = {};
@@ -752,7 +865,9 @@ async function extractProduct(request, env) {
   if (pageUrl) dropTrackers(pageUrl);
   if (!pageUrl || pageUrl.href.length > 3000) return apiError('This product link could not be used.', 400);
   if (await siteBlocked(pageUrl.hostname, env)) return apiError('This site can’t be added to Cura.', 403);
-  if (await dangerousLink(pageUrl.href, env)) return apiError('This link may be unsafe, so it wasn’t added.', 403);
+  if (!await visitorMay('visitor-imports', 400, request, env)) return apiError('You have added a lot today. Please try again tomorrow.', 429);
+  // Past the daily ceiling the free filter above still applies, and the link is checked again before it can be shared.
+  if (await mayCheckOne(request, env) && await dangerousLink(pageUrl.href, env)) return apiError('This link may be unsafe, so it wasn’t added.', 403);
   const empty = { title: '', brand: '', retailer: retailerOf(pageUrl), imageUrl: '', imageUrls: [], price: '', currency: '', colors: [], sizes: [], fieldSources: {}, fieldConfidence: {}, imageFallbackTried: false };
   const rejectedImages = new Set(Array.isArray(payload.rejectedImages) ? payload.rejectedImages.slice(0, 50) : []);
   // Read the store's own page first, which costs nothing. Pay only when that is not enough.
@@ -764,7 +879,7 @@ async function extractProduct(request, env) {
   else {
     // A saved answer costs nothing, so only a fresh lookup uses up the allowance.
     const pay = async () => {
-      const allowed = await mayPay(request, env);
+      const allowed = await mayPay(request, env, ctx);
       return allowed === 'yes' ? resolvePaidImport(pageUrl.href, env) : { status: allowed === 'no' ? 'limit_reached' : 'unavailable' };
     };
     // A retry after a broken photo asks for a fresh answer.
@@ -915,7 +1030,7 @@ const safeResult = value => {
   const url = typeof value === 'string' && value.length <= 4096 ? publicUrl(value) : null;
   return url && !ADULT_HOST.test(url.hostname.replace(/\.+$/, '')) ? url.href : '';
 };
-async function searchPictures(request, env) {
+async function searchPictures(request, env, ctx) {
   const asked = new URL(request.url).searchParams.get('q');
   const available = Boolean(env.BRAVE_SEARCH_API_KEY) && !switchedOn(env.SEARCH_OFF);
   // With no words this only says whether search is switched on, so the button can stay hidden.
@@ -924,6 +1039,9 @@ async function searchPictures(request, env) {
   const query = asked.replace(/\s+/g, ' ').trim();
   if (query.length < 2 || query.length > 100) return apiError('Type between 2 and 100 characters.', 400);
   if (BLOCKED_SEARCH.test(query)) return apiError('That search isn’t allowed in Cura.', 400);
+  // Each search costs money. One visitor cannot use them all, and the whole site stops at a daily ceiling.
+  if (!await visitorMay('visitor-searches', 60, request, env)) return apiError('You have searched a lot today. Please try again tomorrow.', 429);
+  if (!await mayUse('searches', Number(env.SEARCHES_PER_DAY) || 300, request, env)) { tally(request, env, ctx, 'ceiling_reached', 'search'); return apiError('Picture search is finished for today. Please try again tomorrow.', 429); }
   const response = await fetch('https://api.search.brave.com/res/v1/images/search?safesearch=strict&count=30&q=' + encodeURIComponent(query), {
     headers: { Accept: 'application/json', 'X-Subscription-Token': env.BRAVE_SEARCH_API_KEY }, redirect: 'manual', signal: AbortSignal.timeout(8_000),
   }).catch(() => null);
@@ -989,7 +1107,13 @@ async function route(request, env, ctx) {
       if (path === '/api/shares' && request.method === 'POST' && await isPaused(request, env)) return apiError('This account is paused, so it can’t share. Contact Cura if you think this is a mistake.', 403);
       const answer = await handlePublicShare(request, env.BUCKET, {
         owner: () => accountOf(request, env),
-        unsafe: links => anyDangerousLink(links, env),
+        unsafe: async links => {
+          const problem = await problemWithLinks(links, request, env);
+          if (/today/.test(problem)) tally(request, env, ctx, 'ceiling_reached', 'links');
+          return problem;
+        },
+        // Someone with an account is limited by the 200 links it can hold.
+        may: owner => owner ? true : visitorMay('guest-shares', 40, request, env),
         reported: id => { const alert = alertReport(id, request, env); if (ctx?.waitUntil) ctx.waitUntil(alert); else return alert; },
       });
       if (path === '/api/shares' && answer.status === 201) tally(request, env, ctx, 'share_made');
@@ -1016,7 +1140,7 @@ async function route(request, env, ctx) {
     if (path === '/api/picture-search' && request.method === 'GET') {
       if (fromAnotherSite(request)) return apiError('This can only be used from Cura itself.', 403);
       if (url.searchParams.has('q') && await tooMany(request, env, 'search')) return slowDown();
-      return searchPictures(request, env);
+      return searchPictures(request, env, ctx);
     }
     if (path === RELAY_PATH) return handleProductRelay(request, env);
     if (path === '/api/extract-product' && request.method === 'POST') {
@@ -1024,12 +1148,15 @@ async function route(request, env, ctx) {
       if (fromAnotherSite(request)) return apiError('This can only be used from Cura itself.', 403);
       if (await tooMany(request, env, 'import')) return slowDown();
       const asked = env.COUNTS_KEY && Number(request.headers.get('content-length') || Infinity) <= EXTRACT_REQUEST_BYTES ? await request.clone().text() : '';
-      const answer = await extractProduct(request, env);
+      const answer = await extractProduct(request, env, ctx);
       if (env.COUNTS_KEY) {
-        const store = storeName((() => { try { return new URL(JSON.parse(asked).url).hostname; } catch { return ''; } })());
+        const sent = (() => { try { return JSON.parse(asked); } catch { return {}; } })();
+        const store = storeName((() => { try { return new URL(sent.url).hostname; } catch { return ''; } })());
         const result = answer.ok ? await answer.clone().json().catch(() => null) : null;
         tally(request, env, ctx, answer.status === 403 ? 'import_refused' : result?.resolutionStatus === 'RESOLVED' ? 'import_complete' : result?.resolutionStatus === 'PARTIAL' ? 'import_partly' : 'import_failed', store);
         if (['ok', 'complete', 'partial'].includes(result?.importStatus) && Object.values(result.fieldSources ?? {}).some(source => String(source).startsWith('firecrawl'))) tally(request, env, ctx, 'import_paid', store);
+        // Checking the price of something already saved is not saving it again.
+        if (sent.checking !== true && ['RESOLVED', 'PARTIAL'].includes(result?.resolutionStatus)) trends(request, env, ctx, savedTrends(request, result, store));
         if (result?.importStatus === 'limit_reached') tally(request, env, ctx, 'import_limit');
       }
       return answer;
@@ -1070,6 +1197,7 @@ async function dailyCheck(env) {
       const failed = total('import_failed'), tried = failed + total('import_complete') + total('import_partly');
       if (megabytes > limit * .8) problems.push(`The database holds ${megabytes} of ${limit} MB.`);
       if (seen.paid_this_month > paid * .8) problems.push(`${seen.paid_this_month} paid lookups used this month, of ${paid}.`);
+      if (total('ceiling_reached')) problems.push(`A daily ceiling was reached and ${total('ceiling_reached')} requests were turned away yesterday. If you were not that busy, someone may be trying to use up your allowance. Setting GUEST_PAID_OFF to on in Cloudflare keeps paid lookups for people with an account.`);
       if (total('server_error') >= 20) problems.push(`${total('server_error')} server errors yesterday.`);
       if (total('crash') >= 10) problems.push(`${total('crash')} screens broke yesterday.`);
       if (total('save_failed') >= 5) problems.push(`${total('save_failed')} canvases could not be saved yesterday.`);
