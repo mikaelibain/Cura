@@ -88,6 +88,8 @@ Delete the variable to turn the feature back on.
 
 **Paid product lookups:** an account gets 30 a month, counted in the database. A visitor without an account gets 15 a day.
 
+**Group totals:** run `database/07-group-totals.sql` once. Until then Cura works as usual and the admin page says it is waiting.
+
 **Daily clean-up:** runs by itself. It removes expired share links and old visitor counts. The database has its own (database/04).
 
 ## Reported boards

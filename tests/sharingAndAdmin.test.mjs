@@ -12,7 +12,7 @@ const freshWorker = async () => (await import('data:text/javascript;base64,' + B
 const bucket = () => {
   const files = new Map();
   return { files, head: async k => files.get(k) ?? null, get: async k => files.has(k) ? { text: async () => files.get(k).body, customMetadata: files.get(k).customMetadata } : null,
-    put: async (k, body, o = {}) => { files.set(k, { body, customMetadata: o.customMetadata }); }, delete: async k => { files.delete(k); },
+    put: async (k, body, o = {}) => { if (o.onlyIf && files.has(k)) return null; files.set(k, { body, customMetadata: o.customMetadata }); return {}; }, delete: async k => { files.delete(k); },
     list: async ({ prefix, limit = 1000 }) => ({ truncated: false, objects: [...files].filter(([k]) => k.startsWith(prefix)).slice(0, limit).map(([key, v]) => ({ key, customMetadata: v.customMetadata })) }) };
 };
 const ANA = '11111111-1111-4111-8111-111111111111', BO = '22222222-2222-4222-8222-222222222222';

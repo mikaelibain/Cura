@@ -11,7 +11,7 @@ const files = new Map();
 const BUCKET = {
   head: async key => files.get(key) ?? null, delete: async key => { files.delete(key); },
   get: async key => files.has(key) ? { ...files.get(key), text: async () => files.get(key).body } : null,
-  put: async (key, body, options = {}) => { files.set(key, { body, customMetadata: options.customMetadata }); },
+  put: async (key, body, options = {}) => { if (options.onlyIf && files.has(key)) return null; files.set(key, { body, customMetadata: options.customMetadata }); return {}; },
   list: async ({ prefix }) => ({ truncated: false, objects: [...files].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, customMetadata: value.customMetadata })) }),
 };
 const server = http.createServer(async (request, response) => {
