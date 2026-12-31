@@ -40,7 +40,7 @@ test('a visitor gets 15 paid lookups a day, and the address is never stored', as
 
 test('an account is counted by the database, not by address', async () => {
   let left = 1; const e = env();
-  await internet({ [SUPA]: (_url, o) => { assert.equal(o.headers.Authorization, 'Bearer ' + TOKEN); left -= 1; return Response.json(Math.max(-1, left)); } }, async calls => {
+  await internet({ [SUPA]: (url, o) => { assert.equal(o.headers.Authorization, 'Bearer ' + TOKEN); if (!url.endsWith('/take_import')) return Response.json({}); left -= 1; return Response.json(Math.max(-1, left)); } }, async calls => {
     const worker = await freshWorker(), signedIn = { authorization: 'Bearer ' + TOKEN };
     await ask(worker, e, 1, signedIn); assert.equal(count(calls, FIRE), 1);
     assert.equal((await (await ask(worker, e, 2, signedIn)).json()).importStatus, 'limit_reached');

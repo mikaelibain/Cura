@@ -62,6 +62,32 @@ for (const name of wanted.length ? wanted : ['chromium', 'firefox', 'webkit']) f
     await page.goto('http://localhost:5199/');
     await page.getByRole('button', { name: /Saved Collections \(1\)/ }).click();
     await page.locator('.saved-link').waitFor();
+    // Boards stay whole and apart at every window size, and can go anywhere on screen when zoomed out.
+    const wide = await context.newPage(), board = (id, x, y, width, height) => ({ id, name: id, budget: null, itemIds: [], customLeft: x, customTop: y, customWidth: width, customHeight: height, preserveWhenEmpty: true });
+    wide.on('pageerror', error => errors.push(error.message));
+    await wide.addInitScript(canvas => localStorage.setItem('cura-link-only-board-v3', canvas), JSON.stringify({ items: [], sections: [], canvasSize: { width: 1800, height: 1400 }, outfits: [board('Clothes', 20, 24, 325, 413), board('Makeup', 388, 30, 257, 477), board('Skincare', 20, 524, 650, 304), board('Haircare', 712, 40, 483, 783)] }));
+    await wide.goto('http://localhost:5199/');
+    await wide.locator('.outfit-frame').nth(3).waitFor();
+    const boards = async where => {
+      await wide.waitForTimeout(600);
+      const found = await wide.locator('.outfit-frame').evaluateAll(nodes => nodes.map(node => { const { left, right, top, bottom } = node.getBoundingClientRect(); return { left, right, top, bottom }; }));
+      const { width } = wide.viewportSize();
+      assert.ok(found.every(one => one.left >= -1 && one.right <= width + 1), `boards cut off ${where}`);
+      assert.ok(found.every((a, i) => found.slice(i + 1).every(b => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1)), `boards on top of each other ${where}`);
+      return found;
+    };
+    const first = await boards('at first');
+    for (const [width, height] of phone ? [[844, 390], [390, 844]] : [[1000, 800], [620, 800], [420, 800], [1440, 900]]) { await wide.setViewportSize({ width, height }); await boards(`at ${width} wide`); }
+    if (!phone) {
+      const back = await boards('after coming back');
+      assert.ok(first.every((one, i) => Math.abs(one.left - back[i].left) < 2 && Math.abs(one.top - back[i].top) < 2), 'the first layout comes back');
+      for (let i = 0; i < 3; i++) await wide.getByRole('button', { name: 'Zoom out' }).last().click();
+      const [clothes] = await boards('zoomed out');
+      await wide.mouse.move(clothes.right - 12, clothes.bottom - 12); await wide.mouse.down(); await wide.mouse.move(clothes.right - 200, clothes.bottom - 12, { steps: 5 }); await wide.mouse.move(clothes.right - clothes.left - 100, clothes.bottom - 12, { steps: 5 }); await wide.mouse.up();
+      assert.ok((await boards('after dragging'))[0].left < 40, 'a board can be dragged to the edge of the window');
+      for (let i = 0; i < 3; i++) await wide.getByRole('button', { name: 'Zoom in' }).last().click();
+      await boards('zoomed in again');
+    }
     assert.deepEqual(errors, [], 'errors on the page');
     files.clear();
     console.log('ok   ' + label);

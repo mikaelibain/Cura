@@ -73,12 +73,12 @@ export function fitCameraToRect(rect:CameraRect, area:CameraRect, maxZoom=1.2):V
   return {x:area.x+(area.width-rect.width*zoom)/2-rect.x*zoom,y:area.y+(area.height-rect.height*zoom)/2-rect.y*zoom,zoom};
 }
 /** A finite page can pan to each usable edge; if it fits, keep it inside that area. */
-export function clampCameraToPage(view:ViewportTransform,area:CameraRect,page:{width:number;height:number}):ViewportTransform {
-  const axis=(offset:number,start:number,visible:number,world:number)=>{
-    const other=start+visible-world*view.zoom;
-    return Math.min(Math.max(start,other),Math.max(Math.min(start,other),offset));
+export function clampCameraToPage(view:ViewportTransform,area:CameraRect,page:{x?:number;y?:number;width:number;height:number}):ViewportTransform {
+  const axis=(offset:number,start:number,visible:number,from:number,length:number)=>{
+    const near=start-from*view.zoom,far=start+visible-(from+length)*view.zoom;
+    return Math.min(Math.max(near,far),Math.max(Math.min(near,far),offset));
   };
-  return {...view,x:axis(view.x,area.x,area.width,page.width),y:axis(view.y,area.y,area.height,page.height)};
+  return {...view,x:axis(view.x,area.x,area.width,page.x??0,page.width),y:axis(view.y,area.y,area.height,page.y??0,page.height)};
 }
 /** Move the camera just enough to show `rect`. Zooms out only when it cannot fit, and never zooms in. */
 export function revealCameraRect(rect:CameraRect, area:CameraRect, view:ViewportTransform):ViewportTransform {
