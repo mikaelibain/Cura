@@ -248,7 +248,9 @@ type BoardMenu = { id: string; x: number; y: number };
 type ImagePicker = { itemId: string; imageUrls: string[]; status: 'ready' | 'loading' | 'error'; message: string };
 type DeletionRequest = { itemIds: string[]; outfitId?: string; boardIds?: string[] };
 type DropPreview = {targetId:string|null; itemId:string; itemIds:string[]; removing:boolean};
-type QuotaPrompt = { reason: 'signup-required' | 'monthly-limit'; pendingUrl: string };
+type QuotaPrompt = { reason: 'signup-required' | 'monthly-limit'; pendingUrl: string; waiting?: number };
+// Links left over when the imports ran out. They wait in this tab, so signing in does not lose them.
+const WAITING_LINKS_KEY = 'cura-waiting-links';
 
 // v3 intentionally starts with a clean board and removes every earlier board store.
 export const storageKey = 'cura-link-only-board-v3';
@@ -1458,8 +1460,24 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     importQuotaRef.current = { ...importQuotaRef.current, pendingUrl: url };
     setImportQuota(importQuotaRef.current);
     setQuotaPrompt({ reason: status.reason ?? 'monthly-limit', pendingUrl: url });
+    outOfImportsRef.current = true;
     return false;
   };
+  const outOfImportsRef = useRef(false);
+  // One clear message instead of two windows on top of each other.
+  const keepWaitingLinks = (urls: string[]): boolean => {
+    if (!outOfImportsRef.current) return false;
+    if (importQuotaRef.current.tier === 'guest') try { sessionStorage.setItem(WAITING_LINKS_KEY, urls.join(' ')); } catch { /* storage is blocked */ }
+    setQuotaPrompt((current) => current && { ...current, waiting: urls.length });
+    return true;
+  };
+  useEffect(() => {
+    if (importQuotaRef.current.tier === 'guest') return;
+    let links = '';
+    try { links = sessionStorage.getItem(WAITING_LINKS_KEY) ?? ''; sessionStorage.removeItem(WAITING_LINKS_KEY); } catch { /* storage is blocked */ }
+    if (!links) return;
+    setDraft((current) => ({ ...current, sourceUrl: links })); setIsAdding(true);
+  }, []);
 
   const completeExternalImport = (url: string) => {
     pendingImportKeysRef.current.delete(canonicalImportKey(url));
@@ -1510,8 +1528,10 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     };
     const occupied=board.items.map(itemRect), anchor=position??addAnchorRef.current??clientToBoard(window.innerWidth/2,window.innerHeight/2);
     responsiveAutoFitRef.current=true;
+    outOfImportsRef.current=false;
     const rejected=urls.filter(url=>!addLink(url,anchor,addDestinationId,1,occupied,manual));
-    if(rejected.length){setDraft(d=>({...d,sourceUrl:rejected.join(' ')}));setAddUrlError('Some links could not be placed. Expand the page or check your import limit.');return;}
+    if(rejected.length&&keepWaitingLinks(rejected)){setDraft({...blankDraft,sourceUrl:rejected.join(' ')});setIsManual(false);setIsAdding(false);setAddUrlError('');return;}
+    if(rejected.length){setDraft(d=>({...d,sourceUrl:rejected.join(' ')}));setAddUrlError('There is no room for some of these links. Press More, then Expand page, and try again.');return;}
     setDraft(blankDraft);setIsManual(false);setIsAdding(false);setAddUrlError('');
   };
 
@@ -1730,6 +1750,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const urls = pastedUrls(quickAddUrl).filter(url => !isDirectImageUrl(url));
     if (!urls.length) { setQuickAddError('Paste a complete product page link.'); return; }
     const accepted: string[] = [];
+    outOfImportsRef.current = false;
     const occupied: Rect[] = board.items.map(itemRect);
     const scale = quickAdd.scale ?? 1;
     responsiveAutoFitRef.current = true;
@@ -1737,7 +1758,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       if (addLink(url, quickAdd.position, quickAdd.boardId ?? '', scale, occupied)) accepted.push(url);
     }
     const remaining = urls.filter(url => !accepted.includes(url));
-    if (remaining.length) { setQuickAddUrl(remaining.join('\n')); setQuickAddError('Some links could not be placed. Expand the page or check the import limit.'); return; }
+    if (remaining.length && keepWaitingLinks(remaining)) { setQuickAdd(null); setQuickAddUrl(''); setQuickAddError(''); return; }
+    if (remaining.length) { setQuickAddUrl(remaining.join('\n')); setQuickAddError('There is no room for some of these links. Press More, then Expand page, and try again.'); return; }
     setQuickAdd(null); setQuickAddUrl(''); setQuickAddError('');
   };
 
@@ -4529,7 +4551,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       {quotaPrompt && <div className="modal-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setQuotaPrompt(null); }}>
         <section className="add-modal" role="dialog" aria-modal="true" aria-labelledby="quota-title" onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-heading"><div><span className="eyebrow">AUTOMATIC IMPORTS</span><h2 id="quota-title">{quotaPrompt.reason === 'signup-required' ? 'You’ve used your 10 guest imports' : 'Monthly automatic imports used'}</h2></div><button type="button" onClick={() => setQuotaPrompt(null)} aria-label="Close">×</button></div>
-          <p className="modal-note">{quotaPrompt.reason === 'signup-required' ? 'Sign up free for 30 a month. You can still add products by hand without an account.' : "You've used your 30 automatic imports for this month."}</p>
+          <p className="modal-note">{quotaPrompt.reason === 'signup-required' ? 'Sign up free for 30 a month. You can still add products by hand without an account.' : "You've used your 30 automatic imports for this month. You can still add products by hand."}{quotaPrompt.waiting ? ` ${quotaPrompt.waiting === 1 ? 'One link was' : `${quotaPrompt.waiting} links were`} not added yet.${quotaPrompt.reason === 'signup-required' ? ' Sign in and they will be ready to add.' : ''}` : ''}</p>
           {quotaPrompt.reason === 'signup-required' && <button className="submit-button" type="button" onClick={() => { setQuotaPrompt(null); if (account) account.onSignIn(); else continueWithFreeAccount(); }}>{account ? 'Sign in or sign up' : 'Keep going'}</button>}
         </section>
       </div>}
@@ -5396,7 +5418,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
           <div className="add-modal add-product-modal" role="dialog" aria-modal="true" aria-labelledby="add-product-title" onMouseDown={(event) => event.stopPropagation()}>
           <form className="add-product-form" noValidate onSubmit={(event) => { event.preventDefault(); void addItem(); }}>
             <div className="modal-heading"><div><span className="eyebrow">ADD A PRODUCT</span><h2 id="add-product-title">Paste a product link.</h2></div><button type="button" aria-label="Close add product" onClick={() => setIsAdding(false)}>×</button></div>
-            <label className="primary-link-field">Paste product link<input className="paste-link-field" required type="text" inputMode="url" autoComplete="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-label="Paste product link" aria-invalid={Boolean(addUrlError)} aria-describedby={addUrlError ? 'add-url-error' : 'add-url-hint'} value={draft.sourceUrl}  onPaste={(event) => { const text = event.clipboardData.getData('text/uri-list') || event.clipboardData.getData('text/plain'); const value = text.trim().replace(/\s+/g,' '); if (value) { event.preventDefault(); setAddUrlError(''); setDraft((current) => ({ ...current, sourceUrl: value })); } }} onChange={(event) => { setAddUrlError(''); setDraft((current) => ({ ...current, sourceUrl: event.target.value })); }} placeholder="Tap here to paste your copied link" />{addUrlError ? <span id="add-url-error" className="field-error" role="alert">{addUrlError}</span> : <span id="add-url-hint" className="form-hint">Tap to paste, or use iPhone’s Paste command in this field.</span>}</label>
+            <label className="primary-link-field">Paste product link<input className="paste-link-field" required type="text" inputMode="url" autoComplete="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-label="Paste product link" aria-invalid={Boolean(addUrlError)} aria-describedby={addUrlError ? 'add-url-error' : 'add-url-hint'} value={draft.sourceUrl}  onPaste={(event) => { const text = event.clipboardData.getData('text/uri-list') || event.clipboardData.getData('text/plain'); const value = text.trim().replace(/\s+/g,' '); if (value) { event.preventDefault(); setAddUrlError(''); setDraft((current) => ({ ...current, sourceUrl: value })); } }} onChange={(event) => { setAddUrlError(''); setDraft((current) => ({ ...current, sourceUrl: event.target.value })); }} placeholder="Tap here to paste your copied link" />{addUrlError ? <span id="add-url-error" className="field-error" role="alert">{addUrlError}</span> : <span id="add-url-hint" className="form-hint">On a phone, press and hold the box to paste. On a computer, press Ctrl or Cmd + V.</span>}</label>
             <button className="paste-clipboard-button" type="button" onClick={() => void pasteLinkFromClipboard()}>Paste from clipboard</button>
             <p className="modal-note">We’ll read product details automatically. You can also edit details manually below.</p>
             {board.outfits.length>0 && <label className="add-destination">Place on<select aria-label="Place product on" value={addDestinationId} onChange={event=>setAddDestinationId(event.target.value)}><option value="">Free canvas</option>{board.outfits.map(o=><option key={o.id} value={o.id} disabled={o.locked}>{o.name}{o.locked?' (locked)':''}</option>)}</select></label>}
