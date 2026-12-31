@@ -8,6 +8,8 @@
   // Keep switches you set in the Cloudflare dashboard (for example IMPORTS_OFF) when you deploy again.
   "keep_vars": true,
   "preview_urls": false,
+  // Code, fonts and icons, served by Cloudflare itself. These visits are free and never count toward the Worker's limit.
+  "assets": { "directory": "./dist/static" },
   // Where shared boards are kept.
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "cura-shares" }],
   // Once a day: remove expired share links and yesterday's visitor counts.

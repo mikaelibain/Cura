@@ -3,6 +3,7 @@ import binary from '@sparticuz/chromium';
 import {PNG} from 'pngjs';
 import pixelmatch from 'pixelmatch';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import worker from '../../dist/server/index.js';
 
@@ -24,7 +25,12 @@ const fixture={items,sections:[],canvasSize:{width:1800,height:1400},outfits:[{
   id:'workout',name:'Hair Care Essentials',budget:300,itemIds:items.map(i=>i.id),
   customLeft:100,customTop:70,customWidth:364,customHeight:650,preserveWhenEmpty:true
 }]};
-const browser=await chromium.launch({executablePath:await binary.executablePath(),args:['--disable-gpu','--font-render-hinting=none']});
+// Every computer has different fonts installed, which moved the text. The check uses only Cura's own.
+const fonts=fileURLToPath(new URL('../../public/template-assets/first-ten/fonts',folder));
+const fontList=fileURLToPath(new URL('fonts.conf',results));
+writeFileSync(fontList,`<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>${fonts}</dir><cachedir>${fileURLToPath(new URL('font-cache',results))}</cachedir></fontconfig>`);
+const executablePath=await binary.executablePath();
+const browser=await chromium.launch({executablePath,env:{...process.env,FONTCONFIG_FILE:fontList},args:['--disable-gpu','--font-render-hinting=none']});
 try {
  for(const [width,height] of [[390,844],[768,1024],[1366,768],[1920,940]]){
   const mobile=width<1000;
@@ -63,6 +69,7 @@ try {
   const expected=PNG.sync.read(readFileSync(file)),actual=PNG.sync.read(data),diff=new PNG({width,height});
   const changed=pixelmatch(expected.data,actual.data,diff.data,width,height,{threshold:.12});
   console.log(name,changed,'changed pixels');
+  if(process.env.GITHUB_ACTIONS&&changed)console.log(`::${changed>width*height*.0005?'error':'notice'} title=${name}::${changed} pixels changed`);
   if(changed>width*height*.0005){
     writeFileSync(new URL(name+'-diff.png',results),PNG.sync.write(diff));
     process.exitCode=1;

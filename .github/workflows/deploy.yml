@@ -25,6 +25,8 @@ jobs:
       # Public values. Set them only in the "staging" environment. The live site uses src/account/config.ts.
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      # The address shown on the help, privacy, terms and copyright pages. Public, so use one made for Cura.
+      CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

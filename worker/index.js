@@ -909,8 +909,10 @@ async function route(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path === '/api/shares' || path.startsWith('/api/shares/')) {
-      if (switchedOn(env.SHARING_OFF)) return apiError('Sharing is switched off for the moment.', 503);
-      if (await tooMany(request, env, request.method === 'GET' ? 'read' : 'share')) return slowDown();
+      // Taking your own links down always works: with sharing switched off, and however much you have just shared.
+      const removing = request.method === 'DELETE';
+      if (switchedOn(env.SHARING_OFF) && !removing) return apiError('Sharing is switched off for the moment.', 503);
+      if (await tooMany(request, env, request.method === 'GET' || removing ? 'read' : 'share')) return slowDown();
       if (path === '/api/shares' && request.method === 'POST' && await isPaused(request, env)) return apiError('This account is paused, so it can’t share. Contact Cura if you think this is a mistake.', 403);
       const answer = await handlePublicShare(request, env.BUCKET, {
         owner: () => accountOf(request, env),
@@ -966,6 +968,8 @@ async function route(request, env, ctx) {
       const body = asset.encoding === 'base64' ? assetBytes(url.pathname, asset) : asset.body;
       return new Response(request.method === 'HEAD' ? null : body, { headers: { 'Content-Type': asset.contentType, 'Cache-Control': asset.cacheControl ?? 'public, max-age=31536000, immutable', ...PAGE_SECURITY_HEADERS } });
     }
+    // A missing file is missing. Sending the page instead would leave an old tab trying to run it as code.
+    if (/^\/(?:assets|fonts|template-assets)\//.test(path)) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store', ...PAGE_SECURITY_HEADERS } });
     const body = STATIC_ASSETS['/index.html'];
     if (!body) return new Response('Cura app shell is missing.', { status: 503 });
     // A shared board is for the people who have the link, so search engines are told not to list it.

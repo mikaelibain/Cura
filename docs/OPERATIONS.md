@@ -39,7 +39,7 @@ IMPORTS_OFF, PAID_IMPORTS_OFF, IMAGES_OFF, SHARING_OFF or SEARCH_OFF. To stop ne
 | --- | --- |
 | A key leaked | Make a new one at that service, put it in Cloudflare, delete the old one. Then look at that service's usage |
 | Someone abuses Cura | /admin, Pause an account. It takes their shared boards down too |
-| Flooded with visits | Cloudflare, your site, Security: turn on Under Attack mode |
+| Flooded with visits | With your own web address: Cloudflare, your site, Security, turn on Under Attack mode. On the free workers.dev address there is no such switch, so use the switches above. Code, fonts and icons are served by Cloudflare itself and never count toward your limit |
 | The database does not answer | Supabase status page. On the free plan, open the project to wake it |
 | Someone may have seen another person's data | Follow the list below |
 

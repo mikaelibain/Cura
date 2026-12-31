@@ -12,9 +12,16 @@ const contentType = (file) => ({
   '.txt': 'text/plain; charset=utf-8',
 }[path.extname(file).toLowerCase()] ?? 'application/octet-stream');
 
+// The address people write to, shown on the help, privacy, terms and copyright pages. It is a setting, not code:
+// GitHub, Settings, Secrets and variables, Actions, Variables, CONTACT_EMAIL.
+const contact = (process.env.CONTACT_EMAIL ?? '').trim();
+if (contact && !/^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/.test(contact)) throw new Error('CONTACT_EMAIL should be one plain email address.');
+const NO_CONTACT = 'A contact address will be added here before launch.';
+const withContact = page => contact ? page.replaceAll(NO_CONTACT, `Write to <a href="mailto:${contact}">${contact}</a>.`) : page;
+
 const assets = {};
 const addFile = (filename, urlPath) => {
-  const bytes = readFileSync(filename);
+  const bytes = /\.html$/.test(filename) ? Buffer.from(withContact(readFileSync(filename, 'utf8'))) : readFileSync(filename);
   const binary = /\.(?:woff2|ttf|png|jpe?g|webp|ico)$/i.test(filename);
   assets[urlPath] = {
     contentType: contentType(filename),
@@ -63,6 +70,20 @@ const shareService=readFileSync('src/publicShare.mjs','utf8').replace(/^export /
 writeFileSync('dist/server/index.js', worker.replace('__CURA_STATIC_ASSETS__', () => JSON.stringify(assets)).replace('__CURA_SHARE_SERVICE__',()=>`const {handlePublicShare,removeShare}=(()=>{${shareService}\nreturn {handlePublicShare,removeShare};})();`));
 // Only the ChatGPT Sites copy has this file, so a fresh download must build without it.
 if (existsSync('.openai/hosting.json')) copyFileSync('.openai/hosting.json', 'dist/.openai/hosting.json');
+
+// Cloudflare serves these itself (see "assets" in wrangler.jsonc): free, unlimited, and without waking the
+// Worker, so a flood of visits cannot use up its daily allowance on them. The Worker keeps its own copy
+// for hosts without that feature. Pages stay with the Worker, which marks shared links as unlisted.
+const served = Object.keys(assets).filter(urlPath => /^\/(?:assets|fonts|template-assets)\//.test(urlPath) || /^\/favicon\./.test(urlPath));
+rmSync('dist/static', { recursive: true, force: true });
+for (const urlPath of served) {
+  const target = path.join('dist/static', urlPath);
+  mkdirSync(path.dirname(target), { recursive: true });
+  copyFileSync(path.join('dist', urlPath), target);
+}
+const kept = '  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  X-Content-Type-Options: nosniff\n  Strict-Transport-Security: max-age=31536000\n';
+writeFileSync('dist/static/_headers', ['/assets/*', '/fonts/*', '/template-assets/*'].map(rule => rule + '\n' + kept).join('')
+  + "/favicon.*\n  ! Cache-Control\n  Cache-Control: public, max-age=3600\n  X-Content-Type-Options: nosniff\n  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\n");
 
 // The Worker embeds the application shell and compiled bundles. Keep the
 // deployable archive small; template imagery is not required for URL imports.
