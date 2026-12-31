@@ -1,6 +1,6 @@
 # Cura visual checks
 
-The approved UI is GitHub commit 4c4dc6097e7fa7e8fe927c615f3552b0eefcdd47.
+The approved UI is GitHub commit 4c4dc6097e7fa7e8fe927c615f3552b0eefcdd47, plus the canvas menu and sign-in button approved on December 30, 2026.
 The screenshots exercise that build using a fictional board and four existing local product photos. No live retailer, private user data or API key is required.
 
 Run from the repository root on Linux x64 with Node 22 or 24.

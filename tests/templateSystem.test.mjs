@@ -249,7 +249,9 @@ test('reference catalogue keeps product titles and editable prices as separate d
 });
 
 test('saved board replacement, empty board creation, and totals use the shared canvas paths', () => {
-  assert.ok(!source.includes('<TemplatePicker '));
+  assert.equal(source.split('<TemplatePicker ').length, 2);
+  assert.ok(source.includes('{TEMPLATES_ON && templatePickerOpen &&'), 'the gallery stays hidden until it is switched on');
+  assert.ok(source.includes('{TEMPLATES_ON && editingMode && !board.locked &&'));
   assert.ok(source.includes('openPlaceholder(item)'));
   assert.ok(source.includes('canvas-background-hint'));
   assert.ok(source.includes('Paste a link (Cmd/Ctrl + V) or drag one in to add to your board'));

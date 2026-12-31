@@ -84,8 +84,8 @@ test('Edit Details protects manual prices and keeps price provenance internal', 
 });
 
 test('product formatting and manual edits persist with the existing board payload', () => {
-  assert.match(app, /window\.localStorage\.setItem\(storageKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
-  assert.match(app, /const creator = loadBoard\(savedTemplates\)/);
+  assert.match(app, /window\.localStorage\.setItem\(boardKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
+  assert.match(app, /const creator = loadBoard\(savedTemplates, boardKey\)/);
   assert.match(app, /useReducer\(changeHistory, initialBoards\[initialRole\], initialHistory\)/);
   assert.match(app, /items: current\.items\.map\(\(item\) => \(item\.id === id \? \{ \.\.\.item, \.\.\.change \} : item\)\)/);
 });

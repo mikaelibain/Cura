@@ -6,6 +6,12 @@ type PickerCategory = 'For You' | TemplateCategory;
 const categories: PickerCategory[] = ['For You', ...templateCategories];
 const featuredIds = [...thirdBatchTemplates.map((template) => template.id), ...nextTenTemplates.map((template) => template.id), ...firstTenTemplates.map((template) => template.id), 'pink-girl', 'black-edit-catalogue', 'hair-maxxing-grid', 'pixel-closet', 'paint-fashion-editor', 'christmas-tree-wishlist', 'capsule-wardrobe'];
 
+// Templates with product photos stay out until the rights to those photos are clear.
+export const pictureFree = (template: CanvasTemplate) => !/template-assets|template-previews|data:image|\.(?:png|jpe?g|webp)/i.test(JSON.stringify([template.boards, template.sections, template.preview]));
+const ready = starterTemplates.filter(pictureFree);
+const readyIn = (category: PickerCategory) => category === 'For You' ? ready : ready.filter(template => template.category === category);
+const readyCategories = categories.filter(category => readyIn(category).length > 0);
+
 export const templatesInCategory = (category: PickerCategory) => category === 'For You'
   ? featuredIds.map((id) => starterTemplates.find((template) => template.id === id)).filter((template): template is CanvasTemplate => Boolean(template))
   : starterTemplates.filter((template) => template.category === category);
@@ -64,10 +70,10 @@ function TemplateMiniature({ template, large = false }: { template: CanvasTempla
 
 export function TemplatePicker({ onClose, onUse }: { onClose: () => void; onUse: (templateId: string) => void }) {
   const [category, setCategory] = useState<PickerCategory>('For You');
-  const [selectedId, setSelectedId] = useState(featuredIds[0]);
+  const [selectedId, setSelectedId] = useState(ready[0].id);
   const [mobileDetail, setMobileDetail] = useState(false);
-  const selected = starterTemplates.find((template) => template.id === selectedId) ?? starterTemplates[0];
-  const shown = templatesInCategory(category);
+  const selected = starterTemplates.find((template) => template.id === selectedId) ?? ready[0];
+  const shown = readyIn(category);
   const spotCount = (template: CanvasTemplate) => template.boards.reduce((count, board) => count + board.children.filter((child) => child.kind === 'placeholder').length, 0)
     + (template.sections ?? []).reduce((count, section) => count + (section.children?.length ?? 0), 0);
 
@@ -77,7 +83,7 @@ export function TemplatePicker({ onClose, onUse }: { onClose: () => void; onUse:
       <button type="button" onClick={onClose} aria-label="Close templates">×</button>
     </header>
     <nav className="template-filters" aria-label="Template categories">
-      {categories.map((choice) => <button type="button" key={choice} className={category === choice ? 'is-active' : ''} aria-pressed={category === choice} onClick={() => { setCategory(choice); setSelectedId(templatesInCategory(choice)[0]?.id ?? selectedId); setMobileDetail(false); }}>{choice}</button>)}
+      {readyCategories.map((choice) => <button type="button" key={choice} className={category === choice ? 'is-active' : ''} aria-pressed={category === choice} onClick={() => { setCategory(choice); setSelectedId(readyIn(choice)[0]?.id ?? selectedId); setMobileDetail(false); }}>{choice}</button>)}
     </nav>
     <div className="template-gallery-body">
       <div className="template-browse">

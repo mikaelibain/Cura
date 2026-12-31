@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { count } from './counts';
 
 // Saves what this browser holds as a file on the person's own device. Nothing is sent anywhere.
 export function downloadBoardsCopy(storageKey: string) {
@@ -16,6 +17,7 @@ export function downloadBoardsCopy(storageKey: string) {
 export class Recovery extends Component<{ storageKey: string; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { count('crash'); }
 
   private saveCopy = () => downloadBoardsCopy(this.props.storageKey);
 

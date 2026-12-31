@@ -8,7 +8,13 @@ You only need this if you host Cura yourself instead of (or as well as) ChatGPT 
 - Node.js 22.12 or newer on your computer.
 - A domain name is optional. Cloudflare gives you a free test address.
 
-## Steps
+## The easy way: from GitHub
+
+Add the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the repository, then use Actions, Publish Cura, Run workflow. "staging" is a separate test site with its own Supabase project and storage. See the comments in `.github/workflows/deploy.yml`.
+
+Other guides: `docs/OPERATIONS.md` (daily care, undo, emergencies), `docs/COSTS.md`, `docs/DATA.md`, `docs/LAUNCH.md`.
+
+## Steps from your own computer
 
 Run these in the Cura folder, one at a time.
 
@@ -65,6 +71,25 @@ In Workers & Pages, cura, Settings, Variables, add one of these with the value `
 
 Delete the variable to turn the feature back on.
 
+## Safety extras (each is off until its key is set)
+
+| What | What to set in Cloudflare (as Secrets) |
+| --- | --- |
+| Dangerous-link check | `GOOGLE_WEB_RISK_API_KEY`, from Google Cloud with the Web Risk API switched on. Restrict the key to that API and set a budget alert. |
+| Email when a board is reported | `RESEND_API_KEY` and `ALERT_EMAIL` (your address). Until your own domain is verified in Resend, use the address you signed up to Resend with. Then set `ALERT_FROM`, for example `Cura <hello@mail.your-address>`. At most 10 emails a day. |
+
+**Admin page:** open `your-address/admin`. To make yourself the admin, sign in to Cura once, then run this in the Supabase SQL Editor with your own email:
+
+    insert into private.admins select id from auth.users where email = 'you@example.com';
+
+**Counting:** running `database/05-admin-and-counts.sql` shows a value once. Add it in Cloudflare as the Secret `COUNTS_KEY`. Lost it? Make up a long random one, run `update private.settings set value = encode(sha256(convert_to('your-new-value', 'UTF8')), 'hex') where name = 'counts_key';` and put the same value in Cloudflare.
+
+**Bot check on email sign-in:** in Cloudflare open Turnstile and add a widget for your address. Put the site key in `src/account/config.ts` (between the empty quotes after `VITE_TURNSTILE_SITE_KEY ||`) and publish. Only after that, put the secret key in Supabase under Authentication, Bot and Abuse Protection, and switch it on. In the other order, email sign-in stops working.
+
+**Paid product lookups:** an account gets 30 a month, counted in the database. A visitor without an account gets 15 a day.
+
+**Daily clean-up:** runs by itself. It removes expired share links and old visitor counts. The database has its own (database/04).
+
 ## Reported boards
 
-When someone presses Report on a shared board, a note appears in the `cura-shares` storage under `reports/`, named with the board's ID. To take that board down, delete the file under `shares/` with the same ID. Nobody is emailed, so look every few days.
+When someone presses Report on a shared board, a note appears in the `cura-shares` storage under `reports/`, named with the board's ID. Take it down from the admin page, or with the link in the alert email. If neither is set up, delete the file under `shares/` with the same ID, and look every few days.

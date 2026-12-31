@@ -1,0 +1,41 @@
+# Publishes Cura when you press a button: Actions, Publish Cura, Run workflow.
+# It needs two repository secrets: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+name: Publish Cura
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Which site
+        type: choice
+        options: [staging, production]
+        default: staging
+permissions:
+  contents: read
+concurrency:
+  group: publish-${{ inputs.site }}
+jobs:
+  publish:
+    # The live site is only ever published from the main branch.
+    if: inputs.site == 'staging' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.site }}
+    env:
+      CURA_SITE: ${{ inputs.site }}
+      # Public values. Set them only in the "staging" environment. The live site uses src/account/config.ts.
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SITE_FLAG: ${{ inputs.site == 'staging' && '--env staging' || '--env=' }}
+        run: npx --yes wrangler@4 deploy $SITE_FLAG

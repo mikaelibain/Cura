@@ -25,7 +25,7 @@ test('short windows cannot hide creator actions and visitor mode still hides edi
 });
 test('compact visual abbreviations retain full accessible names and live counts',()=>{
  assert.match(nav,/aria-label=\{`My Purchases \(\$\{boughtItems\.length\}\)`\}/);
- assert.match(nav,/aria-label=\{`Saved Collections \(\$\{savedCollections\.length\}\)`\}/);
+ assert.match(nav,/aria-label=\{`Saved Collections \(\$\{savedCollections\.length \+ savedLinks\.length\}\)`\}/);
  assert.match(nav,/<span className="nav-compact-label">Purchases<\/span>/);
  assert.match(nav,/<span className="nav-compact-label">Saved<\/span>/);
 });

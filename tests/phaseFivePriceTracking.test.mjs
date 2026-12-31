@@ -79,6 +79,6 @@ test('dedicated budget interaction supports amount, currency, save, edit, and re
 });
 
 test('price state continues to persist as product and board data, not stale totals', () => {
-  assert.match(app, /window\.localStorage\.setItem\(storageKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
+  assert.match(app, /window\.localStorage\.setItem\(boardKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
   assert.doesNotMatch(app, /localStorage\.setItem\([^\n]*(boardTotal|canvasTotal)/);
 });

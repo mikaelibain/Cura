@@ -69,7 +69,7 @@ test('board context removal deletes the board and its products after confirmatio
 });
 
 test('board lifecycle and geometry persist through the existing board payload', () => {
-  assert.match(app, /window\.localStorage\.setItem\(storageKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
-  assert.match(app, /const creator = loadBoard\(savedTemplates\)/);
+  assert.match(app, /window\.localStorage\.setItem\(boardKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
+  assert.match(app, /const creator = loadBoard\(savedTemplates, boardKey\)/);
   assert.match(app, /useReducer\(changeHistory, initialBoards\[initialRole\], initialHistory\)/);
 });

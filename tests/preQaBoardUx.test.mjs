@@ -72,7 +72,7 @@ test('copy board and editable copy preserve board style presentation', () => {
 });
 
 test('board style and geometry remain part of the existing persisted board payload', () => {
-  assert.match(app, /localStorage\.setItem\(storageKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
+  assert.match(app, /localStorage\.setItem\(boardKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
   assert.match(app, /outfit-price/);
   assert.match(app, /Budget:/);
 });

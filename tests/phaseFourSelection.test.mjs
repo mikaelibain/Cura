@@ -65,5 +65,5 @@ test('bulk deletion removes product placements while preserving empty boards', (
 });
 
 test('selection and bulk results persist through the authoritative board state', () => {
-  assert.match(app, /window\.localStorage\.setItem\(storageKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
+  assert.match(app, /window\.localStorage\.setItem\(boardKey, JSON\.stringify\(savedBoardRef\.current\)\)/);
 });
