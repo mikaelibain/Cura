@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@supabase/auth-js": "^2.121.0",
-    "@vitejs/plugin-react": "^6.0.3",
+    "@vitejs/plugin-react": "^6.4.0",
     "concurrently": "^9.2.1",
     "express": "^5.1.0",
     "playwright": "^1.63.0",
