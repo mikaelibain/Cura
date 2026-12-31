@@ -96,7 +96,10 @@ async function dangerousLink(href, env) {
     return danger;
   } catch { return false; } // The other filters still apply when Google cannot be reached.
 }
+// Checked again when a canvas is shared: a link typed in by hand never went through the importer.
 async function anyDangerousLink(links, env) {
+  const hosts = [...new Set(links.map(link => { try { return new URL(link).hostname; } catch { return ''; } }).filter(Boolean))].slice(0, 200);
+  while (hosts.length) if ((await Promise.all(hosts.splice(0, 6).map(host => siteBlocked(host, env)))).some(Boolean)) return true;
   if (!env.GOOGLE_WEB_RISK_API_KEY) return false;
   const waiting = [...new Set(links)].slice(0, 500);
   while (waiting.length) if ((await Promise.all(waiting.splice(0, 6).map(link => dangerousLink(link, env)))).some(Boolean)) return true;

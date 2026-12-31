@@ -100,6 +100,9 @@
 .price-compare .is-new { background: var(--color-accent-soft); color: var(--color-focus); }
 
 /* The owner's page */
+/* The canvas fills the window, so the page itself never scrolls. This one is an ordinary long page. */
+body:has(.admin) { overflow: auto; }
+@supports not selector(:has(*)) { .admin { height: 100dvh; overflow-y: auto; } }
 .admin { max-width: 62rem; min-height: 100dvh; box-sizing: border-box; margin: 0 auto; padding: 2rem 1rem 4rem; color: var(--color-text); font: 400 1rem/1.5 var(--font-ui); }
 .admin h1 { margin: 0; font: 500 2rem/1.2 var(--font-decorative); }
 .admin h2 { margin: 2.25rem 0 .75rem; font-size: 1.15rem; }
@@ -128,3 +131,11 @@
 .saved-link a:hover strong { text-decoration: underline; }
 .saved-link small { color: var(--color-text-secondary); font-size: var(--text-xs); }
 .copied-from { display: block; padding: 0 .6rem .3rem; color: var(--color-text-secondary); font-size: var(--text-xs); overflow-wrap: anywhere; }
+
+/* On a computer the friendly reminder sits in the bottom corner, clear of board titles. Warnings stay at the top. */
+@media (min-width: 1200px) {
+  .account-notes:not(:has(.is-warning)) { top: auto; right: auto; bottom: .75rem; left: 1rem; width: 19rem; justify-items: stretch; }
+  .account-notes:not(:has(.is-warning)) .account-note { display: grid; text-wrap: balance; grid-template-columns: 1fr auto; align-items: start; gap: .5rem .25rem; padding: .8rem .5rem .8rem 1.1rem; }
+  .account-notes:not(:has(.is-warning)) .account-note > button { justify-self: start; }
+  .account-notes:not(:has(.is-warning)) .account-note > button.plain { grid-area: 1 / 2; margin-top: -.5rem; }
+}
