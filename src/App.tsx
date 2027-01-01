@@ -26,6 +26,7 @@ import { boardUnit, cameraReach, frameCanvas, fromPageCorner, growPage, isArrang
 import { respectCanvasLocks } from './canvas/lockProtection';
 import { captureBoardMove, applyBoardMove, type BoardMoveSnapshot } from './canvas/boardMove';
 import { captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardResize, boardHeaderLayout, boardHeaderWidth, fitBoardHeader, type BoardHeaderLayout, type BoardResizeSnapshot, type ResizeTarget } from './canvas/boardResize';
+import { watchShopping } from './shoppingTotals';
 import { count, isLeftOut, openStore, quietHeader, setLeftOutOfTotals } from './counts';
 import { loadSavedLinks, removeSavedLink } from './savedLinks';
 import { TEMPLATES_ON } from './features';
@@ -1378,6 +1379,15 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     document.addEventListener('visibilitychange',flush);window.addEventListener('pagehide',save);
     return()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',flush);window.removeEventListener('pagehide',save);};
   }, [history.board, devView]);
+  // Group totals: what was bought, removed and put side by side. Never who, and nothing is kept on the device.
+  const shoppingRef = useRef<ReturnType<typeof watchShopping> | null>(null);
+  useEffect(() => {
+    if (initialRole !== 'creator') return;
+    const shopping = shoppingRef.current = watchShopping((name, detail) => count(name, undefined, detail)), leaving = () => { if (document.visibilityState === 'hidden') shopping.flush(); };
+    document.addEventListener('visibilitychange', leaving); window.addEventListener('pagehide', shopping.flush);
+    return () => { shopping.flush(); shoppingRef.current = null; document.removeEventListener('visibilitychange', leaving); window.removeEventListener('pagehide', shopping.flush); };
+  }, []);
+  useEffect(() => { if (devView === 'creator') shoppingRef.current?.see(history.board); }, [history.board, devView]);
   // Without an account, two open tabs share one set of boards. The one being looked at less keeps up with the other.
   useEffect(() => {
     if (boardKey !== storageKey) return;
@@ -1388,6 +1398,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       if (failedBoardRecovery) { failedBoardRecovery = false; return; }
       const view = viewportRef.current, untouched = placedRef.current && placedRef.current.view.x === view.x && placedRef.current.view.y === view.y && placedRef.current.view.zoom === view.zoom;
       storedRef.current = { board: newer, work: workRef.current, text: readStored(boardKey), heard: true };
+      shoppingRef.current?.start(newer);
       flushSync(() => dispatchHistory({ type: 'reset', board: newer, heard: true }));
       if (untouched) requestAnimationFrame(() => openingViewRef.current());
     };

@@ -268,17 +268,13 @@ function tally(request, env, ctx, name, detail = '') {
   const sent = askSupabase(env, '/rest/v1/rpc/add_count', '', { server_key: env.COUNTS_KEY, count_name: name, count_detail: detail }).catch(() => {});
   ctx?.waitUntil?.(sent);
 }
+// The words that describe a product live in src/productLabels.mjs, which the build puts here.
+/*__CURA_PRODUCT_LABELS__*/
 // Group totals: which brands, kinds of product, price ranges and countries, counted by the month.
-// Each is counted alone. Nothing links a brand to a country, a visit or a person. Off until database part 7 is run.
+// Each is counted alone. Nothing links a brand to a country, a visit or a person. Off until database part 7 is run; part 8 adds the rest.
 const countryOf = request => { const code = String(request.cf?.country ?? request.headers.get('cf-ipcountry') ?? '').toLowerCase(); return /^[a-z]{2}$/.test(code) && code !== 'xx' ? code : ''; };
-const asWord = value => String(value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’'®™©]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
 // On these the "brand" is often a private seller's own name, so it is left out.
 const PERSONAL_SELLERS = /(?:^|\.)(?:etsy|ebay|depop|poshmark|vinted|mercari|grailed|kijiji|facebook|instagram|craigslist|vestiairecollective)\./i;
-const KINDS = [['haircare', /shampoo|conditioner|hair|scalp|curl/], ['fragrance', /perfume|parfum|fragrance|cologne|eau de|body mist/], ['makeup', /lipstick|lip ?(?:gloss|oil|liner|balm|stain)|mascara|foundation|concealer|blush|bronzer|highlighter|eyeshadow|eyeliner|brow|palette|primer|setting (?:spray|powder)|makeup/],
-  ['nails', /nail|manicure/], ['skincare', /serum|moisturi[sz]er|cleanser|toner|sunscreen|spf|retinol|face (?:cream|mask|wash|oil)|eye cream|exfoliant|skin/], ['body', /body (?:wash|lotion|cream|scrub|butter|oil)|deodorant|soap|bath|hand cream/],
-  ['bags', /\b(?:bag|tote|purse|backpack|clutch|wallet|handbag)s?\b/], ['shoes', /\b(?:shoe|sneaker|boot|heel|sandal|loafer|slipper|trainer)s?\b/], ['jewellery', /necklace|earring|bracelet|\brings?\b|jewel|watch/],
-  ['clothing', /dress|shirt|\btops?\b|jeans|trouser|\bpants?\b|legging|skirt|sweater|hoodie|jacket|coat|blazer|\bbra\b|swim|short|cardigan|\btee\b/], ['home', /candle|pillow|blanket|lamp|rug|vase|mug|kitchen|bedding|towel|chair|table|decor/], ['tech', /phone|laptop|headphone|charger|camera|speaker|tablet|keyboard/]];
-const kindOf = title => KINDS.find(([, words]) => words.test(String(title ?? '').toLowerCase()))?.[0] ?? 'other';
 function priceRange(product) {
   const price = Number.parseFloat(product.price), currency = /^[A-Z]{3}$/.test(product.currency ?? '') ? product.currency.toLowerCase() : '';
   if (!currency || !(price > 0)) return '';
@@ -288,15 +284,34 @@ function priceRange(product) {
 function trends(request, env, ctx, entries) {
   const known = entries.filter(([, detail]) => detail);
   if (!env.COUNTS_KEY || request.headers.get('x-cura-quiet') || !known.length) return;
-  ctx?.waitUntil?.(askSupabase(env, '/rest/v1/rpc/add_trends', '', { server_key: env.COUNTS_KEY, entries: known }).catch(() => {}));
+  const send = (name, list) => askSupabase(env, '/rest/v1/rpc/' + name, '', { server_key: env.COUNTS_KEY, entries: list });
+  ctx?.waitUntil?.((async () => {
+    const answer = await send('add_group_totals', known);
+    // Until database part 8 is run, the totals from part 7 carry on as before.
+    const first = answer.status === 404 ? known.filter(([name]) => FIRST_TOTALS.has(name)) : [];
+    if (first.length) await send('add_trends', first);
+  })().catch(() => {}));
 }
-const savedTrends = (request, product, store) => [['brand', PERSONAL_SELLERS.test('.' + store) ? '' : asWord(product.brand)], ['store', store.length <= 60 ? store : ''], ['kind', product.title ? kindOf(product.title) : ''], ['price', priceRange(product)], ['save_country', countryOf(request)]];
+const FIRST_TOTALS = new Set(['brand', 'store', 'kind', 'price', 'save_country', 'visit_country']);
+const publicBrand = (product, store) => PERSONAL_SELLERS.test('.' + store) ? '' : asWord(product.brand);
+// A product that says something private about a person, such as a treatment or a pregnancy book, is not counted at all.
+const savedTrends = (request, product, store) => isPrivate(product.title, product.brand) ? [] : [['saves', 'all'], ['brand', publicBrand(product, store)], ['store', store.length <= 60 ? store : ''], ['kind', product.title ? kindOf(product.title) : ''], ['price', priceRange(product)], ['save_country', countryOf(request)], ...labelsOf(product.title, product.brand)];
+const checkedTrends = (product, store) => isPrivate(product.title, product.brand) ? [] : [['checked_brand', publicBrand(product, store)], ['checked_type', typeOf(product.title)]];
+// Bought, removed and "on the same board" happen on the page. It may only send words from Cura's own lists,
+// plus a brand, which the database takes only if that brand was already counted from a store page.
+function pageTrends(sent) {
+  const parts = String(sent.detail ?? '').slice(0, 400).split('|'), [type = '', brand = ''] = parts;
+  if (sent.name === 'pair') return [...new Set(parts)].filter(isPair).slice(0, 8).map(pair => ['pair', pair]);
+  if (sent.name !== 'bought' && sent.name !== 'removed') return [];
+  return [[sent.name + '_type', isType(type) ? type : ''], [sent.name + '_brand', brand === asWord(brand) && !isPrivate(brand) ? brand : '']];
+}
 async function countFromPage(request, env, ctx) {
   const { bytes, truncated } = await readUpTo(request, 500);
   let sent = null;
   try { if (!truncated) sent = JSON.parse(new TextDecoder().decode(bytes)); } catch { /* ignored */ }
   if (PAGE_COUNTS.has(sent?.name)) tally(request, env, ctx, sent.name, sent.name === 'store_click' || sent.name === 'price_check' ? storeName(sent.detail) : ['visit', 'crash', 'template_used'].includes(sent.name) && /^[a-z0-9-]{3,40}$/.test(sent.detail) ? sent.detail : '');
   if (sent?.name === 'visit') trends(request, env, ctx, [['visit_country', countryOf(request)]]);
+  else if (sent) trends(request, env, ctx, pageTrends(sent));
   return new Response(null, { status: 204, headers: API_HEADERS });
 }
 
@@ -367,6 +382,7 @@ async function adminApi(request, env) {
       reports: reports.filter(Boolean),
       feedback: await readFeedback(env),
       used: await limitsToday(env),
+      limits: { database: Number(env.DATABASE_LIMIT_MB) || 500, paid: Number(env.PAID_LOOKUPS_LIMIT) || 200 },
       switches: Object.fromEntries(['IMPORTS_OFF', 'PAID_IMPORTS_OFF', 'GUEST_PAID_OFF', 'IMAGES_OFF', 'SHARING_OFF', 'SEARCH_OFF'].map(name => [name, switchedOn(env[name])])),
       // Only whether each one is set. The values never leave the server.
       keys: Object.fromEntries(['FIRECRAWL_API_KEY', 'BRAVE_SEARCH_API_KEY', 'GOOGLE_WEB_RISK_API_KEY', 'RESEND_API_KEY', 'ALERT_EMAIL', 'COUNTS_KEY'].map(name => [name, Boolean(env[name])])),
@@ -1190,7 +1206,7 @@ async function route(request, env, ctx) {
         tally(request, env, ctx, answer.status === 403 ? 'import_refused' : result?.resolutionStatus === 'RESOLVED' ? 'import_complete' : result?.resolutionStatus === 'PARTIAL' ? 'import_partly' : 'import_failed', store);
         if (['ok', 'complete', 'partial'].includes(result?.importStatus) && Object.values(result.fieldSources ?? {}).some(source => String(source).startsWith('firecrawl'))) tally(request, env, ctx, 'import_paid', store);
         // Checking the price of something already saved is not saving it again.
-        if (sent.checking !== true && ['RESOLVED', 'PARTIAL'].includes(result?.resolutionStatus)) trends(request, env, ctx, savedTrends(request, result, store));
+        if (['RESOLVED', 'PARTIAL'].includes(result?.resolutionStatus)) trends(request, env, ctx, sent.checking === true ? checkedTrends(result, store) : savedTrends(request, result, store));
         if (result?.importStatus === 'limit_reached') tally(request, env, ctx, 'import_limit');
       }
       return answer;

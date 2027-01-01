@@ -68,7 +68,9 @@ if (!worker.includes('__CURA_STATIC_ASSETS__')) throw new Error('Worker asset pl
 mkdirSync('dist/server', { recursive: true });
 mkdirSync('dist/.openai', { recursive: true });
 const shareService=readFileSync('src/publicShare.mjs','utf8').replace(/^export /gm,'');
-writeFileSync('dist/server/index.js', worker.replace('__CURA_STATIC_ASSETS__', () => JSON.stringify(assets)).replace('__CURA_SHARE_SERVICE__',()=>`const {handlePublicShare,removeShare}=(()=>{${shareService}\nreturn {handlePublicShare,removeShare};})();`));
+const labelNames='asWord,isPrivate,kindOf,typeOf,labelsOf,isType,isPair',productLabels=readFileSync('src/productLabels.mjs','utf8').replace(/^export /gm,'');
+if(!worker.includes('/*__CURA_PRODUCT_LABELS__*/'))throw new Error('Worker label placeholder is missing.');
+writeFileSync('dist/server/index.js', worker.replace('/*__CURA_PRODUCT_LABELS__*/',()=>`const {${labelNames}}=(()=>{${productLabels}\nreturn {${labelNames}};})();`).replace('__CURA_STATIC_ASSETS__', () => JSON.stringify(assets)).replace('__CURA_SHARE_SERVICE__',()=>`const {handlePublicShare,removeShare}=(()=>{${shareService}\nreturn {handlePublicShare,removeShare};})();`));
 // Only the ChatGPT Sites copy has this file, so a fresh download must build without it.
 if (existsSync('.openai/hosting.json')) copyFileSync('.openai/hosting.json', 'dist/.openai/hosting.json');
 

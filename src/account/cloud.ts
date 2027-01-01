@@ -64,6 +64,7 @@ export const authHeader = async (): Promise<Record<string, string>> => {
 };
 export const adminOverview = () => request<Record<string, unknown>>('POST', 'rpc/admin_overview', {});
 export const adminTrends = () => request<{ smallest: number; hidden: number; rows: { month: string; name: string; detail: string; total: number }[] }>('POST', 'rpc/admin_trends', {});
+export const adminGrowth = () => request<import('./trends').Growth>('POST', 'rpc/admin_growth', {});
 export const deleteAccount = () => request<unknown>('POST', 'rpc/delete_my_account', {});
 export async function downloadEverything() {
   const { data } = await auth.getUser();

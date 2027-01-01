@@ -15,7 +15,7 @@ export const setLeftOutOfTotals = (out: boolean) => { try { if (out) localStorag
 export const leaveOutThisBrowser = () => { try { localStorage.setItem(quietKey, '1'); } catch { /* storage is blocked */ } };
 export const quietHeader = (): Record<string, string> => isQuiet() ? { 'X-Cura-Quiet': '1' } : {};
 
-export type CountName = 'visit' | 'board_made' | 'template_used' | 'store_click' | 'price_check' | 'share_copied' | 'sign_in' | 'guest_locked' | 'save_failed' | 'crash';
+export type CountName = 'visit' | 'board_made' | 'template_used' | 'store_click' | 'price_check' | 'share_copied' | 'sign_in' | 'guest_locked' | 'save_failed' | 'crash' | 'bought' | 'removed' | 'pair';
 export function count(name: CountName, link?: string, kind = '') {
   if (isQuiet()) return;
   let detail = kind;

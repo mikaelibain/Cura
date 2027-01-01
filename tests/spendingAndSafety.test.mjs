@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const shareSource = (await readFile(new URL('../src/publicShare.mjs', import.meta.url), 'utf8')).replace(/^export /gm, '');
+const labelSource = (await readFile(new URL('../src/productLabels.mjs', import.meta.url), 'utf8')).replace(/^export /gm, '');
 const source = (await readFile(new URL('../worker/index.js', import.meta.url), 'utf8'))
-  .replace('__CURA_STATIC_ASSETS__', '{}').replace('__CURA_SHARE_SERVICE__', () => `const {handlePublicShare,removeShare}=(()=>{${shareSource}\nreturn {handlePublicShare,removeShare};})();`);
+  .replace('/*__CURA_PRODUCT_LABELS__*/', () => `const {asWord,isPrivate,kindOf,typeOf,labelsOf,isType,isPair}=(()=>{${labelSource}\nreturn {asWord,isPrivate,kindOf,typeOf,labelsOf,isType,isPair};})();`).replace('__CURA_STATIC_ASSETS__', '{}').replace('__CURA_SHARE_SERVICE__', () => `const {handlePublicShare,removeShare}=(()=>{${shareSource}\nreturn {handlePublicShare,removeShare};})();`);
 let copy = 0;
 const freshWorker = async () => (await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64') + '#spend' + copy++)).default;
 const bucket = () => {
@@ -171,16 +172,28 @@ test('one visitor can make 40 links a day; a dangerous link never uses one up', 
   });
 });
 
+test('bought, removed and pairs from the page: only Cura\'s own words get through', async () => {
+  const send = async body => { const sent = [], waits = []; await internet({ [SUPA]: (url, o) => { if (url.endsWith('/add_group_totals')) sent.push(...JSON.parse(o.body).entries); return Response.json(null); } }, async () => {
+    await (await freshWorker()).fetch(new Request('https://cura.test/api/count', { method: 'POST', headers: { 'cf-connecting-ip': '203.0.113.9' }, body: JSON.stringify(body) }), env({ COUNTS_KEY: 'count-key' }), { waitUntil: p => waits.push(p) }); await Promise.all(waits); }); return sent; };
+  assert.deepEqual(await send({ name: 'bought', detail: 'curl-cream|aveda' }), [['bought_type', 'curl-cream'], ['bought_brand', 'aveda']]);
+  assert.deepEqual(await send({ name: 'removed', detail: 'my private note|Jane Smith 12 Elm St' }), []);
+  assert.deepEqual(await send({ name: 'pair', detail: 'curl-cream.styling-gel|jane.smith|serum.serum|curl-cream.styling-gel' }), [['pair', 'curl-cream.styling-gel']]);
+  assert.deepEqual(await send({ name: 'hair_type', detail: 'coily' }), []);
+});
+
 test('group totals: brands, kinds, prices and countries, each alone and never who', async () => {
-  const sent = [];
-  const page = '<meta property="og:title" content="Repair Hair Mask"><meta property="og:image" content="https://shop.example.com/a.jpg"><script type="application/ld+json">{"@type":"Product","name":"Repair Hair Mask","brand":"L’Oréal & Co","offers":{"price":"42.00","priceCurrency":"CAD"}}</script>';
+  const sent = []; let ready = true;
+  let page = '<meta property="og:title" content="Repair Hair Mask"><meta property="og:image" content="https://shop.example.com/a.jpg"><script type="application/ld+json">{"@type":"Product","name":"Repair Hair Mask","brand":"L’Oréal & Co","offers":{"price":"42.00","priceCurrency":"CAD"}}</script>';
   const run = async (host, headers = {}, body = {}) => { const e = env({ COUNTS_KEY: 'count-key' }), waits = [];
-    await internet({ [host]: () => new Response(page, { headers: { 'content-type': 'text/html' } }), [SUPA]: (url, o) => { if (url.endsWith('/add_trends')) sent.push(JSON.parse(o.body)); return Response.json(null); } }, async () => {
+    await internet({ [host]: () => new Response(page, { headers: { 'content-type': 'text/html' } }), [SUPA]: (url, o) => { if (/add_(?:trends|group_totals)$/.test(url)) sent.push({ to: url.split('/').pop(), ...JSON.parse(o.body) }); return url.endsWith('/add_group_totals') && !ready ? Response.json({}, { status: 404 }) : Response.json(null); } }, async () => {
       await (await freshWorker()).fetch(new Request('https://cura.test/api/extract-product', { method: 'POST', headers: { 'content-length': '60', 'cf-ipcountry': 'CA', 'cf-connecting-ip': '203.0.113.9', ...headers }, body: JSON.stringify({ url: `https://${host}/p`, ...body }) }), e, { waitUntil: p => waits.push(p) }); await Promise.all(waits); }); return sent.splice(0); };
   const [one] = await run('shop.example.com');
-  assert.deepEqual(one.entries, [['brand', 'loreal-and-co'], ['store', 'shop.example.com'], ['kind', 'haircare'], ['price', 'cad-25-to-50'], ['save_country', 'ca']]);
+  assert.deepEqual(one.entries, [['saves', 'all'], ['brand', 'loreal-and-co'], ['store', 'shop.example.com'], ['kind', 'haircare'], ['price', 'cad-25-to-50'], ['save_country', 'ca'], ['type', 'hair-mask'], ['hair_type', 'damaged'], ['format', 'mask']]);
   assert.doesNotMatch(JSON.stringify(one), /203\.0|\/p"/);
   assert.equal((await run('shop.example.com', { 'x-cura-quiet': '1' })).length, 0, 'people who said no are left out');
-  assert.equal((await run('shop.example.com', {}, { checking: true })).length, 0, 'a price check is not a save');
+  assert.deepEqual((await run('shop.example.com', {}, { checking: true }))[0].entries, [['checked_brand', 'loreal-and-co'], ['checked_type', 'hair-mask']], 'a price check is not a save');
+  ready = false; const late = await run('shop.example.com'); ready = true;
+  assert.deepEqual(late.map(({ to }) => to), ['add_group_totals', 'add_trends']); assert.deepEqual(late[1].entries.map(([name]) => name), ['brand', 'store', 'kind', 'price', 'save_country'], 'before database part 8 the first totals carry on');
+  const usual = page; page = page.replaceAll('Repair Hair Mask', 'Maternity Dress'); assert.equal((await run('shop.example.com')).length, 0, 'a private product is not counted at all'); page = usual;
   assert.ok(!(await run('www.etsy.com'))[0].entries.some(([name]) => name === 'brand'), 'private sellers’ names are left out');
 });
