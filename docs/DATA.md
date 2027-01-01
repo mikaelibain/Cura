@@ -12,7 +12,7 @@
 | Visitor's scrambled daily code | Cloudflare R2 | About a day |
 | Scrambled links that were safety-checked, never who | Cloudflare R2 | 3 days |
 | Feedback, and an email if one was given | Cloudflare R2 | Until dealt with, 90 days at most |
-| Monthly group totals (brand, store, kind, price range, country) | Supabase, Canada | 2 years. Groups under 20 are erased when the month ends |
+| Monthly group totals (brand, store, kind, price range, country; type, format, scent, ingredients, claims and hair a product is made for; bought, removed, price-checked; two types on one board) | Supabase, Canada | 2 years. Groups under 20 are erased when the month ends |
 | Daily totals, never about a person | Supabase, Canada | 2 years |
 | What the admin did | Supabase, Canada | 1 year |
 | The version of a canvas that was set aside after a change on another device | The person's own browser | 7 days, or until sign-out |
@@ -43,6 +43,10 @@ They can do both themselves in the Account menu. If they write to you instead, c
 - Never join one total to another, add a town or an age, or answer a question about one shop's or one person's customers.
 - Never hand over boards, emails, shared links or the database.
 - A new kind of total needs the privacy page changed first.
+- Describe products, never people: "products for coily hair", never "Black customers". No total may guess ethnicity, health, pregnancy, faith, sexuality or politics.
+- The private list in `src/productLabels.mjs` keeps such products out of every total. Add to it when in doubt.
+- Anything that follows one person over time, such as "28% of shoppers", needs their yes first. Cura does not do that today.
+- The admin page's "came back" numbers use the time the sign-in service last renewed a sign-in. They are counted, never listed.
 
 ## Privacy by region: what is built and what needs a lawyer
 
