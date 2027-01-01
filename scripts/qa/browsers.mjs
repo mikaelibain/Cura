@@ -97,7 +97,7 @@ for (const name of wanted.length ? wanted : ['chromium', 'firefox', 'webkit']) f
     for (const [width, height] of phone ? [[844, 390], [390, 844]] : [[1000, 800], [620, 800], [420, 800], [1440, 900]]) { await wide.setViewportSize({ width, height }); await boards(`at ${width} wide`); }
     if (!phone) {
       const back = await boards('after coming back');
-      assert.ok(first.every((one, i) => Math.abs(one.left - back[i].left) < 2 && Math.abs(one.top - back[i].top) < 2), 'the first layout comes back');
+      assert.ok(first.every((one, i) => Math.abs(one.left - back[i].left) < 2 && Math.abs(one.top - back[i].top) < 2), `the first layout comes back: ${JSON.stringify([first[0], back[0]])}`);
       for (let i = 0; i < 3; i++) await wide.getByRole('button', { name: 'Zoom out' }).last().click();
       const [clothes] = await boards('zoomed out');
       await wide.mouse.move(clothes.right - 12, clothes.bottom - 12); await wide.mouse.down(); await wide.mouse.move(clothes.right - 200, clothes.bottom - 12, { steps: 5 }); await wide.mouse.move(clothes.right - clothes.left - 100, clothes.bottom - 12, { steps: 5 }); await wide.mouse.up();

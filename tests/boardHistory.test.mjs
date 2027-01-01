@@ -21,3 +21,18 @@ test('a new edit after undo clears redo and history retains fifty checkpoints', 
   state = changeHistory(state, {type:'edit', group:61, update:b=>({...b, collectionId:'new'})});
   assert.equal(state.future.length, 0);
 });
+
+test('only real changes count as work, so an idle tab never has anything to save', () => {
+  const start = initialHistory({items: [{id: 'a'}], outfits: []}), touch = b => ({...b, collectionId: 'x'});
+  assert.equal(start.work, 0);
+  const tidied = changeHistory(start, {type: 'system', update: touch, auto: true});
+  assert.notEqual(tidied.board, start.board);
+  assert.equal(tidied.work, 0, 'Cura tidying up by itself');
+  assert.equal(changeHistory(tidied, {type: 'reset', board: {items: [], outfits: []}, heard: true}).work, 0, 'boards heard from another tab');
+  assert.equal(changeHistory(start, {type: 'system', update: b => b}).work, 0, 'an update that changed nothing');
+  const edited = changeHistory(start, {type: 'edit', group: 1, update: touch}), undone = changeHistory(edited, {type: 'undo'});
+  assert.equal(edited.work, 1);
+  assert.equal(undone.work, 2, 'undo has to be saved too');
+  assert.equal(changeHistory(undone, {type: 'redo'}).work, 3);
+  assert.equal(changeHistory(start, {type: 'system', update: touch}).work, 1, 'a product that finished loading');
+});

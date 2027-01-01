@@ -40,7 +40,7 @@ test('bigger products on phones are only drawn bigger, so nothing is measured or
 test('a guest whose week is over sees their own boards as they left them, and still cannot change them', () => {
   assert.match(app, /account\?\.readOnly && !devToolsEnabled \? initialBoards\.creator : initialBoards\[initialRole\]/);
   assert.match(app, /const initialRole = devToolsEnabled \|\| account\?\.readOnly \? 'visitor' : 'creator';/);
-  assert.match(app, /setBoardSystem = \(update: \(b:Board\)=>Board\) => \{ if \(devViewRef\.current !== 'visitor'\)/);
+  assert.match(app, /setBoardSystem = \(update: \(b:Board\)=>Board, auto = false\) => \{ if \(devViewRef\.current !== 'visitor'\)/);
   assert.match(app, /if \(devView !== 'creator'\) return;/, 'nothing is written to storage from this view');
 });
 
@@ -58,7 +58,8 @@ test('two size reports in a row are both measured against the view just chosen',
 });
 
 test('a tab with nothing new never saves over another tab, and keeps up with it', () => {
-  assert.match(app, /if\(savedBoardRef\.current!==storedBoardRef\.current\)\{window\.localStorage\.setItem\(boardKey/);
+  assert.match(app, /if\(hasNews\(\)\)\{window\.localStorage\.setItem\(boardKey/);
+  assert.match(app, /flushSync\(\(\) => dispatchHistory\(\{ type: 'reset', board: newer, heard: true \}\)\)/);
   assert.equal(app.match(/localStorage\.setItem\(boardKey/g).length, 1, 'boards are saved in one place only');
   assert.match(app, /addEventListener\('storage', keepUp\)/);
 });
