@@ -30,6 +30,7 @@ const PLAIN: Record<string, string> = {
   board_full: 'A board can hold up to 50 products. Remove some to save online.',
   account_suspended: 'This account is paused, so changes are not saved online. Contact Cura if you think this is a mistake.',
   too_many_links: 'You can keep 200 saved links. Remove some first.',
+  no_room: 'This browser has no room to set your changes aside. Tap Done to keep them, or Keep both.',
   canvas_bad_shape: 'This canvas could not be saved online. It is still on this device.',
 };
 export const plainError = (error: unknown): string =>

@@ -93,7 +93,7 @@ export const boardTemplates: { id: BoardTemplateId; name: string; description: s
   { id: 'mixed', name: 'Mixed Haul', description: 'A forgiving masonry layout for products with different proportions.', width: 820, height: 700, presentation: { templateId: 'mixed', layoutPreset: 'masonry', backgroundPreset: 'sage', patternPreset: 'none', headingPreset: 'sans', defaultItemPresentation: { preset: 'minimal' } } },
   { id: 'wishlist', name: 'Wishlist', description: 'Compact, friendly and quick to scan.', width: 720, height: 560, presentation: { templateId: 'wishlist', layoutPreset: 'grid', backgroundPreset: 'lavender', patternPreset: 'dots', headingPreset: 'soft', defaultItemPresentation: { preset: 'compact' } } },
   { id: 'collage', name: 'Collage Board', description: 'A flexible composition with varied image sizes.', width: 820, height: 720, presentation: { templateId: 'collage', layoutPreset: 'collage', backgroundPreset: 'cream', patternPreset: 'paper', headingPreset: 'sans', defaultItemPresentation: { preset: 'playful' } } },
-  { id: 'moodboard', name: 'Moodboard', description: 'Image-led, spacious and designed for decorations.', width: 850, height: 760, presentation: { templateId: 'moodboard', layoutPreset: 'collage', backgroundPreset: 'yellow', patternPreset: 'none', headingPreset: 'elegant', defaultItemPresentation: { preset: 'minimal', showBrand: false } } },
+  { id: 'moodboard', name: 'Moodboard', description: 'Image-led, spacious and designed for decorations.', width: 850, height: 760, presentation: { templateId: 'moodboard', layoutPreset: 'collage', backgroundPreset: 'yellow', patternPreset: 'none', headingPreset: 'elegant', defaultItemPresentation: { preset: 'minimal' } } },
   { id: 'reveal', name: 'Hover Reveal', description: 'Product imagery first, with product details below each image.', width: 800, height: 650, presentation: { templateId: 'reveal', layoutPreset: 'masonry', backgroundPreset: 'charcoal', patternPreset: 'none', headingPreset: 'sans', defaultItemPresentation: { preset: 'modern', showBrand: true, showAvailability: true } } },
   { id: 'capsule', name: 'Capsule Wardrobe', description: 'Category groups arranged like a coordinated wardrobe.', width: 780, height: 720, presentation: { templateId: 'capsule', layoutPreset: 'capsule', backgroundPreset: 'cream', patternPreset: 'none', headingPreset: 'elegant', defaultItemPresentation: { preset: 'elegant' } } },
 ];
@@ -107,7 +107,7 @@ export const resolveItemPresentation = (board?: BoardPresentation, item?: ItemPr
   textAlign: item?.textAlign ?? board?.defaultItemPresentation?.textAlign ?? 'center',
   showName: item?.showName ?? board?.defaultItemPresentation?.showName ?? true,
   showPrice: item?.showPrice ?? board?.defaultItemPresentation?.showPrice ?? true,
-  showBrand: item?.showBrand ?? board?.defaultItemPresentation?.showBrand ?? false,
+  showBrand: item?.showBrand ?? board?.defaultItemPresentation?.showBrand ?? true,
   showSource: item?.showSource ?? board?.defaultItemPresentation?.showSource ?? false,
   showAvailability: item?.showAvailability ?? board?.defaultItemPresentation?.showAvailability ?? true,
   titleSize: item?.titleSize ?? board?.defaultItemPresentation?.titleSize ?? 'regular',

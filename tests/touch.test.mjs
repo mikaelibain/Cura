@@ -53,8 +53,18 @@ test('on a phone a board grows downwards, because a wider one makes everything s
 });
 
 test('two size reports in a row are both measured against the view just chosen', () => {
-  const refit = app.slice(app.indexOf('const refit = ('), app.indexOf('refitRef.current = refit;'));
-  assert.match(refit, /showFrame\(frame\);[\s\S]*viewportRef\.current = frame\.view;/);
+  // Also when a note appears just as a canvas opens, so every camera move the app makes goes through here.
+  const show = app.slice(app.indexOf('const showFrame = ('), app.indexOf('const leastZoom = '));
+  assert.match(show, /setViewport\(view\);[\s\S]*viewportRef\.current = view;/);
+  for (const name of ['const refit = (', 'const overviewCanvas = (', 'const settleAt = (']) assert.match(app.slice(app.indexOf(name), app.indexOf(name) + 1800), /showFrame\(/);
+});
+
+test('a newer version from another device is offered on the canvas, never swapped in under an edit', () => {
+  const shell = readFileSync(new URL('../src/account/AccountShell.tsx', import.meta.url), 'utf8'), back = shell.slice(shell.indexOf('const back = () =>'), shell.indexOf('const touched = ()'));
+  assert.match(back, /session\.current\.flush\(\);\s+if \(sync\.dirty/, 'unsaved edits are noticed before anything is replaced');
+  assert.ok(back.indexOf('inTheMiddle() || importingHere()') < back.indexOf('mount('), 'not while typing, dragging or importing');
+  assert.match(back, /putAside\([^)]*'here', hidden, unsaved\);\s+setChoice\(/);
+  assert.match(shell, /\(!done \|\| unsavedAside\(\)\) && !window\.confirm/, 'signing out never drops an undecided version silently');
 });
 
 test('a tab with nothing new never saves over another tab, and keeps up with it', () => {
@@ -62,4 +72,9 @@ test('a tab with nothing new never saves over another tab, and keeps up with it'
   assert.match(app, /flushSync\(\(\) => dispatchHistory\(\{ type: 'reset', board: newer, heard: true \}\)\)/);
   assert.equal(app.match(/localStorage\.setItem\(boardKey/g).length, 1, 'boards are saved in one place only');
   assert.match(app, /addEventListener\('storage', keepUp\)/);
+});
+
+test('a product added to a board is kept clear of what is on that board only, because other boards move aside', () => {
+  assert.match(app, /placeBoardCard\(targetRect,proposed,wholeCanvasRect\(\),inTheWay,/);
+  assert.match(app, /const inTheWay=occupied\.filter\(rect=>!elsewhere\.some\(/);
 });
