@@ -9,6 +9,7 @@ import { displayProductTitle } from './canvas/productTitle';
 import { productLabelUnit } from './canvas/productTypography';
 import { normalizeLayeredTemplates } from './templateLayout.mjs';
 import { lazy, Suspense, useEffect, useLayoutEffect, useReducer, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { snapshotRates, priceRate, summarizeProductCosts, type RateSnapshot } from './priceSnapshot';
 import { defaultCropForPiece, makePieceSearchImage, makeSearchImage } from './imageProcessing';
 import type { ImageCrop } from './imageProcessing';
@@ -856,7 +857,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       return current;
     }, group: historyGroup.current, unitsOf: canvasUnits, finish: growToHold });
   };
-  const setBoardSystem = (update: (b:Board)=>Board) => { if (devViewRef.current !== 'visitor') dispatchHistory({type:'system',update}); };
+  const setBoardSystem = (update: (b:Board)=>Board, auto = false) => { if (devViewRef.current !== 'visitor') dispatchHistory({type:'system',update,auto}); };
   const [userSettings, setUserSettings] = useState<UserSettings>(loadUserSettings);
   const [importQuota, setImportQuota] = useState<ImportQuotaState>(loadImportQuota);
   const [quotaPrompt, setQuotaPrompt] = useState<QuotaPrompt | null>(null);
@@ -1051,7 +1052,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const cameraAreaRef=useRef<Rect|null>(null);
   const zoomAnchorRef=useRef<PointerPosition|null>(null);
   const settleAtRef=useRef<(view:Viewport,anchor:PointerPosition)=>void>(()=>{});
-  const refitRef=useRef<(previous:Rect,area:Rect)=>void>(()=>{});
+  const refitRef=useRef<(previous:Rect,area:Rect)=>void>(()=>{}),openingViewRef=useRef(()=>{});
   if (!panRef.current && !pinchGestureRef.current && wheelFrameRef.current === null && wheelCommitTimerRef.current === null) viewportRef.current = viewport;
   const canvasContentRef=useRef<Rect|null>(null);
   /** The camera may look anywhere on the page, and may put what is on it anywhere on screen. */
@@ -1126,7 +1127,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       const next = fitContentFrame(cards, pageRect(), {top:8,right:8,bottom:8,left:8},frame);
       if (next) changes.set(outfit.id,next);
     }
-    if (changes.size) setBoardSystem(current => ({...current,outfits:current.outfits.map(o => { const r=changes.get(o.id); return r?{...o,customLeft:r.x,customTop:r.y,customWidth:r.width,customHeight:r.height}:o; })}));
+    if (changes.size) setBoardSystem(current => ({...current,outfits:current.outfits.map(o => { const r=changes.get(o.id); return r?{...o,customLeft:r.x,customTop:r.y,customWidth:r.width,customHeight:r.height}:o; })}), true);
   }, [board.items, board.outfits, layoutHeights]);
 
   useLayoutEffect(() => {
@@ -1275,7 +1276,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
         changed = true; return { ...item, fxSnapshot: snapshot };
       });
       return changed ? { ...current, items } : current;
-    });
+    }, true);
   }, [board.items, exchangeRates]);
 
   // Observe unscaled DOM heights so wrapping text and font/image loads stay inside boards.
@@ -1354,15 +1355,22 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
 
   const savedBoardRef = useRef(history.board); savedBoardRef.current=history.board;
   const openedBoardRef = useRef<Board | null>(history.board);
-  // What this tab last read or wrote. A tab with nothing new must never save over what another tab saved.
-  const storedBoardRef = useRef(history.board);
+  // What this tab last read or wrote. Only real work here may replace what another tab saved.
+  const workRef = useRef(history.work); workRef.current = history.work;
+  const storedRef = useRef<{ board: Board; work: number; text: string | null; heard: boolean } | null>(null);
+  storedRef.current ??= { board: history.board, work: history.work, text: readStored(boardKey), heard: false };
+  /** Cura's own small adjustments are saved only while nobody else has touched the boards. */
+  const hasNews = () => {
+    const stored = storedRef.current!;
+    return workRef.current !== stored.work || savedBoardRef.current !== stored.board && !stored.heard && readStored(boardKey) === stored.text;
+  };
   const [saveStatus,setSaveStatus]=useState('Saved on this device');
   useEffect(() => {
     if (devView !== 'creator') return;
     if(failedBoardRecovery){setSaveStatus('Could not save — saved data needs recovery. Original data preserved.');return;}
     setSaveStatus('Saving…');
     const session=accountRef.current?.session;
-    const save=()=>{if(session&&!session.open)return;const edited=savedBoardRef.current!==openedBoardRef.current;if(edited)openedBoardRef.current=null;try {if(savedBoardRef.current!==storedBoardRef.current){window.localStorage.setItem(boardKey, JSON.stringify(savedBoardRef.current));storedBoardRef.current=savedBoardRef.current;}setSaveStatus('Saved on this device');} catch {setSaveStatus('Could not save — export or free browser storage');}accountRef.current?.onSaved(savedBoardRef.current,edited);};
+    const save=()=>{if(session&&!session.open)return;const edited=savedBoardRef.current!==openedBoardRef.current;if(edited)openedBoardRef.current=null;try {if(hasNews()){window.localStorage.setItem(boardKey, JSON.stringify(savedBoardRef.current));storedRef.current={board:savedBoardRef.current,work:workRef.current,text:readStored(boardKey),heard:false};}setSaveStatus('Saved on this device');} catch {setSaveStatus('Could not save — export or free browser storage');}accountRef.current?.onSaved(savedBoardRef.current,edited);};
     if(session)session.flush=save;
     const timer=window.setTimeout(save,350);
     const flush=()=>{if(document.visibilityState==='hidden')save();};
@@ -1373,12 +1381,15 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   useEffect(() => {
     if (boardKey !== storageKey) return;
     const keepUp = (event: StorageEvent) => {
-      if (event.key !== boardKey || failedBoardRecovery || savedBoardRef.current !== storedBoardRef.current) return;
+      if (event.key !== boardKey || failedBoardRecovery || workRef.current !== storedRef.current!.work) return;
+      if (readStored(boardKey) === storedRef.current!.text) return; // old news: this tab has saved since
       const newer = loadBoard(savedTemplates, boardKey);
       if (failedBoardRecovery) { failedBoardRecovery = false; return; }
-      storedBoardRef.current = newer;
+      const view = viewportRef.current, untouched = placedRef.current && placedRef.current.view.x === view.x && placedRef.current.view.y === view.y && placedRef.current.view.zoom === view.zoom;
+      storedRef.current = { board: newer, work: workRef.current, text: readStored(boardKey), heard: true };
       if (openedBoardRef.current) openedBoardRef.current = newer;
-      dispatchHistory({ type: 'reset', board: newer });
+      flushSync(() => dispatchHistory({ type: 'reset', board: newer, heard: true }));
+      if (untouched) requestAnimationFrame(() => openingViewRef.current());
     };
     window.addEventListener('storage', keepUp);
     return () => window.removeEventListener('storage', keepUp);
@@ -4337,17 +4348,19 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     });
   }, [viewport, history.arranged]);
 
+  const openingView = () => {
+    const grouped=board.outfits.length>0||Boolean(board.sections?.length);
+    // Phones: loose items open two across; boards open one under the other.
+    if(onPhone()&&!grouped&&showColumns()) return;
+    const first=shownUnits.find(unit=>!unit.loose)?.rect;
+    if(first&&!onPhone()&&shownUnits.length>8) fitBounds([{left:first.x,top:first.y,width:first.width,height:first.height}],1.2);
+    else overviewCanvas(false);
+  };
+  openingViewRef.current = openingView;
   const responsiveAutoFitRef = useRef(false);
   useEffect(() => {
     if (board.items.length || board.outfits.length || board.sections?.length) {
-      if (!responsiveAutoFitRef.current) { responsiveAutoFitRef.current = true; window.requestAnimationFrame(()=>{
-        const grouped=board.outfits.length>0||Boolean(board.sections?.length);
-        // Phones: loose items open two across; boards open one under the other.
-        if(onPhone()&&!grouped&&showColumns()) return;
-        const first=shownUnits.find(unit=>!unit.loose)?.rect;
-        if(first&&!onPhone()&&shownUnits.length>8) fitBounds([{left:first.x,top:first.y,width:first.width,height:first.height}],1.2);
-        else overviewCanvas(false);
-      }); }
+      if (!responsiveAutoFitRef.current) { responsiveAutoFitRef.current = true; window.requestAnimationFrame(openingView); }
     }
   }, [board.canvasSize?.width, board.canvasSize?.height]);
   const fitCanvas = () => overviewCanvas();

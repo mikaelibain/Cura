@@ -7,6 +7,8 @@ export type BoardHistory = {
   past: Board[];
   future: Board[];
   group: number | null;
+  /** Goes up with every real change. Small adjustments Cura makes by itself leave it alone. */
+  work: number;
   /** How the saved board is being shown while there is not enough room for it. */
   arranged?: Arranged;
 };
@@ -20,18 +22,20 @@ export type HistoryAction =
   | { type: 'edit'; update: SetStateAction<Board>; group: number; unitsOf?: UnitsOf; finish?: (board: Board, before: Board) => Board }
   | { type: 'arrange'; arranged: Arranged }
   | { type: 'call-off'; group: number }
-  | { type: 'reset'; board: Board }
-  | { type: 'system'; update: (board: Board) => Board }
+  /** `heard`: these boards came from another tab, so this tab did nothing. */
+  | { type: 'reset'; board: Board; heard?: boolean }
+  /** `auto`: Cura tidying up by itself, which never counts as someone's work. */
+  | { type: 'system'; update: (board: Board) => Board; auto?: boolean }
   | { type: 'undo' | 'redo' };
 
-export const initialHistory = (board: Board): BoardHistory => ({ board, past: [], future: [], group: null });
+export const initialHistory = (board: Board): BoardHistory => ({ board, past: [], future: [], group: null, work: 0 });
 
 export function changeHistory(state: BoardHistory, action: HistoryAction): BoardHistory {
-  if (action.type === 'reset') return initialHistory(action.board);
+  if (action.type === 'reset') return { ...initialHistory(action.board), work: action.heard ? state.work : state.work + 1 };
   if (action.type === 'arrange') return isArranged(state.arranged) || isArranged(action.arranged) ? {...state,arranged:action.arranged} : state;
   if (action.type === 'call-off') {
     const board = state.past.at(-1), arranged = board && shownAs.get(board);
-    return isArranged(arranged) && !isArranged(state.arranged) && state.group === action.group ? { ...state, board: board!, arranged, past: state.past.slice(0, -1), group: null } : state;
+    return isArranged(arranged) && !isArranged(state.arranged) && state.group === action.group ? { ...state, board: board!, arranged, past: state.past.slice(0, -1), group: null, work: state.work + 1 } : state;
   }
   if (action.type === 'system') {
     const update = isArranged(state.arranged) ? (saved: Board) => {
@@ -39,7 +43,8 @@ export function changeHistory(state: BoardHistory, action: HistoryAction): Board
       return keepBoard(saved, shown, action.update(shown), state.arranged, {adopt:false}).board;
     } : action.update;
     const everywhere = (board: Board) => carryOver(board, update(board));
-    return {...state,board:everywhere(state.board),past:state.past.map(everywhere),future:state.future.map(everywhere)};
+    const board = everywhere(state.board);
+    return {...state,board,past:state.past.map(everywhere),future:state.future.map(everywhere),work:state.work+(action.auto||board===state.board?0:1)};
   }
   if (action.type === 'edit') {
     const shown = showBoard(state.board, state.arranged);
@@ -51,16 +56,16 @@ export function changeHistory(state: BoardHistory, action: HistoryAction): Board
     if (isArranged(state.arranged) && !isArranged(kept.arranged)) shownAs.set(start ?? state.board, state.arranged!);
     if (start && !isArranged(kept.arranged) && isArranged(shownAs.get(start))) shownAs.set(board, NOT_ARRANGED);
     return {
-      board, arranged: kept.arranged, future: [], group: action.group,
+      board, arranged: kept.arranged, future: [], group: action.group, work: state.work + 1,
       past: action.group === state.group ? state.past : [...state.past.slice(-49), state.board],
     };
   }
   if (action.type === 'undo') {
     const board = state.past.at(-1);
     if (!board) return state;
-    return { ...state, board, arranged: shownAs.get(board) ?? state.arranged, past: state.past.slice(0, -1), future: [...state.future, state.board], group: null };
+    return { ...state, board, arranged: shownAs.get(board) ?? state.arranged, past: state.past.slice(0, -1), future: [...state.future, state.board], group: null, work: state.work + 1 };
   }
   const board = state.future.at(-1);
   if (!board) return state;
-  return { ...state, board, arranged: shownAs.get(board) ?? state.arranged, past: [...state.past, state.board], future: state.future.slice(0, -1), group: null };
+  return { ...state, board, arranged: shownAs.get(board) ?? state.arranged, past: [...state.past, state.board], future: state.future.slice(0, -1), group: null, work: state.work + 1 };
 }
