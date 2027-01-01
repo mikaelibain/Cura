@@ -21,7 +21,7 @@ test('compact header uses four direct columns, two on ultra-narrow screens, and 
 test('short windows cannot hide creator actions and visitor mode still hides editing controls',()=>{
  assert.doesNotMatch(styles,/\.app-shell\[data-short-height="true"\] \.(?:topbar-medium-action|topbar-wide-action|new-board-button)/);
  assert.doesNotMatch(styles,/\.topbar \.topbar-actions \{ display: none/);
- assert.match(styles,/\.dev-visitor-view \.topbar-inner > :not\(\.wordmark\) \{ display: none !important; \}/);
+ assert.match(styles,/\.dev-visitor-view \.topbar-inner > :not\(\.wordmark, \.board-total\) \{ display: none !important; \}/); assert.match(styles,/\.dev-visitor-view:not\(\.is-own\) \.board-total/, 'only people looking at their own boards see a total');
 });
 test('compact visual abbreviations retain full accessible names and live counts',()=>{
  assert.match(nav,/aria-label=\{`My Purchases \(\$\{boughtItems\.length\}\)`\}/);

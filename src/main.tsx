@@ -9,6 +9,7 @@ import { count, countCrashes, countStoreLinks } from './counts';
 import './styles.css';
 import './canvas/editor.css';
 import './canvas/share.css';
+import './canvas/touch.css';
 
 const root = document.getElementById('root');
 

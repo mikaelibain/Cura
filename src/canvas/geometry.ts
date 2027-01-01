@@ -73,7 +73,7 @@ export function fitContentFrame(rects: readonly Rect[], page: Rect, padding: {to
 }
 
 /** Place a product in the smallest viable frame, without relocating existing members. */
-export function placeBoardCard(frame:Rect, card:Rect, page:Rect, occupied:readonly Rect[], options:{header:number;locked?:boolean;fixedFrame?:boolean;gap?:number}):{frame:Rect;card:Rect}|null {
+export function placeBoardCard(frame:Rect, card:Rect, page:Rect, occupied:readonly Rect[], options:{header:number;locked?:boolean;fixedFrame?:boolean;gap?:number;keepNarrow?:boolean}):{frame:Rect;card:Rect}|null {
   const gap=options.gap??12, pad=12;
   const left=frame.x+pad, top=frame.y+options.header;
   const right=frame.x+frame.width, bottom=frame.y+frame.height;
@@ -95,7 +95,8 @@ export function placeBoardCard(frame:Rect, card:Rect, page:Rect, occupied:readon
   const xs=new Set([left,anchor.x,...occupied.map(r=>r.x+r.width+gap)]);
   const ys=new Set([top,anchor.y,...occupied.map(r=>r.y+r.height+gap)]);
   const candidates=[...xs].flatMap(x=>[...ys].map(y=>fit({...card,x,y}))).filter((p):p is NonNullable<typeof p>=>p!==null);
-  candidates.sort((a,b)=>(a.frame.width*a.frame.height-b.frame.width*b.frame.height)||Math.hypot(a.card.x-card.x,a.card.y-card.y)-Math.hypot(b.card.x-card.x,b.card.y-card.y));
+  // On a phone a wider board makes everything smaller, so there it grows downwards.
+  candidates.sort((a,b)=>(options.keepNarrow?a.frame.width-b.frame.width:0)||(a.frame.width*a.frame.height-b.frame.width*b.frame.height)||Math.hypot(a.card.x-card.x,a.card.y-card.y)-Math.hypot(b.card.x-card.x,b.card.y-card.y));
   return candidates[0]??null;
 }
 

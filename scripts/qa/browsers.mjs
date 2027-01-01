@@ -44,6 +44,19 @@ for (const name of wanted.length ? wanted : ['chromium', 'firefox', 'webkit']) f
     await page.waitForTimeout(700);
     await page.reload();
     await page.locator('.outfit-label').first().waitFor(); // the board survived a reload
+    // Touch screens open locked. Editing takes a press on Edit, and ends with Done.
+    if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+      const name = page.locator('.outfit-label').first();
+      await name.tap();
+      assert.equal(await page.locator('.is-board-selected').count(), 0, 'nothing can be picked while viewing');
+      await accessible('the canvas while viewing');
+      await page.getByRole('button', { name: 'Edit', exact: true }).tap();
+      await name.tap();
+      await page.locator('.is-board-selected').waitFor();
+      await accessible('the canvas while editing');
+      await page.getByRole('button', { name: 'Done', exact: true }).tap();
+      assert.equal(await page.locator('.is-board-selected').count(), 0, 'Done lets go of everything');
+    }
     await page.getByRole('button', { name: /canvas menu/ }).click();
     await page.getByRole('button', { name: /New canvas/ }).click();
     await page.getByRole('heading', { name: 'Keep your boards' }).waitFor();

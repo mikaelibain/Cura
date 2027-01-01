@@ -17,7 +17,7 @@ const carryOver = (from: Board, to: Board): Board => { const arranged = shownAs.
 
 // `edit` and `system` updates are written against what is on screen, and are saved in the board's own places.
 export type HistoryAction =
-  | { type: 'edit'; update: SetStateAction<Board>; group: number; unitsOf?: UnitsOf; finish?: (board: Board) => Board }
+  | { type: 'edit'; update: SetStateAction<Board>; group: number; unitsOf?: UnitsOf; finish?: (board: Board, before: Board) => Board }
   | { type: 'arrange'; arranged: Arranged }
   | { type: 'call-off'; group: number }
   | { type: 'reset'; board: Board }
@@ -46,7 +46,7 @@ export function changeHistory(state: BoardHistory, action: HistoryAction): Board
     const next = typeof action.update === 'function' ? action.update(shown) : action.update;
     if (next === shown) return state;
     const kept = keepBoard(state.board, shown, next, state.arranged, {unitsOf:action.unitsOf});
-    const board = action.finish ? action.finish(kept.board) : kept.board, start = action.group === state.group ? state.past.at(-1) : state.board;
+    const board = action.finish ? action.finish(kept.board, state.board) : kept.board, start = action.group === state.group ? state.past.at(-1) : state.board;
     if (action.group !== state.group) shownAs.delete(state.board);
     if (isArranged(state.arranged) && !isArranged(kept.arranged)) shownAs.set(start ?? state.board, state.arranged!);
     if (start && !isArranged(kept.arranged) && isArranged(shownAs.get(start))) shownAs.set(board, NOT_ARRANGED);
