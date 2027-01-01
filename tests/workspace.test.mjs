@@ -241,3 +241,53 @@ test('a board that grows moves its neighbours aside, and they pass it on, withou
   const wide = four.map(unit => unit.id === 'board:work' ? { ...unit, rect: { ...unit.rect, width: 600 } } : unit);
   assert.equal(makeWay(wide, 'board:work', four[0].rect, [], new Set(['board:make']))['board:make'], undefined, 'a locked board stays');
 });
+
+// The canvas in the second report: the biggest board was far down, and Makeup left a hole under Skincare.
+const report = [{ id: 'work', rect: rect(20, 24, 374, 946) }, { id: 'skin', rect: rect(440, 20, 724, 387) }, { id: 'make', rect: rect(444, 451, 710, 480) }, { id: 'hair', rect: rect(1190, 28, 604, 890) }];
+const size = unit => unit.rect.width * unit.rect.height;
+
+test('when there is little room the biggest board goes to the top, and the rest follow by size', () => {
+  const at = width => Object.fromEntries(unitsAt(report, tidyUnits(report, { width, height: 700 })).map(unit => [unit.id, unit.rect]));
+  const column = at(750);
+  assert.deepEqual(Object.keys(column).sort((a, b) => column[a].y - column[b].y), ['hair', 'work', 'make', 'skin']);
+  const middles = Object.values(column).map(one => one.x + one.width / 2);
+  assert.ok(Math.max(...middles) - Math.min(...middles) <= 1, 'one under the other, all centred');
+  const two = at(1150);
+  assert.equal(two.hair.y, two.work.y, 'the two biggest share the top');
+  assert.ok(two.make.y >= 890 && two.skin.y > two.make.y);
+  const next = random(5150);
+  for (let round = 0; round < 300; round++) {
+    const units = scattered(next, 2 + Math.floor(next() * 9)), width = Math.max(...units.map(unit => unit.rect.width)) + Math.round(next() * 500), offsets = tidyUnits(units, { width, height: 500 });
+    const shown = unitsAt(units, offsets), top = Math.min(...shown.map(unit => unit.rect.y));
+    if (content(shown).width >= content(units).width - 1 || shown.every((unit, i) => unit.rect.y - top === units[i].rect.y - content(units).y)) continue;
+    const first = Math.max(...shown.filter(unit => unit.rect.y < top + 2).map(size));
+    if (content(shown).height > content(units).height) assert.ok(first * 1.16 >= Math.max(...units.map(size)), `round ${round}: a big board is at the top`);
+  }
+});
+
+test('gaps are used, and boards of the same size keep the order they were put in', () => {
+  const six = [['small', 0, 0, 300, 300], ['wide', 340, 0, 800, 300], ['tall', 1180, 0, 350, 900], ['big', 0, 340, 700, 700], ['e', 740, 340, 400, 330], ['f', 740, 710, 400, 330]].map(([id, ...r]) => ({ id, rect: rect(...r) }));
+  const shown = unitsAt(six, tidyUnits(six, { width: 860, height: 700 })), one = id => shown.find(unit => unit.id === id).rect;
+  assert.ok(one('e').x >= one('tall').x + 350 && one('f').x >= one('tall').x + 350 && one('f').y + 330 <= one('tall').y + 924, 'the small ones fill the space beside the tall one');
+  const even = Array.from({ length: 7 }, (_, i) => ({ id: 'b' + i, rect: rect(i % 4 * 420, Math.floor(i / 4) * 520, 380, 470 + i % 3 * 12) })), pairs = unitsAt(even, tidyUnits(even, { width: 800, height: 700 }));
+  const row = unit => Math.round(unit.rect.y / 500);
+  assert.deepEqual([...pairs].sort((a, b) => row(a) - row(b) || a.rect.x - b.rect.x).map(unit => unit.id), ['b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6']);
+  const loose = Array.from({ length: 6 }, (_, i) => ({ id: 'p' + i, loose: true, rect: rect(i * 200, 0, 180, 250 + i * 30) })), grid = unitsAt(loose, tidyUnits(loose, { width: 380, height: 700 }));
+  assert.deepEqual([...grid].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x).map(unit => unit.id)[0], 'p0', 'loose products are left in their own order');
+});
+
+test('making the window smaller from the top of the canvas stays at the top, and going back is exact', () => {
+  const rest = { view: { x: 216, y: 50, zoom: .836 }, area: laptop, offsets: {} };
+  for (const width of [971, 800, 636, 420]) {
+    const area = rect(24, 118, width - 48, 700), frame = settleResize({ units: report }, rest, area), shown = onScreen(report, frame);
+    assert.ok(Math.abs(Math.min(...shown.map(unit => unit.rect.y)) - area.y) < 1, width + 'px starts at the top');
+    assert.deepEqual(across(shown, area), [], width + 'px');
+  }
+  assert.deepEqual(settleResize({ units: report }, rest, laptop), { view: rest.view, offsets: {} });
+});
+
+test('even a hundred boards are arranged quickly', () => {
+  const next = random(31), many = Array.from({ length: 100 }, (_, i) => ({ id: 'b' + i, rect: rect(i % 10 * 900, Math.floor(i / 10) * 900, 300 + next() * 500, 300 + next() * 500) })), start = performance.now();
+  tidyUnits(many, { width: 1100, height: 700 });
+  assert.ok(performance.now() - start < 400);
+});

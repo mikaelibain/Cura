@@ -15,6 +15,7 @@
 | Monthly group totals (brand, store, kind, price range, country) | Supabase, Canada | 2 years. Groups under 20 are erased when the month ends |
 | Daily totals, never about a person | Supabase, Canada | 2 years |
 | What the admin did | Supabase, Canada | 1 year |
+| The version of a canvas that was set aside after a change on another device | The person's own browser | 7 days, or until sign-out |
 | Sizes, measurements, settings, guests' boards | The person's own browser | Guests' boards: 14 days |
 
 ## Companies that handle data for Cura

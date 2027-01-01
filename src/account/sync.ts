@@ -23,6 +23,8 @@ export function sameCanvas(a: unknown, b: unknown): boolean {
 
 type Options = {
   revision: number;
+  /** What the account holds at that revision, when it is known. */
+  data?: unknown;
   save: (data: unknown, revision: number) => Promise<SaveResult>;
   onUpdate: (update: SyncUpdate) => void;
   onDirty: (dirty: boolean, revision: number) => void;
@@ -40,11 +42,13 @@ export class CanvasSync {
   private failures = 0;
   private stopped = false;
   revision: number;
+  /** The last version known to be in the account. */
+  stored: unknown;
   state: SyncState = 'saved';
 
   private options: Options;
 
-  constructor(options: Options) { this.options = options; this.revision = options.revision; }
+  constructor(options: Options) { this.options = options; this.revision = options.revision; this.stored = options.data; }
 
   get dirty() { return this.hasPending || this.running !== null; }
 
@@ -77,6 +81,9 @@ export class CanvasSync {
 
   signedOut() { clearTimeout(this.timer); this.report('signed-out'); }
   signedInAgain() { if (this.state === 'signed-out') { this.state = 'offline'; this.retryNow(); } }
+
+  // The account moved on without anything in the canvas changing, for example because it was renamed.
+  caughtUp(revision: number) { if (!this.dirty) { this.revision = revision; this.options.onDirty(false, revision); } }
 
   // "Replace with mine" after a clash: carry on from the newer version.
   overwrite(revision: number, data?: unknown) {
@@ -113,6 +120,7 @@ export class CanvasSync {
     const { retry = 1200, delay = 2500 } = this.options;
     if (result.kind === 'saved') {
       this.revision = result.revision;
+      this.stored = data;
       this.failures = 0;
       if (this.pending === data) {
         this.pending = undefined; this.hasPending = false;

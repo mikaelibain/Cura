@@ -160,6 +160,92 @@ function inRows(blocks: readonly Block[], room: number, start: Point): Map<Block
   return new Map(placed.map(({ block, rect }) => [block, { x: rect.x, y: rect.y }]));
 }
 
+/** Tops this close together are read as one row. */
+const LEVEL = 40;
+type Placed = { block: Block; rect: Rect };
+const areaOf = ({ rect }: Block) => rect.width * rect.height;
+
+/** Put each one in turn as high as it will go, so a gap beside or under something gets used. */
+function stack(order: readonly Block[], room: number, start: Point): Placed[] {
+  const placed: Placed[] = [];
+  for (const block of order) {
+    const { width, height } = block.rect;
+    const free = (x: number, y: number) => placed.every(({ block: other, rect }) => {
+      const gap = gapBetween(other, block) - .01;
+      return rect.x >= x + width + gap || x >= rect.x + rect.width + gap || rect.y >= y + height + gap || y >= rect.y + rect.height + gap;
+    });
+    const columns = [start.x, ...placed.map(({ block: other, rect }) => rect.x + rect.width + gapBetween(other, block))].filter(x => x === start.x || x + width <= start.x + room + .5).sort((p, q) => p - q);
+    const rows = [start.y, ...placed.map(({ block: other, rect }) => rect.y + rect.height + gapBetween(other, block))].sort((p, q) => p - q);
+    let best: Point | null = null;
+    for (const x of columns) {
+      const y = rows.find(row => free(x, row))!;
+      // Nearly as high and further to the left reads better than a little higher on the right.
+      if (!best || y < best.y - LEVEL) best = { x, y };
+    }
+    placed.push({ block, rect: { x: best!.x, y: best!.y, width, height } });
+  }
+  return placed;
+}
+
+function* everyOrder<T>(list: readonly T[]): Generator<T[]> {
+  if (list.length < 2) { yield [...list]; return; }
+  for (let index = 0; index < list.length; index++) for (const rest of everyOrder([...list.slice(0, index), ...list.slice(index + 1)])) yield [list[index], ...rest];
+}
+
+/** Whatever stands alone in a row goes to the middle instead of leaving a hole on one side. */
+function centreRows(placed: readonly Placed[], start: Point): Placed[] {
+  const bands: Placed[][] = [];
+  let bottom = -Infinity;
+  for (const one of [...placed].sort((a, b) => a.rect.y - b.rect.y)) {
+    const band = bands.at(-1);
+    // Loose products keep their columns, also in a last row that is not full.
+    if (band && (one.rect.y < bottom + BOARD_GAP - .5 || (one.block.loose && band.every(({ block }) => block.loose)))) band.push(one); else bands.push([one]);
+    bottom = Math.max(bottom, one.rect.y + one.rect.height);
+  }
+  const widths = bands.map(band => Math.max(...band.map(({ rect }) => rect.x + rect.width)) - start.x), widest = Math.max(...widths);
+  return bands.flatMap((band, index) => band.map(({ block, rect }) => ({ block, rect: { ...rect, x: rect.x + Math.round((widest - widths[index]) / 2) } })));
+}
+
+/** Two boards count as different sizes when one is at least this much larger. */
+const LARGER = 1.15;
+
+/**
+ * The arrangement that suits this width best: the biggest board at the top, then down in size,
+ * unless another order uses the gaps so much better that a good deal less scrolling is needed.
+ */
+function inBestRows(blocks: readonly Block[], room: number, start: Point): Map<Block, Point> {
+  const reading = readingOrder(blocks), boards = reading.filter(block => !block.loose), loose = reading.filter(block => block.loose);
+  // Loose products are all much the same size, so the order somebody put them in says more.
+  if (!boards.length) return inRows(blocks, room, start);
+  const biggest = Math.max(...boards.map(areaOf)), place = new Map(reading.map((block, index) => [block, index]));
+  const judge = (order: readonly Block[]) => {
+    const placed = stack(order, room, start), height = Math.max(...placed.map(({ rect }) => rect.y + rect.height)) - start.y;
+    let wrong = 0, swaps = 0;
+    for (const a of placed) for (const b of placed) {
+      if (a.rect.y > b.rect.y + LEVEL && areaOf(a.block) > areaOf(b.block) * LARGER) wrong++;
+      if ((a.rect.y > b.rect.y + LEVEL || (a.rect.y >= b.rect.y - LEVEL && a.rect.x > b.rect.x)) && place.get(a.block)! < place.get(b.block)!) swaps++;
+    }
+    const buried = placed.every(({ block, rect }) => rect.y > start.y + 1 || areaOf(block) * LARGER < biggest);
+    return { placed, order, cost: height * (1 + wrong * .05 + swaps * .03 + (buried ? 10 : 0)) };
+  };
+  // Boards of nearly the same size keep the order they are read in.
+  const by = (size: (block: Block) => number) => [...boards].sort((a, b) => Math.round(Math.log(size(b) / size(a)) / Math.log(LARGER)) || place.get(a)! - place.get(b)!);
+  const better = (a: ReturnType<typeof judge>, b: ReturnType<typeof judge>) => b.cost < a.cost - .01 ? b : a;
+  let best = judge(by(areaOf));
+  if (boards.length <= 5) for (const order of everyOrder(boards)) best = better(best, judge(order));
+  else if (boards.length <= 24) {
+    for (const order of [by(block => block.rect.height), by(block => block.rect.width), boards]) best = better(best, judge(order));
+    // Too many to try every order, so see whether trading two places helps.
+    if (boards.length <= 10) for (let a = 0; a < boards.length; a++) for (let b = a + 1; b < boards.length; b++) {
+      const order = [...best.order];
+      [order[a], order[b]] = [order[b], order[a]];
+      best = better(best, judge(order));
+    }
+  }
+  const all = loose.length ? stack([...best.order, ...loose], room, start) : best.placed;
+  return new Map(centreRows(all, start).map(({ block, rect }) => [block, { x: rect.x, y: rect.y }]));
+}
+
 /** Where each unit is shown when there is only this much room. Empty when everything already fits. */
 export function tidyUnits(units: readonly Unit[], room: Size, groups: readonly (readonly string[])[] = [], hold?: { id: string; at: Point }): Offsets {
   const all = union(units.map(unit => unit.rect));
@@ -172,7 +258,7 @@ export function tidyUnits(units: readonly Unit[], room: Size, groups: readonly (
     const across = closeUp(blocks, next, room.width, true, holding(true));
     if (across) next = next.map((rect, index) => ({ ...rect, x: across[index] }));
     else {
-      const rows = inRows(blocks, room.width, all);
+      const rows = inBestRows(blocks, room.width, all);
       next = blocks.map(block => ({ ...block.rect, ...rows.get(block)! }));
     }
   }
@@ -474,6 +560,9 @@ export function settleResize(canvas: Canvas, rest: Rest, area: Rect, selected?: 
       x: area.x + share(was.x, was.width, rest.area.x, rest.area.width) * room.width - content.x * zoom,
       y: area.y + (room.height >= 0 ? share(was.y, was.height, rest.area.y, rest.area.height) * room.height : 0) - content.y * zoom } };
   }
+  // Somebody at the top of their canvas stays at the top, so no board starts with its name out of sight.
+  const top = onScreen(all, rest.view).y;
+  if (!selected && zoom <= 1 && isArranged({ offsets }) && top >= rest.area.y - 2 && top < rest.area.y + rest.area.height / 2) return { offsets, view: placeView(content, area, zoom) };
   const landed = unitsAt(units, offsets)[units.findIndex(unit => unit.id === held.id)].rect;
   const at = { x: (seen.x + seen.width / 2 - rest.area.x) / rest.area.width, y: (seen.y + seen.height / 2 - rest.area.y) / rest.area.height };
   const view = { zoom, x: area.x + at.x * area.width - (landed.x + landed.width / 2) * zoom, y: area.y + at.y * area.height - (landed.y + landed.height / 2) * zoom };

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/auth-js';
+import { VersionChoice, type Choice } from './VersionChoice';
 import { App, storageKey, type AccountSlots, type Board } from '../App';
 import type { CanvasTemplate } from '../templates';
 import { freshQuotaState, registerFreeAccount } from '../importQuota';
@@ -8,9 +9,9 @@ import { BotCheck } from './BotCheck';
 import { Versions } from './Versions';
 import { count, quietHeader } from '../counts';
 import { loadSavedLinks, mergeSavedLinks, removeSavedLink, savedLinksKey, writeSavedLinks } from '../savedLinks';
-import { auth, authHeader, createCanvas, deleteAccount, downloadEverything, forgetLink, keepCopy, listSavedLinks, loadCopy, saveLinks, eraseCanvas, eraseDeletedBoard, listCanvases, listDeletedBoards, loadCanvas, plainError, renameCanvas, restoreCanvas, saveCanvas, sessionKey, trashCanvas, type CanvasRow, type Copy, type DeletedBoard } from './cloud';
+import { CloudError, auth, authHeader, createCanvas, deleteAccount, downloadEverything, forgetLink, keepCopy, listSavedLinks, loadCopy, saveLinks, eraseCanvas, eraseDeletedBoard, listCanvases, listDeletedBoards, loadCanvas, plainError, renameCanvas, restoreCanvas, saveCanvas, sessionKey, trashCanvas, type CanvasRow, type Copy, type DeletedBoard } from './cloud';
 import { guestStatus, hasWork } from './guest';
-import { CanvasSync, type SyncUpdate } from './sync';
+import { CanvasSync, sameCanvas, type SyncUpdate } from './sync';
 import { Dialog } from './Dialog';
 import { openFeedback } from '../Feedback';
 import './account.css';
@@ -34,8 +35,14 @@ const dropAccountCopies = () => { try { Object.keys(localStorage).filter(key => 
 
 type CopyInfo = { user: string; name: string; revision: number; dirty: boolean };
 type Cloud = { user: string; email: string; rows: CanvasRow[]; id: string; name: string };
-type Dialog = 'sign-in' | 'rename' | 'new' | 'delete' | 'trash' | 'clash' | 'full' | 'leave' | 'versions' | null;
-type Clash = { revision: number; data: unknown };
+type Dialog = 'sign-in' | 'rename' | 'new' | 'delete' | 'trash' | 'full' | 'leave' | 'versions' | null;
+// What was open here when a newer version from somewhere else took its place.
+type Before = { user: string; at: number; which: 'here' | 'other'; data: Board; /** Still on the canvas, waiting for an answer. */ open: boolean; /** Never reached the account. */ unsaved?: boolean };
+const KEEP_BEFORE = 7 * 86_400_000;
+// A canvas is never swapped while somebody is typing, holding something or has something open.
+let pressed = false;
+const typingIn = (at: Element | null) => at instanceof HTMLElement && (at.isContentEditable || at.matches('textarea, input:not([type=range], [type=checkbox], [type=radio], [type=button])') && (at as HTMLInputElement).value !== '');
+const inTheMiddle = () => pressed || typingIn(document.activeElement) || Boolean(document.querySelector('dialog[open], [aria-modal="true"]'));
 
 // A native dialog keeps the keyboard inside it, closes with Escape and gives focus back.
 function SignIn({ onClose }: { onClose: () => void }) {
@@ -199,12 +206,15 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
   const [dialog, setDialog] = useState<Dialog>(null);
   const [notice, setNotice] = useState('');
   const [sync, setSync] = useState<SyncUpdate>({ state: 'saved', revision: 0 });
-  const [clash, setClash] = useState<Clash | null>(null);
+  // Set when this canvas was also changed somewhere else, until the person says which version to keep.
+  const [choice, setChoiceState] = useState<Choice | null>(null), choiceRef = useRef<Choice | null>(null);
+  const setChoice = (next: Choice | null) => { choiceRef.current = next; setChoiceState(next); };
+  const [choosing, setChoosing] = useState(false), copied = useRef<Board | null>(null);
   const [retry, setRetry] = useState(false);
   const engine = useRef<CanvasSync | null>(null);
   const userRef = useRef<string | null>(null);
   const busy = useRef<Promise<void>>(Promise.resolve());
-  const session = useRef({ open: true, flush: () => {} });
+  const session = useRef<AccountSlots['session']>({ open: true, flush: () => {} });
   const [guestSince, setGuestSince] = useState<number | null>(() => {
     if (!hasWork(readJson<Board>(storageKey))) return null;
     const saved = Number(read(guestClockKey) || NaN), since = Number.isFinite(saved) ? Math.min(saved, Date.now()) : Date.now();
@@ -219,6 +229,8 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
   const closeCanvas = () => { if (session.current.open) session.current.flush(); session.current.open = false; session.current = { open: true, flush: () => {} }; };
   const cacheKey = (id: string) => cachePrefix + id;
   const infoKey = (id: string) => `${cachePrefix}${id}:info`;
+  const beforeKey = (id: string) => `${cachePrefix}${id}:before`;
+  const dropBefore = (stale: (before: Before | null, key: string) => boolean) => { try { for (const key of Object.keys(localStorage)) if (key.startsWith(cachePrefix) && key.endsWith(':before') && stale(readJson<Before>(key), key)) drop(key); } catch { /* storage is blocked */ } };
 
   const mount = (user: Session['user'], rows: CanvasRow[], target: { id: string; name: string; revision: number }, data: unknown, dirty = false) => {
     closeCanvas();
@@ -226,16 +238,20 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
     const previous = cloudRef.current?.id;
     if (previous && previous !== target.id && !readJson<CopyInfo>(infoKey(previous))?.dirty) { drop(cacheKey(previous)); drop(infoKey(previous)); }
     const note = (isDirty: boolean, revision: number) => write(infoKey(target.id), JSON.stringify({ user: user.id, name: target.name, revision, dirty: isDirty } satisfies CopyInfo));
-    if (data !== undefined && !write(cacheKey(target.id), JSON.stringify(data))) throw new Error('This browser has no room to open the canvas.');
+    if (data !== undefined && !write(cacheKey(target.id), JSON.stringify(data))) {
+      // Room for the canvas itself matters more than room for what it replaced.
+      dropBefore((before, key) => key !== beforeKey(target.id) && !before?.unsaved);
+      if (!write(cacheKey(target.id), JSON.stringify(data))) throw new Error('This browser has no room to open the canvas.');
+    }
     note(dirty, target.revision);
     write(lastCanvasKey, target.id);
     const next = new CanvasSync({
-      revision: target.revision, save: (board, revision) => saveCanvas(target.id, board, revision), onDirty: note,
-      onUpdate: update => { if (engine.current !== next) return; setSync(update); if (update.state === 'refused') count('save_failed'); if (update.state === 'clash' && update.remote) { setClash(update.remote); setDialog('clash'); } },
+      revision: target.revision, data: dirty ? undefined : data, save: (board, revision) => saveCanvas(target.id, board, revision), onDirty: note,
+      onUpdate: update => { if (engine.current !== next) return; setSync(update); if (update.state === 'refused') count('save_failed'); if (update.state === 'clash' && update.remote) setChoice({ showing: 'here', hidden: update.remote.data as Board, waiting: update.remote.revision }); },
     });
     engine.current = next;
     setSync({ state: 'saved', revision: target.revision });
-    setClash(null); setDialog(current => current === 'clash' ? null : current);
+    setChoice(null);
     setCloud({ user: user.id, email: user.email ?? 'Signed in', rows, id: target.id, name: target.name });
     setEpoch(value => value + 1);
     if (dirty) next.change(readJson(cacheKey(target.id)));
@@ -249,7 +265,23 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
     // Edits that never reached the account (closed while offline) are sent now. If the account moved on meanwhile, the person chooses.
     if (info?.dirty && info.user === user.id && kept) mount(user, rows, { ...target, revision: info.revision }, undefined, true);
     else mount(user, rows, target, remote.data);
+    // The page was closed or reloaded before the person had answered.
+    const before = readJson<Before>(beforeKey(id));
+    if (before?.open && before.user === user.id && !sameCanvas(before.data, readJson(cacheKey(id)))) setChoice({ showing: before.which === 'here' ? 'other' : 'here', hidden: before.data });
   };
+
+  // One version is on screen and the other stays one tap away, also after a reload. Says whether this browser had room for it.
+  const putAside = (id: string, user: string, which: Before['which'], data: Board, unsaved = false) => {
+    const text = JSON.stringify({ user, at: Date.now(), which, data, open: true, unsaved } satisfies Before), probe = `${cachePrefix}room`;
+    // Edits on the canvas itself must still fit afterwards.
+    const fits = () => { const roomy = write(beforeKey(id), text) && write(probe, 'x'.repeat(200_000)); drop(probe); return roomy; };
+    if (fits()) return true;
+    dropBefore((before, key) => key !== beforeKey(id) && !before?.unsaved);
+    if (fits()) return true;
+    drop(beforeKey(id));
+    return false;
+  };
+  const unsavedAside = () => { let found = false; dropBefore(before => { found ||= Boolean(before?.open && before.unsaved); return false; }); return found; };
 
   const oneAtATime = (work: () => Promise<void>) => { const next = busy.current.then(work, work); busy.current = next.catch(() => {}); return next; };
   const withLock = async <T,>(work: () => Promise<T>): Promise<T> => navigator.locks ? await navigator.locks.request('cura-open-account', work) as T : work();
@@ -263,6 +295,7 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
         if (!cloudRef.current) closeCanvas();
         // On a shared computer, never show one person's copies to the next.
         try { for (const key of Object.keys(localStorage)) if (key.startsWith(cachePrefix) && key.endsWith(':info') && readJson<CopyInfo>(key)?.user !== user.id) { drop(key); drop(key.slice(0, -5)); } } catch { /* storage is blocked */ }
+        dropBefore(before => before?.user !== user.id || !(Date.now() - before.at < KEEP_BEFORE) && !(before.open && before.unsaved));
         let rows = await listCanvases(), live = rows.filter(entry => !entry.deleted_at), open: string | undefined;
         const mine = readJson<Board>(storageKey);
         if (hasWork(mine)) {
@@ -324,7 +357,7 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
     if (quota) write(quotaKey, JSON.stringify({ ...quota, tier: 'guest' }));
     const waiting = hasWork(readJson<Board>(storageKey));
     setGuestSince(waiting ? Number(read(guestClockKey)) || Date.now() : null);
-    setCloud(null); setDialog(null); setClash(null); setNotice(message); setEpoch(value => value + 1);
+    setCloud(null); setDialog(null); setChoice(null); setNotice(message); setEpoch(value => value + 1);
   };
 
   useEffect(() => {
@@ -336,7 +369,7 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
         if (current && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) void openAccount(current.user);
         else if (event === 'SIGNED_OUT' && userRef.current) {
           // Edits that are not online yet stay here until the person signs in again.
-          if (engine.current?.dirty) engine.current.signedOut(); else leaveAccount('You are signed out.');
+          if (engine.current?.dirty || engine.current && unsavedAside()) engine.current.signedOut(); else leaveAccount('You are signed out.');
         }
         else if (event === 'INITIAL_SESSION') {
           setOpening(null);
@@ -361,13 +394,13 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
     const tick = () => setNow(Date.now());
     const timer = window.setInterval(tick, 60_000);
     let checked = 0;
-    // Coming back to the tab: pick up what another device saved, unless there are edits here.
+    // Coming back to the tab: show what another device saved, and offer what was here. Edits made here are never replaced.
     const back = () => {
       if (document.visibilityState === 'hidden') { if (engine.current?.dirty) void engine.current.flush(); return; }
       tick();
       engine.current?.retryNow();
       const here = cloudRef.current;
-      if (!here || !userRef.current || Date.now() - checked < 15_000) return;
+      if (!here || !userRef.current || Date.now() - checked < 15_000 || inTheMiddle() || importingHere()) return;
       checked = Date.now();
       void oneAtATime(async () => {
         const rows = await listCanvases().catch(() => null), sync = engine.current;
@@ -375,17 +408,39 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
         const mine = rows.find(entry => entry.id === here.id);
         setCloud({ ...cloudRef.current!, rows, name: mine?.name ?? here.name });
         if (sync.dirty || !mine || mine.deleted_at || mine.revision <= sync.revision) return;
-        const { data: { session: current } } = await auth.getSession();
-        if (current) { await showCanvas(current.user, rows, here.id).catch(() => {}); setNotice('Updated with your changes from another device.'); }
+        const remote = await loadCanvas(here.id).catch(() => null), { data: { session: current } } = await auth.getSession();
+        if (!remote || remote.deleted_at || !current) return;
+        session.current.flush();
+        if (sync.dirty || engine.current !== sync || remote.revision <= sync.revision) return;
+        // Another tab on this computer has edits that are still on their way.
+        if (readJson<CopyInfo>(infoKey(here.id))?.dirty) { await showCanvas(current.user, rows, here.id).catch(() => {}); return; }
+        if (sameCanvas(sync.stored, remote.data)) { sync.caughtUp(remote.revision); return; }
+        if (inTheMiddle() || importingHere()) { checked = 0; return; }
+        const shown = session.current.read?.(), undecided = choiceRef.current;
+        // Still deciding while yet another change arrives: what was here first is still what was here.
+        const hidden = undecided?.showing === 'other' ? undecided.hidden : shown;
+        // Another tab on this computer saved it: the two simply keep up with each other.
+        const nextDoor = !undecided && readJson<CopyInfo>(infoKey(here.id))?.revision === remote.revision;
+        const unsaved = Boolean(undecided && readJson<Before>(beforeKey(here.id))?.unsaved);
+        mount(current.user, rows, { id: here.id, name: remote.name, revision: remote.revision }, remote.data);
+        if (nextDoor) return;
+        if (!hidden || sameCanvas(hidden, remote.data)) { drop(beforeKey(here.id)); return; }
+        putAside(here.id, current.user.id, 'here', hidden, unsaved);
+        setChoice({ showing: 'other', hidden });
       });
     };
+    // A computer that stayed open beside the phone never lost focus, so touching it counts as coming back.
+    const touched = () => { if (Date.now() - checked > 45_000) back(); };
+    const press = () => { pressed = true; }, release = () => { pressed = false; touched(); };
     const online = () => engine.current?.retryNow();
-    document.addEventListener('visibilitychange', back); window.addEventListener('focus', back); window.addEventListener('online', online);
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); window.removeEventListener('online', online); };
+    document.addEventListener('visibilitychange', back); window.addEventListener('focus', back); window.addEventListener('online', online); window.addEventListener('pointerdown', press, true); window.addEventListener('pointerup', release, true); window.addEventListener('pointercancel', release, true);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); window.removeEventListener('online', online); window.removeEventListener('pointerdown', press, true); window.removeEventListener('pointerup', release, true); window.removeEventListener('pointercancel', release, true); };
   }, []);
 
   useEffect(() => { if (!notice || retry) return; const timer = window.setTimeout(() => setNotice(''), 9000); return () => window.clearTimeout(timer); }, [notice, retry]);
 
+  // A product that is still being fetched would never arrive if the canvas were swapped under it.
+  function importingHere() { return Boolean(session.current.read?.().items.some(item => item.isLoading)); }
   const currentUser = async () => { const { data } = await auth.getSession(); if (!data.session) throw new Error('signed out'); return data.session.user; };
   // Everything on screen reaches the account before another canvas opens. If it cannot, it stays on this device and is sent next time.
   const settle = async () => { session.current.flush(); await engine.current?.flush(); };
@@ -433,27 +488,72 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
     if (!data) throw new Error('missing');
     await keepCopy(here.id);
     mount(await currentUser(), here.rows, { id: here.id, name: here.name, revision: engine.current!.revision }, data, true);
+    const before = readJson<Before>(beforeKey(here.id));
+    if (before) write(beforeKey(here.id), JSON.stringify({ ...before, open: false } satisfies Before));
     setDialog(null); setNotice('This is the earlier version. The one you had is in the list too.');
   };
-  const settleClash = (choice: 'theirs' | 'mine' | 'both') => oneAtATime(async () => {
-    const here = cloudRef.current, other = clash;
-    if (!here || !other) return;
-    session.current.flush();
-    const mine = readJson<Board>(cacheKey(here.id));
+  // Runs one answer. Every answer first makes sure the version leaving the screen is kept somewhere.
+  const answer = (work: (here: Cloud, now: Choice, shown: Board, user: Session['user']) => Promise<void>) => oneAtATime(async () => {
+    const now = choiceRef.current;
+    if (!cloudRef.current || !now) return;
+    setChoosing(true);
     try {
+      session.current.flush();
       const user = await currentUser();
-      if (choice === 'both') { const made = await createCanvas(`${here.name.slice(0, 70)} (copy)`, mine); here.rows = [made, ...here.rows]; }
-      setDialog(null); setClash(null);
-      if (choice === 'mine') engine.current?.overwrite(other.revision, mine);
-      else mount(user, here.rows, { id: here.id, name: here.name, revision: other.revision }, other.data);
-    } catch (failed) { setNotice(plainError(failed)); }
+      if (now.waiting === undefined) {
+        await engine.current?.flush();
+        if (choiceRef.current !== now) return; // it changed once more, and the bar now says so
+        if (engine.current?.dirty) throw new CloudError('offline', 0);
+      }
+      const shown = session.current.read?.() ?? readJson<Board>(cacheKey(cloudRef.current.id));
+      if (shown) await work(cloudRef.current, now, shown, user);
+    } catch (failed) { setNotice(plainError(failed)); } finally { setChoosing(false); }
   });
+  const showVersion = () => answer(async (here, now, shown, user) => {
+    const target = { id: here.id, name: here.name, revision: now.waiting ?? engine.current!.revision };
+    // Changes that were never online must not exist only in this tab.
+    if (!putAside(here.id, user.id, now.showing, shown, now.waiting !== undefined) && now.waiting !== undefined) throw new CloudError('no_room', 400);
+    if (now.waiting !== undefined) mount(user, here.rows, target, now.hidden);
+    else {
+      // One copy of the other device's version is enough, however often someone looks back and forth.
+      if (now.showing === 'other' && !sameCanvas(copied.current, shown)) { await keepCopy(here.id); copied.current = shown; }
+      mount(user, here.rows, target, now.hidden, true);
+    }
+    setChoice({ showing: now.showing === 'here' ? 'other' : 'here', hidden: shown });
+  });
+  // After a clash, what is on screen replaces the newer version, which goes to Earlier versions first.
+  const keepShown = async (here: Cloud, now: Choice, shown: Board) => { if (now.waiting !== undefined) { await keepCopy(here.id); engine.current?.overwrite(now.waiting, shown); } };
+  const closeChoice = (here: Cloud, message: string, forget = false) => {
+    const before = readJson<Before>(beforeKey(here.id));
+    if (before && !forget) write(beforeKey(here.id), JSON.stringify({ ...before, open: false } satisfies Before)); else drop(beforeKey(here.id));
+    setChoice(null); setNotice(message);
+  };
+  const finishChoice = () => answer(async (here, now, shown, user) => {
+    await keepShown(here, now, shown);
+    if (now.showing === 'here') putAside(here.id, user.id, 'other', now.hidden);
+    closeChoice(here, 'Done. The other version is in Earlier versions, in the canvas menu.');
+  });
+  const keepBoth = () => answer(async (here, now, shown) => {
+    const made = await createCanvas(`${here.name.slice(0, 60)} (other version)`, now.hidden);
+    setCloud({ ...here, rows: [made, ...here.rows] });
+    await keepShown(here, now, shown);
+    closeChoice(here, `Both are kept. The other one is “${made.name}” in the canvas menu.`, true);
+  });
+  const goBackToBefore = async () => {
+    await settle();
+    const here = cloudRef.current!, before = readJson<Before>(beforeKey(here.id));
+    if (engine.current?.dirty || !before) throw new Error('unsaved');
+    await keepCopy(here.id);
+    mount(await currentUser(), here.rows, { id: here.id, name: here.name, revision: engine.current!.revision }, before.data, true);
+    drop(beforeKey(here.id));
+    setDialog(null); setNotice('This is the version that was set aside. The one you had is in the list too.');
+  };
   const signOut = () => oneAtATime(async () => {
     session.current.flush();
     setOpening('Saving before you sign out…');
     const done = await engine.current?.flush() ?? true;
     setOpening(null);
-    if (!done && !window.confirm('Some changes are not saved online yet. Signing out now removes them from this device. Sign out anyway?')) return;
+    if ((!done || unsavedAside()) && !window.confirm('Some changes are not saved online yet. Signing out now removes them from this device. Sign out anyway?')) return;
     // The account now holds the shared links, so the next person on this computer should not see them.
     if (await claimLinks()) drop(sharesKey);
     leaveAccount('You are signed out. Your boards are safe in your account.');
@@ -521,10 +621,11 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
   };
 
   const guestNote = !cloud && !opening && !retry && (guest.phase === 'locked' || ((guest.phase === 'open' || guest.phase === 'reminder') && noteSeen !== guest.phase));
-  const trouble = cloud && ['refused', 'gone', 'signed-out', 'clash'].includes(sync.state) && dialog === null;
+  const trouble = cloud && ['refused', 'gone', 'signed-out'].includes(sync.state) && dialog === null;
   account.notes = <div className="account-notes">
+      {cloud && choice && <VersionChoice choice={choice} shown={session.current.read?.() ?? readJson<Board>(cacheKey(cloud.id))} busy={choosing} canKeepBoth={live.length < MAX_CANVASES} onShow={() => void showVersion()} onDone={() => void finishChoice()} onBoth={() => void keepBoth()} />}
       {notice && <div className="account-note" role="status"><span>{notice}</span>{retry ? <button type="button" onClick={() => { setNotice(''); void currentUser().then(openAccount, () => { setRetry(false); setDialog('sign-in'); }); }}>Try again</button> : <button type="button" className="plain" aria-label="Close message" onClick={() => setNotice('')}>×</button>}</div>}
-      {trouble && <div className="account-note is-warning" role="alert"><span>{sync.message ?? `${STATUS[sync.state]}.`}</span>{sync.state === 'signed-out' && <button type="button" onClick={() => setDialog('sign-in')}>Sign in</button>}{sync.state === 'clash' && <button type="button" onClick={() => setDialog('clash')}>Choose</button>}</div>}
+      {trouble && <div className="account-note is-warning" role="alert"><span>{sync.message ?? `${STATUS[sync.state]}.`}</span>{sync.state === 'signed-out' && <button type="button" onClick={() => setDialog('sign-in')}>Sign in</button>}</div>}
       {guestNote && <div className={`account-note ${guest.phase === 'open' ? '' : 'is-warning'}`} role="status">
         <span>{guest.phase === 'locked' ? 'Your 7 days without an account are up.' : guest.phase === 'reminder' ? `${guest.daysLeft} day${guest.daysLeft === 1 ? '' : 's'} left to edit without an account.` : `You can edit here until ${day(guest.editUntil)}.`}
           <small>{guest.phase === 'locked' ? `You can still look at your boards until ${day(guest.keepUntil)}. Sign in to keep and edit them.` : <>Your boards are only on this device<span className="long">, and some browsers clear them sooner. Sign in to keep them</span>.</>}</small></span>
@@ -539,13 +640,9 @@ export function AccountShell({ savedTemplates }: { savedTemplates: CanvasTemplat
     {dialog === 'new' && <NameForm title="New canvas" start="" action="Create" onClose={() => setDialog(null)} onDone={addCanvas} />}
     {dialog === 'rename' && cloud && <NameForm title="Rename canvas" start={cloud.name} action="Save" onClose={() => setDialog(null)} onDone={rename} />}
     {dialog === 'delete' && cloud && <Dialog title={`Delete “${cloud.name}”?`} onClose={() => setDialog(null)}><p>It moves to Recently deleted, where you can bring it back for up to 30 days. Links you shared keep working.</p><button type="button" className="account-main danger" onClick={() => void removeCanvas()}>Delete canvas</button><button type="button" className="account-quiet" onClick={() => setDialog(null)}>Cancel</button></Dialog>}
-    {dialog === 'versions' && cloud && <Dialog title="Earlier versions" onClose={() => setDialog(null)}><Versions canvasId={cloud.id} onRestore={goBackTo} /><button type="button" className="account-main" onClick={() => setDialog(null)}>Close</button></Dialog>}
+    {dialog === 'versions' && cloud && <Dialog title="Earlier versions" onClose={() => setDialog(null)}><Versions canvasId={cloud.id} onRestore={goBackTo} before={readJson<Before>(beforeKey(cloud.id))} onRestoreBefore={goBackToBefore} /><button type="button" className="account-main" onClick={() => setDialog(null)}>Close</button></Dialog>}
     {dialog === 'trash' && cloud && <Trash cloud={cloud} onClose={() => setDialog(null)} onCanvases={async () => { await refreshRows(); }} onRestoreBoard={restoreBoard} />}
     {dialog === 'leave' && cloud && <LeaveForm email={cloud.email} onClose={() => setDialog(null)} onDone={leaveForGood} />}
     {dialog === 'full' && <Dialog title="Your 5 canvases are full" onClose={() => setDialog(null)}><p>The boards you made on this device before signing in are still here. Delete a canvas, then sign out and in again to bring them into your account.</p><button type="button" className="account-main" onClick={() => setDialog(null)}>OK</button></Dialog>}
-    {dialog === 'clash' && clash && cloud && <Dialog title="This canvas changed on another device" required onClose={() => {}}><p>Which version of “{cloud.name}” do you want?</p>
-      {live.length < MAX_CANVASES && <button type="button" className="account-main" onClick={() => void settleClash('both')}>Keep both, as two canvases</button>}
-      <button type="button" className="account-choice" onClick={() => void settleClash('theirs')}>Use the other device’s version</button>
-      <button type="button" className="account-choice" onClick={() => void settleClash('mine')}>Use the version on this screen</button></Dialog>}
   </>;
 }

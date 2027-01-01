@@ -1,6 +1,6 @@
 import { initialHistory, changeHistory } from './boardHistory';
 import { blockCanvasShortcut, finishTitleEdit, type TitleEdit } from './canvas/keyboard';
-import { clampPosition, clampDelta, contains, findPlacement, resizeUniform, resizeFrame, rotatedBounds, union, fitContentFrame, placeBoardCard, boardAtPoint, findOpenPlacement, findColumnPlacement, outsideBoardPositions, resizeProductEdge, resizeHandles, isCorner, type ResizeHandle, type Rect } from './canvas/geometry';
+import { clampPosition, clampDelta, contains, overlaps, findPlacement, resizeUniform, resizeFrame, rotatedBounds, union, fitContentFrame, placeBoardCard, boardAtPoint, findOpenPlacement, findColumnPlacement, outsideBoardPositions, resizeProductEdge, resizeHandles, isCorner, type ResizeHandle, type Rect } from './canvas/geometry';
 import { pasteCopies } from './canvas/clipboard';
 import { duplicateBoardLayout,findBoardSpace } from './canvas/boardDuplicate';
 import { visitorBoardSnapshot } from './devView.mjs';
@@ -762,7 +762,7 @@ function publicSnapshot(board:Board,p:SharePrivacy,heights:LayoutSizes={},curren
   return sanitizeShareSnapshot({version:1,title:p.title,owner:p.owner,page:board.canvasSize??DEFAULT_CANVAS_SIZE,allowCopy:p.allowCopy,
     ...(p.total?{total:priceSummary(board.items,currency,rates).value}:{}),
     boards:board.outfits.flatMap(o=>{const b=getOutfitBounds(o,board.items,heights);if(!b)return [];const style=resolveBoardStyle(o.presentation,o.styleOverrides);return [{id:o.id,name:o.name,rect:{x:b.left,y:b.top,width:b.width,height:b.height},color:style.backgroundColor??o.presentation?.customBackgroundColor??({paper:'#f8f5ef',white:'#ffffff',blush:'#f5e3e4',cream:'#fff2db',grey:'#eeefed',charcoal:'#383838',sage:'#dce5d8',blue:'#dceaf4',lavender:'#eae3f4',yellow:'#fff5cc'}[o.presentation?.backgroundPreset??'paper']),border:style.borderColor??o.color,backgroundImage:o.presentation?.backgroundImage,...(visibility(p.allBoardPrices,p.boardPrices,o.id)?{total:priceSummary(b.members,currency,rates).value}:{}),elements:(o.elements??[]).map(e=>({id:e.id,type:e.type,rect:{x:e.x,y:e.y,width:e.width,height:e.height},rotation:e.rotation,z:e.zIndex,content:e.content,imageUrl:e.imageUrl,color:e.color,fill:e.textFrameFill,fontSize:e.fontSize??20*(e.textScale??1),fontWeight:e.fontWeight,align:e.textAlign,shape:e.shape}))}];}),
-    items:board.items.map(i=>{const o=parents.get(i.id),style=resolveItemPresentation(o?.presentation,i.presentation),scale=itemScale(i),showName=visibility(p.allNames,p.itemNames,i.id),showPrice=visibility(p.allItemPrices,p.itemPrices,i.id);return {id:i.id,parentId:o?.id,rect:{x:i.x,y:i.y,width:itemCardWidth(i,o)*scale,height:itemHeight(i,heights,o)},artHeight:itemArtworkHeight(i,o)*scale,imageUrl:i.imageUrl,link:productLink(i.sourceUrl),...(showName?{name:cardProductTitle(i)}:{}),...(showPrice&&!i.placeholder?{priceLabel:itemPriceLabel(i,currency,convert,rates),...(!i.priceEstimated&&hasValidProductPrice(i.price,i.currency)?{price:i.price,currency:i.currency}:{})}:{}),...(p.bought&&i.bought?{bought:true}:{}),placeholder:Boolean(i.placeholder),fit:style.imageFit,shape:style.shape,textColor:style.textColor};}),
+    items:board.items.map(i=>{const o=parents.get(i.id),style=resolveItemPresentation(o?.presentation,i.presentation),scale=itemScale(i),showName=visibility(p.allNames,p.itemNames,i.id),showPrice=visibility(p.allItemPrices,p.itemPrices,i.id);return {id:i.id,parentId:o?.id,rect:{x:i.x,y:i.y,width:itemCardWidth(i,o)*scale,height:itemHeight(i,heights,o)},artHeight:itemArtworkHeight(i,o)*scale,imageUrl:i.imageUrl,link:productLink(i.sourceUrl),...(showName?{name:cardProductTitle(i),...(style.showBrand&&i.brand&&!i.placeholder?{brand:i.brand}:{})}:{}),...(showPrice&&!i.placeholder?{priceLabel:itemPriceLabel(i,currency,convert,rates),...(!i.priceEstimated&&hasValidProductPrice(i.price,i.currency)?{price:i.price,currency:i.currency}:{})}:{}),...(p.bought&&i.bought?{bought:true}:{}),placeholder:Boolean(i.placeholder),fit:style.imageFit,shape:style.shape,textColor:style.textColor};}),
     sections:(board.sections??[]).map(s=>({id:s.id,title:s.title,rect:{x:s.x,y:s.y,width:s.width,height:s.height}}))});
 }
 
@@ -777,7 +777,7 @@ function appendPublicCopy(current:Board,snapshot:PublicShareSnapshot):Board|null
   let page={x:0,y:0,...(current.canvasSize??DEFAULT_CANVAS_SIZE)};let position=findOpenPlacement({x:24,y:24},group,page,occupied,24);
   if(!position){page={x:0,y:0,...MAX_CANVAS_SIZE};position=findOpenPlacement({x:24,y:24},group,page,occupied,24);}if(!position)return null;
   const dx=position.x-group.x,dy=position.y-group.y;const ids=new Map(snapshot.items.map(i=>[i.id,crypto.randomUUID()]));
-  const items:Item[]=snapshot.items.map(i=>({id:ids.get(i.id)!,title:i.name??'Product',brand:'',sourceUrl:i.link??'',imageUrl:i.imageUrl??'',price:i.price??null,currency:i.currency??'',color:'',size:'',colorOptions:[],sizeOptions:[],availability:'',notes:'',unsure:false,x:i.rect.x+dx,y:i.rect.y+dy,createdAt:new Date().toISOString(),cardSize:{width:i.rect.width,height:i.rect.height,imageHeight:i.artHeight},scale:1,locked:false,bought:false,presentation:{showName:Boolean(i.name),showPrice:i.price!==undefined,imageFit:i.fit},...(i.placeholder?{placeholder:{label:i.name??'Add product'}}:{})}));
+  const items:Item[]=snapshot.items.map(i=>({id:ids.get(i.id)!,title:i.name??'Product',brand:i.brand??'',sourceUrl:i.link??'',imageUrl:i.imageUrl??'',price:i.price??null,currency:i.currency??'',color:'',size:'',colorOptions:[],sizeOptions:[],availability:'',notes:'',unsure:false,x:i.rect.x+dx,y:i.rect.y+dy,createdAt:new Date().toISOString(),cardSize:{width:i.rect.width,height:i.rect.height,imageHeight:i.artHeight},scale:1,locked:false,bought:false,presentation:{showName:Boolean(i.name),showPrice:i.price!==undefined,imageFit:i.fit},...(i.placeholder?{placeholder:{label:i.name??'Add product'}}:{})}));
   const outfits:Outfit[]=snapshot.boards.map(b=>({id:crypto.randomUUID(),name:b.name,itemIds:snapshot.items.filter(i=>i.parentId===b.id).map(i=>ids.get(i.id)!),budget:null,customLeft:b.rect.x+dx,customTop:b.rect.y+dy,customWidth:b.rect.width,customHeight:b.rect.height,preserveWhenEmpty:true,styleOverrides:{backgroundColor:b.color,borderColor:b.border},presentation:{backgroundImage:b.backgroundImage,layoutPreset:'freeform'},...(snapshot.owner!=='Someone'?{copiedFrom:snapshot.owner}:{}),elements:b.elements.map(e=>({id:crypto.randomUUID(),type:e.type as BoardElement['type'],x:e.rect.x,y:e.rect.y,width:e.rect.width,height:e.rect.height,rotation:e.rotation,zIndex:e.z,content:e.content,imageUrl:e.imageUrl,color:e.color,textFrameFill:e.fill,fontSize:e.fontSize,fontWeight:e.fontWeight,textAlign:e.align,shape:e.shape as BoardElement['shape'],locked:false}))}));
   const sections:CanvasSection[]=snapshot.sections.map(s=>({id:crypto.randomUUID(),title:s.title,x:s.rect.x+dx,y:s.rect.y+dy,width:s.rect.width,height:s.rect.height,style:'outline',boardIds:outfits.filter((_,index)=>contains(s.rect,snapshot.boards[index].rect)).map(b=>b.id),itemIds:snapshot.items.filter(i=>!i.parentId&&contains(s.rect,i.rect)).map(i=>ids.get(i.id)!)}));
   return {...current,items:[...current.items,...items],outfits:[...current.outfits,...outfits],sections:[...(current.sections??[]),...sections],canvasSize:growPage(current.canvasSize??DEFAULT_CANVAS_SIZE,{...group,...position},MAX_CANVAS_SIZE)};
@@ -825,7 +825,7 @@ export type AccountSlots = {
   button: ReactNode;
   notes: ReactNode;
   // Turned off just before another canvas takes over, so a late save cannot land in the wrong one.
-  session: { open: boolean; flush: () => void };
+  session: { open: boolean; flush: () => void; /** What is on screen in this tab, which another tab may have saved over. */ read?: () => Board };
   onSaved: (board: Board, edited: boolean) => void;
   onSignIn: () => void;
   // Proves who is asking, so the server counts imports for the right account.
@@ -1354,7 +1354,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   },[lastShareLink]);
 
   const savedBoardRef = useRef(history.board); savedBoardRef.current=history.board;
-  const openedBoardRef = useRef<Board | null>(history.board);
+  // What the account was last told about. Cura tidying up by itself only counts once somebody has changed something.
+  const reportedRef = useRef({ board: history.board, work: history.work, edited: false });
   // What this tab last read or wrote. Only real work here may replace what another tab saved.
   const workRef = useRef(history.work); workRef.current = history.work;
   const storedRef = useRef<{ board: Board; work: number; text: string | null; heard: boolean } | null>(null);
@@ -1370,8 +1371,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     if(failedBoardRecovery){setSaveStatus('Could not save — saved data needs recovery. Original data preserved.');return;}
     setSaveStatus('Saving…');
     const session=accountRef.current?.session;
-    const save=()=>{if(session&&!session.open)return;const edited=savedBoardRef.current!==openedBoardRef.current;if(edited)openedBoardRef.current=null;try {if(hasNews()){window.localStorage.setItem(boardKey, JSON.stringify(savedBoardRef.current));storedRef.current={board:savedBoardRef.current,work:workRef.current,text:readStored(boardKey),heard:false};}setSaveStatus('Saved on this device');} catch {setSaveStatus('Could not save — export or free browser storage');}accountRef.current?.onSaved(savedBoardRef.current,edited);};
-    if(session)session.flush=save;
+    const save=()=>{if(session&&!session.open)return;const told=reportedRef.current,edited=workRef.current!==told.work||told.edited&&savedBoardRef.current!==told.board;reportedRef.current={board:savedBoardRef.current,work:workRef.current,edited:edited||told.edited};try {if(hasNews()){window.localStorage.setItem(boardKey, JSON.stringify(savedBoardRef.current));storedRef.current={board:savedBoardRef.current,work:workRef.current,text:readStored(boardKey),heard:false};}setSaveStatus('Saved on this device');} catch {setSaveStatus('Could not save — export or free browser storage');}accountRef.current?.onSaved(savedBoardRef.current,edited);};
+    if(session){session.flush=save;session.read=()=>savedBoardRef.current;}
     const timer=window.setTimeout(save,350);
     const flush=()=>{if(document.visibilityState==='hidden')save();};
     document.addEventListener('visibilitychange',flush);window.addEventListener('pagehide',save);
@@ -1387,7 +1388,6 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       if (failedBoardRecovery) { failedBoardRecovery = false; return; }
       const view = viewportRef.current, untouched = placedRef.current && placedRef.current.view.x === view.x && placedRef.current.view.y === view.y && placedRef.current.view.zoom === view.zoom;
       storedRef.current = { board: newer, work: workRef.current, text: readStored(boardKey), heard: true };
-      if (openedBoardRef.current) openedBoardRef.current = newer;
       flushSync(() => dispatchHistory({ type: 'reset', board: newer, heard: true }));
       if (untouched) requestAnimationFrame(() => openingViewRef.current());
     };
@@ -1760,7 +1760,10 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     if (frame?.members.length && onPhone()) { const widths = frame.members.map(item => itemRect(item).width).sort((a, b) => a - b); initialScale = Math.max(.35, Math.min(initialScale, widths[widths.length >> 1] / cardWidth)); }
     const proposed={...position,width:itemCardWidth({scale:initialScale} as Item,destination)*initialScale,height:itemArtworkHeight({scale:initialScale} as Item,destination)*initialScale+120};
     const targetRect=frame?{x:frame.left,y:frame.top,width:frame.width,height:frame.height}:null;
-    const placement=targetRect&&destination?placeBoardCard(targetRect,proposed,wholeCanvasRect(),occupied,{header:boardHeaderLayout(destination,targetRect,layoutHeights[`header:${destination.id}`])?.inset??Math.max(92,(layoutHeights[`header:${destination.id}`]??68)+24),fixedFrame:destination.presentation?.layeredTemplate||destination.presentation?.visualTemplate,keepNarrow:onPhone(),gap:onPhone()?30:12}):null;
+    // Other boards move aside when this one grows, so what is on them must not push the new product away.
+    const elsewhere=targetRect&&destination?board.items.filter(item=>!destination.itemIds.includes(item.id)).map(itemRect).filter(rect=>!overlaps(rect,targetRect)):[];
+    const inTheWay=occupied.filter(rect=>!elsewhere.some(other=>other.x===rect.x&&other.y===rect.y&&other.width===rect.width&&other.height===rect.height));
+    const placement=targetRect&&destination?placeBoardCard(targetRect,proposed,wholeCanvasRect(),inTheWay,{header:boardHeaderLayout(destination,targetRect,layoutHeights[`header:${destination.id}`])?.inset??Math.max(92,(layoutHeights[`header:${destination.id}`]??68)+24),fixedFrame:destination.presentation?.layeredTemplate||destination.presentation?.visualTemplate,keepNarrow:onPhone(),gap:onPhone()?30:12}):null;
     const boundedPosition=destination?placement?.card:loosePlacement(position,proposed,[...occupied,...boardFrames().map(b=>b.rect)]);
     if (!boundedPosition || !reserveExternalImport(normalizedUrl)) return false;
     occupied.push({...boundedPosition,width:proposed.width,height:proposed.height});
@@ -4189,6 +4192,9 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const content = union(unitsAt(canvasUnits(history.board), offsets).map(unit => unit.rect)), area = usableArea();
     dispatchHistory({ type: 'arrange', arranged: { offsets, page: growPage(history.board.canvasSize ?? DEFAULT_CANVAS_SIZE, content, MAX_CANVAS_SIZE), room: area ? roomFor(area, view.zoom) : undefined } });
     setViewport(view);
+    // A window or a note can report its size again before the page is drawn. Without this, that report
+    // would see the old zoom, take it for a choice someone made, and leave boards cut off.
+    viewportRef.current = view;
   };
   /** No further out than what can be used, or than it takes to see everything. */
   const leastZoom = () => {
@@ -4228,7 +4234,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const headerBottom=Math.max(canvas.top,...headers.map(e=>e.getBoundingClientRect().bottom));
     top=Math.max(top,headerBottom+8);
     // Notices float over the canvas. Start below them, unless the screen is too short to give that up.
-    visible('.share-link-toast, .account-note').forEach(element=>{const below=element.getBoundingClientRect().bottom+8;if(element.matches('.share-link-toast')||canvas.bottom-below>420)top=Math.max(top,below);});
+    visible('.share-link-toast, .account-note').forEach(element=>{const below=element.getBoundingClientRect().bottom+8;if(element.matches('.share-link-toast')||canvas.bottom-below>(element.matches('.version-choice')?240:420))top=Math.max(top,below);});
     visible('.canvas-toolbar, .canvas-add, .format-toolbar')
       .forEach((element) => { bottom = Math.min(bottom, element.getBoundingClientRect().top - 8); });
     if (includeTransient) visible('.board-bulk-actions, .section-toolbar, .board-toolbar, .element-toolbar').forEach((element) => {
@@ -4289,9 +4295,6 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const frame = again ?? settleResize(savedCanvas(), restRef.current!, area, held ? boardUnit(held.id) : selectedIds[0] ? itemUnit(selectedIds[0]) : activeSectionId ? sectionUnit(activeSectionId) : null);
     placedRef.current = { view: frame.view, whole: false };
     showFrame(frame);
-    // A window can report its new size twice before the page is drawn again. Without this, the second
-    // report would see the old zoom, take it for a choice someone made, and leave boards cut off.
-    viewportRef.current = frame.view;
   };
   refitRef.current = refit;
 
@@ -4352,8 +4355,10 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const grouped=board.outfits.length>0||Boolean(board.sections?.length);
     // Phones: loose items open two across; boards open one under the other.
     if(onPhone()&&!grouped&&showColumns()) return;
-    const first=shownUnits.find(unit=>!unit.loose)?.rect;
-    if(first&&!onPhone()&&shownUnits.length>8) fitBounds([{left:first.x,top:first.y,width:first.width,height:first.height}],1.2);
+    // Everything at once, unless there is so much of it that nothing could be read.
+    const all=canvasContentRef.current,area=usableArea(),first=board.outfits.find(outfit=>outfit.itemIds.length)??board.outfits[0];
+    const start=first&&shownUnits.find(unit=>unit.id===boardUnit(first.id))?.rect;
+    if(start&&all&&area&&!compactCanvas(window.innerWidth,window.innerHeight)&&shownUnits.length>8&&Math.min(area.width/all.width,area.height/all.height)<.3) fitBounds([{left:start.x,top:start.y,width:start.width,height:start.height}],1.2);
     else overviewCanvas(false);
   };
   openingViewRef.current = openingView;

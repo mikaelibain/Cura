@@ -168,3 +168,11 @@ test('a link to an adult or known-bad site cannot be shared, even when it was ty
     assert.deepEqual(asked, ['bad.example.net', 'shop.example.com']);
   } finally { globalThis.fetch = real; }
 });
+
+test('a shared product can carry its brand, which is cleaned and checked like its name', () => {
+  const item = brand => ({ version: 1, title: 'T', boards: [], items: [{ id: 'i', name: 'Boy Brow', brand }] });
+  assert.equal(sanitizeShareSnapshot(item('Glossier')).items[0].brand, 'Glossier');
+  assert.equal(sanitizeShareSnapshot(item({})).items[0].brand, undefined);
+  assert.equal(sanitizeShareSnapshot(item('x'.repeat(900))).items[0].brand.length, 120);
+  assert.notEqual(findBlockedWord(sanitizeShareSnapshot(item('hentai'))), '');
+});

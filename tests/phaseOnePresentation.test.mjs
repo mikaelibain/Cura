@@ -68,6 +68,7 @@ test('product formatting is disclosed in the Look inspector and detail editing i
 
 test('formatting toggles control their corresponding card details', () => {
   assert.match(app, /presentation\.showBrand && item\.brand/);
+  assert.match(presentation, /showBrand: item\?\.showBrand \?\? board\?\.defaultItemPresentation\?\.showBrand \?\? true/, 'brands show unless someone turned them off');
   assert.match(app, /presentation\.showAvailability && \(item\.color \|\| availability\)/);
   assert.match(app, /style=\{\{ textAlign: presentation\.textAlign \}\}/);
   assert.match(app, /style=\{\{ color: presentation\.textColor \|\| undefined \}\}/);

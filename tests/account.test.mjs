@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { guestStatus, hasWork } from '../src/account/guest.ts';
 import { CanvasSync, sameCanvas } from '../src/account/sync.ts';
+import { describe, whatDiffers } from '../src/account/versionWords.ts';
 
 const DAY = 86_400_000, wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const make = (save, updates = []) => new CanvasSync({ revision: 1, save, onUpdate: u => updates.push(u.state), onDirty: () => {}, delay: 5, retry: 5 });
@@ -43,6 +44,24 @@ test('a clash stops saving until the person chooses', async () => {
   sync.change({ n: 'mine 2' }); await wait(20);
   assert.equal(calls, 1); assert.equal(updates.at(-1), 'clash');
   sync.overwrite(7); assert.equal(await sync.flush(), true); assert.equal(sync.revision, 8);
+});
+
+test('a rename elsewhere moves the revision on without touching the canvas', async () => {
+  const sent = []; const sync = make(async (data, revision) => { sent.push(revision); return { kind: 'saved', revision: revision + 1 }; });
+  sync.caughtUp(4); assert.equal(sync.revision, 4); assert.equal(sync.dirty, false);
+  sync.change({ n: 1 }); sync.caughtUp(9); assert.equal(sync.revision, 4, 'unsaved edits keep their starting point');
+  assert.equal(await sync.flush(), true); assert.deepEqual(sent, [4]); assert.deepEqual(sync.stored, { n: 1 });
+});
+
+test('two versions are told apart by the boards that differ', () => {
+  const item = (id, more = {}) => ({ id, title: id, price: 10, x: 1, y: 1, ...more }), outfit = (id, name, itemIds, more = {}) => ({ id, name, itemIds, budget: null, customLeft: 0, customTop: 0, ...more });
+  const a = { items: [item('1'), item('2')], outfits: [outfit('s', 'Skin', ['1']), outfit('h', 'Hair', ['2'])] };
+  assert.equal(describe(a), '2 boards, 2 products'); assert.equal(describe(null), '0 boards, 0 products');
+  const moved = structuredClone(a); moved.outfits[0].customLeft = 500; moved.items[0].x = 400; moved.items[1].fxSnapshot = { rates: {} };
+  assert.equal(whatDiffers(a, moved), 'Only where things sit is different.');
+  const priced = structuredClone(moved); priced.items[1].price = 12; assert.equal(whatDiffers(a, priced), 'Different: Hair.');
+  const fewer = { items: a.items, outfits: [a.outfits[0]] }; assert.equal(whatDiffers(fewer, a), 'Different: Hair and products outside boards.');
+  const many = { items: [], outfits: ['A', 'B', 'C', 'D'].map(name => outfit(name, name, [])) }; assert.equal(whatDiffers(many, { items: [], outfits: [] }), 'Different: A, B and 2 more.');
 });
 
 test('a save whose answer was lost is not a clash', async () => {
