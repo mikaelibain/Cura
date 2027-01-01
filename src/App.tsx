@@ -21,7 +21,7 @@ import { advanceCanvasGesture, CANVAS_TOUCH_DRAG_THRESHOLD, canStartObjectGestur
 import type { CanvasGesture, CanvasGestureKind } from './canvasGesture';
 import { compactCanvas, COMPACT_FIT_ZOOM, phoneWidth, columnsCamera } from './canvas/responsiveLayout';
 import { slideUnits } from './canvas/slide';
-import { boardUnit, cameraReach, frameCanvas, fromPageCorner, growPage, isArranged, itemUnit, needsTidying, roomFor, sectionUnit, settleResize, settleZoom, showBoard, tidyUnits, unitsAt, workArea, type Frame, type Offsets, type Page, type Rest, type Unit } from './canvas/workspace';
+import { boardUnit, cameraReach, frameCanvas, fromPageCorner, growPage, isArranged, itemUnit, makeWay, moveUnits, needsTidying, roomFor, sectionUnit, settleResize, settleZoom, showBoard, tidyUnits, unitsAt, workArea, type Frame, type Offsets, type Page, type Rest, type Unit } from './canvas/workspace';
 import { respectCanvasLocks } from './canvas/lockProtection';
 import { captureBoardMove, applyBoardMove, type BoardMoveSnapshot } from './canvas/boardMove';
 import { captureBoardResize, resizeBoardFrame, projectBoardResize, applyBoardResize, boardHeaderLayout, boardHeaderWidth, fitBoardHeader, type BoardHeaderLayout, type BoardResizeSnapshot, type ResizeTarget } from './canvas/boardResize';
@@ -252,6 +252,7 @@ type DropPreview = {targetId:string|null; itemId:string; itemIds:string[]; remov
 type QuotaPrompt = { reason: 'signup-required' | 'monthly-limit'; pendingUrl: string; waiting?: number };
 // Links left over when the imports ran out. They wait in this tab, so signing in does not lose them.
 const WAITING_LINKS_KEY = 'cura-waiting-links';
+const touchTipKey = 'cura-touch-tip-v1';
 
 // v3 intentionally starts with a clean board and removes every earlier board store.
 export const storageKey = 'cura-link-only-board-v3';
@@ -877,10 +878,10 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     setCanvasActionAnnouncement('');
     window.setTimeout(() => setCanvasActionAnnouncement(message), 0);
   };
-  const showCanvasNotice=(message:string)=>{
+  const showCanvasNotice=(message:string,shownFor=2800)=>{
     announceCanvasAction(message);
     setProcessingLabel(message);
-    window.setTimeout(()=>setProcessingLabel(current=>current===message?null:current),2800);
+    window.setTimeout(()=>setProcessingLabel(current=>current===message?null:current),shownFor);
   };
   const [itemDetailsOpenId, setItemDetailsOpenId] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<'details' | 'look'>('details');
@@ -982,7 +983,23 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const [dropPreview,setDropPreview] = useState<DropPreview|null>(null);
   const [externalDropTarget,setExternalDropTarget]=useState<string|null>(null);
   const [neverAskBulkDelete, setNeverAskBulkDelete] = useState(false);
-  const [editingMode, setEditingMode] = useState(initialRole === 'creator');
+  // Fingers look around far more often than they edit, so a touch screen opens locked, with an Edit button.
+  // An empty canvas has nothing to protect, and links that waited for a sign-in are about to be added.
+  const [touchScreen, setTouchScreen] = useState(() => window.matchMedia('(pointer: coarse)').matches);
+  const [editingMode, setEditingMode] = useState(() => {
+    if (initialRole !== 'creator' || !touchScreen) return initialRole === 'creator';
+    const { items, outfits, sections } = initialBoards.creator;
+    let waiting = false;
+    try { waiting = Boolean(sessionStorage.getItem(WAITING_LINKS_KEY)); } catch { /* storage is blocked */ }
+    return waiting || !(items.length || outfits.length || sections?.length);
+  });
+  useEffect(() => {
+    const pointer = window.matchMedia('(pointer: coarse)');
+    // A mouse plugged into a tablet gets the computer's controls, which have no Edit button.
+    const changed = () => { setTouchScreen(pointer.matches); if (!pointer.matches && devViewRef.current === 'creator') setEditingMode(true); };
+    pointer.addEventListener('change', changed);
+    return () => pointer.removeEventListener('change', changed);
+  }, []);
   const [externalLinkItemId, setExternalLinkItemId] = useState<string | null>(null);
   const [neverAskExternalLink, setNeverAskExternalLink] = useState(false);
   const [quickAddUrl, setQuickAddUrl] = useState('');
@@ -1707,9 +1724,11 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     // Say so before anything is fetched, so a full board never costs a paid import.
     if (destination && destination.itemIds.filter(id => !board.items.find(item => item.id === id)?.placeholder).length >= MAX_BOARD_ITEMS) {showBoardFull();return false;}
     const frame = destination ? getOutfitBounds(destination,board.items,layoutHeights) : null;
+    // On a phone a new product matches the size of the ones already on the board.
+    if (frame?.members.length && onPhone()) { const widths = frame.members.map(item => itemRect(item).width).sort((a, b) => a - b); initialScale = Math.max(.35, Math.min(initialScale, widths[widths.length >> 1] / cardWidth)); }
     const proposed={...position,width:itemCardWidth({scale:initialScale} as Item,destination)*initialScale,height:itemArtworkHeight({scale:initialScale} as Item,destination)*initialScale+120};
     const targetRect=frame?{x:frame.left,y:frame.top,width:frame.width,height:frame.height}:null;
-    const placement=targetRect&&destination?placeBoardCard(targetRect,proposed,wholeCanvasRect(),occupied,{header:boardHeaderLayout(destination,targetRect,layoutHeights[`header:${destination.id}`])?.inset??Math.max(92,(layoutHeights[`header:${destination.id}`]??68)+24),fixedFrame:destination.presentation?.layeredTemplate||destination.presentation?.visualTemplate}):null;
+    const placement=targetRect&&destination?placeBoardCard(targetRect,proposed,wholeCanvasRect(),occupied,{header:boardHeaderLayout(destination,targetRect,layoutHeights[`header:${destination.id}`])?.inset??Math.max(92,(layoutHeights[`header:${destination.id}`]??68)+24),fixedFrame:destination.presentation?.layeredTemplate||destination.presentation?.visualTemplate,keepNarrow:onPhone(),gap:onPhone()?30:12}):null;
     const boundedPosition=destination?placement?.card:loosePlacement(position,proposed,[...occupied,...boardFrames().map(b=>b.rect)]);
     if (!boundedPosition || !reserveExternalImport(normalizedUrl)) return false;
     occupied.push({...boundedPosition,width:proposed.width,height:proposed.height});
@@ -1754,10 +1773,10 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     return true;
   };
 
-  const submitQuickAdd = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submitQuickAdd = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); addQuickLinks(quickAddUrl); };
+  const addQuickLinks = (text: string) => {
     if (!quickAdd) return;
-    const urls = pastedUrls(quickAddUrl).filter(url => !isDirectImageUrl(url));
+    const urls = pastedUrls(text).filter(url => !isDirectImageUrl(url));
     if (!urls.length) { setQuickAddError('Paste a complete product page link.'); return; }
     const accepted: string[] = [];
     outOfImportsRef.current = false;
@@ -2340,6 +2359,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   };
 
   const selectBoard = (boardId: string, additive = false, keepBulkSelectionOpen = false) => {
+    if (!editingMode) return;
     setQuickAdd(null); setItemMenu(null); setBoardMenu(null); setSelectionMenu(null); setTextMenu(null); setItemDetailsOpenId(null);
     const toggling = additive || multiSelectMode;
     const boardIds = toggling
@@ -2463,10 +2483,18 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       ...source.items.filter(item => !inBoards.has(item.id)).map(item => ({ id: itemUnit(item.id), loose: true, rect: { x: item.x, y: item.y, width: itemCardWidth(item) * itemScale(item), height: itemHeight(item, layoutHeights) } })),
     ];
   }
-  /** The page grows by itself to hold anything put past its edge. */
-  function growToHold(saved: Board): Board {
-    const size = saved.canvasSize ?? DEFAULT_CANVAS_SIZE, next = growPage(size, union(canvasUnits(saved).map(unit => unit.rect)), MAX_CANVAS_SIZE);
-    return next === size ? saved : { ...saved, canvasSize: next };
+  const groupsOf = (source: Board) => (source.sections ?? []).map(section => [sectionUnit(section.id), ...section.boardIds.map(boardUnit), ...section.itemIds.map(itemUnit)]);
+  /** After every change: a board that was added to moves its neighbours aside, and the page grows to hold anything past its edge. */
+  function growToHold(next: Board, before: Board): Board {
+    let saved = next;
+    const earlier = new Map(before.outfits.map(outfit => [outfit.id, outfit.itemIds.length]));
+    for (const { id, itemIds } of next.outfits) {
+      if (itemIds.length <= (earlier.get(id) ?? Infinity)) continue;
+      const was = canvasUnits(before).find(unit => unit.id === boardUnit(id));
+      if (was) saved = moveUnits(saved, makeWay(canvasUnits(saved), was.id, was.rect, groupsOf(saved), new Set(saved.outfits.filter(outfit => outfit.locked).map(outfit => boardUnit(outfit.id)))));
+    }
+    const size = saved.canvasSize ?? DEFAULT_CANVAS_SIZE, page = growPage(size, union(canvasUnits(saved).map(unit => unit.rect)), MAX_CANVAS_SIZE);
+    return page === size ? saved : { ...saved, canvasSize: page };
   }
   function itemRect(item: Item): Rect {
     const outfit = board.outfits.find(candidate => candidate.itemIds.includes(item.id));
@@ -3143,7 +3171,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     try {
       const text = await navigator.clipboard.readText();
       const value = text.trim().replace(/\s+/g,' ');
-      if (value) { setQuickAddError(''); setQuickAddUrl(value); }
+      // On a phone one press is enough: a copied link goes straight on.
+      if (value) { setQuickAddError(''); setQuickAddUrl(value); if (touchScreen) addQuickLinks(value); }
       else {
         field?.focus({ preventScroll: true });
         setProcessingLabel('Copy a product link first, then paste it here.');
@@ -3155,6 +3184,15 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     window.setTimeout(() => setProcessingLabel(null), 3000);
   };
 
+  // One finger moves the canvas, wherever it lands. Only something already picked moves with the finger.
+  const fingerPans = (event: React.PointerEvent, picked: boolean) => event.pointerType === 'touch' && (multiSelectMode || !picked);
+  const lastTapRef = useRef<{ at: number; x: number; y: number } | null>(null);
+  const isSecondTap = (x: number, y: number) => {
+    const now = Date.now(), last = lastTapRef.current, twice = Boolean(last && now - last.at < 380 && Math.hypot(x - last.x, y - last.y) < 32);
+    lastTapRef.current = twice ? null : { at: now, x, y };
+    return twice;
+  };
+  const byFingerRef = useRef(false), tapHintsRef = useRef(0);
   const clearLongPress = () => {
     const pending = longPressRef.current;
     if (!pending) return;
@@ -3164,6 +3202,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   };
 
   const handleCanvasPointerDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    byFingerRef.current=event.pointerType==='touch';
     if(!touchPointersRef.current.size){suppressGestureClickUntilRef.current=0;longPressTriggeredRef.current=false;}
     if (event.pointerType !== 'touch' || event.button !== 0) {setContextInput('pointer');return;}
     setContextInput('touch');
@@ -3191,6 +3230,9 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
         try {navigator.vibrate?.(8);} catch { /* iOS does not expose vibration. */ }
         if (productTarget) {
           showItemMenu(productTarget, event.clientX, event.clientY);
+        } else if (!elementTarget && outfitTarget && !target?.closest('.outfit-header')) {
+          // An empty spot on a board: add to that board. Its name still opens the board's own menu.
+          openPasteAt(event.clientX, event.clientY);
         } else if (elementTarget || outfitTarget || sectionTarget) {
           pendingTarget.dispatchEvent(new MouseEvent('contextmenu', {
             bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY,
@@ -3315,11 +3357,12 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
         setAlternativeItemId(null);
       }
     }
-    if (![0, 1].includes(event.button) || (target instanceof Element && target.closest('button, a, input, textarea, select, [contenteditable="true"], .zoom-controls, .canvas-add, .inspector, .topbar, .closet-drawer'))) return;
+    if (![0, 1].includes(event.button) || (target instanceof Element && target.closest('button:not(.outfit-label), a, input, textarea, select, [contenteditable="true"], .zoom-controls, .canvas-add, .inspector, .topbar, .closet-drawer'))) return;
+    const finger = event.pointerType === 'touch';
     const sectionSurface = target instanceof Element ? target.closest('.canvas-section') : null;
     const isSectionBackground = sectionSurface === target;
-    if (event.button !== 2 && target instanceof Element && target.closest('.sticker, .outfit-header, .board-element, .canvas-section') && !navigationMode) return;
-    if (sectionSurface && !isSectionBackground && !navigationMode) return;
+    if (!finger && event.button !== 2 && target instanceof Element && target.closest('.sticker, .outfit-header, .board-element, .canvas-section') && !navigationMode) return;
+    if (!finger && sectionSurface && !isSectionBackground && !navigationMode) return;
     if (!sectionSurface && !(event.shiftKey || event.ctrlKey || event.metaKey)) {
       setActiveSectionId(null);
       setRenamingSectionId(null);
@@ -3331,7 +3374,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const kind: CanvasGestureKind = event.pointerType === 'touch' || event.button === 1 || navigationMode ? 'pan' : 'select';
     if (!beginGesture(event, kind)) return;
     event.currentTarget.focus({preventScroll:true});
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // A finger already belongs to what it landed on, and its tap has to arrive there.
+    if (!finger) event.currentTarget.setPointerCapture(event.pointerId);
     const rectangle = event.currentTarget.getBoundingClientRect();
     if (kind === 'select') {
       const start = { x: event.clientX - rectangle.left, y: event.clientY - rectangle.top };
@@ -3413,10 +3457,9 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
       setSelectedBoardElement(null);
     } else if (selection && !longPressTriggeredRef.current) {
       clearCanvasSelection();
-      if (editingMode && !multiSelectMode && !navigationMode && opensOnPrimaryTouch(event.pointerType, event.button) && !longPressTriggeredRef.current) openPasteAt(event.clientX, event.clientY);
-    } else if (!gesture.dragging && !longPressTriggeredRef.current && !(canvasStartTargetRef.current instanceof Element && canvasStartTargetRef.current.closest('.sticker, .outfit-header, .board-element, .canvas-section'))) {
-      clearCanvasSelection();
-      if (editingMode && !multiSelectMode && !navigationMode && opensOnPrimaryTouch(event.pointerType, event.button) && !longPressTriggeredRef.current) openPasteAt(event.clientX, event.clientY);
+    } else if (!gesture.dragging && !longPressTriggeredRef.current && !(canvasStartTargetRef.current instanceof Element && canvasStartTargetRef.current.closest('.sticker, .outfit-frame, .board-element, .canvas-section'))) {
+      if (!multiSelectMode) clearCanvasSelection();
+      if (editingMode && !multiSelectMode && opensOnPrimaryTouch(event.pointerType, event.button) && isSecondTap(event.clientX, event.clientY)) openPasteAt(event.clientX, event.clientY);
     }
     selectionRef.current = null;
     if (selectionFrameRef.current !== null) window.cancelAnimationFrame(selectionFrameRef.current);
@@ -3539,6 +3582,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     setQuickAddUrl('');
     setQuickAddError('');
     if (!canStartObjectGesture(event.button, navigationMode, event.target instanceof Element && Boolean(event.target.closest('button, a, input, textarea, select, [contenteditable="true"]')))) return;
+    if (fingerPans(event, selectedIds.includes(item.id))) { itemMovedRef.current = false; return; }
     event.stopPropagation();
     itemMovedRef.current = false;
     setItemMenu(null);
@@ -3586,6 +3630,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const interactive = Boolean(target?.closest('button, a, input, textarea, select, [contenteditable="true"], .board-element'));
     const boardTitle = Boolean(target?.closest('.outfit-label'));
     if (!canStartObjectGesture(event.button, navigationMode, interactive && !boardTitle)) return;
+    if (fingerPans(event, validSelectedBoardIds.includes(outfit.id))) { itemMovedRef.current = false; return; }
     event.stopPropagation();
     setCanvasSelection({ itemIds: [], boardIds: [outfit.id], sectionIds: [] });
     setItemMenu(null); setBoardMenu(null); setSelectionMenu(null); setQuickAdd(null); setItemDetailsOpenId(null);
@@ -3643,6 +3688,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     selectBoard(outfit.id, event.metaKey || event.ctrlKey || event.shiftKey);
   };
   const selectSection = (id: string) => {
+    if (!editingMode) return;
     setActiveSectionId(id);
     setActiveOutfitId(null);
     setBoardSelectionOpen(false);
@@ -3754,6 +3800,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   });
 
   const startSectionDrag = (event: React.PointerEvent<HTMLElement>, section: CanvasSection) => {
+    if (fingerPans(event, activeSectionId === section.id)) return;
     if (!editingMode || board.locked || sectionSnapshot(board,section).outfits.some(o=>o.locked)) { if(editingMode && !navigationMode) {event.stopPropagation();selectSection(section.id);} return; }
     const interactiveTarget = event.target instanceof Element && Boolean(event.target.closest('button, a, input, textarea, select, summary, [contenteditable="true"]'));
     if (!canStartObjectGesture(event.button, navigationMode, interactiveTarget)) return;
@@ -3810,6 +3857,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
 
   const startBoardElementDrag = (event: React.PointerEvent<HTMLElement>, outfit: Outfit, element: BoardElement) => {
     if (!editingMode || navigationMode) return;
+    if (fingerPans(event, selectedBoardElement?.elementId === element.id)) return;
     if (board.locked || outfit.locked || element.locked) {
       event.stopPropagation();
       setActiveOutfitId(outfit.id);
@@ -4096,7 +4144,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     setSelectedIds((current) => current.includes(item.id) ? current : [item.id]);
   };
 
-  const savedCanvas = () => ({ units: canvasUnits(history.board), groups: (history.board.sections ?? []).map(section => [sectionUnit(section.id), ...section.boardIds.map(boardUnit), ...section.itemIds.map(itemUnit)]) });
+  const savedCanvas = () => ({ units: canvasUnits(history.board), groups: groupsOf(history.board) });
   const usableArea = () => { const canvas = boardRef.current?.getBoundingClientRect(); return canvas ? responsiveAreaRef.current(canvas) : null; };
   const shownOffsets = (): Offsets => history.arranged?.offsets ?? {};
   // Where the camera was put by the app rather than by the person, so a new window size can put it there again.
@@ -4228,6 +4276,28 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     showFrame(settleZoom(savedCanvas(), shownOffsets(), viewportRef.current, area, { x: area.x + area.width / 2, y: area.y + area.height / 2 }));
   }, [history.board, layoutHeights]);
 
+  // On a phone, board titles are drawn larger wherever there is room beside and below them.
+  useLayoutEffect(() => {
+    const world = worldRef.current;
+    if (!world || !touchScreen) return;
+    const zoom = viewportRef.current.zoom, small = onPhone(), text = document.createRange();
+    for (const outfit of board.outfits) {
+      const frame = world.querySelector<HTMLElement>(`.outfit-frame[data-outfit-id="${CSS.escape(outfit.id)}"]`), header = frame?.querySelector<HTMLElement>('.outfit-header');
+      const bounds = getOutfitBounds(outfit, board.items, layoutHeights);
+      if (!frame || !header || !bounds) continue;
+      frame.style.removeProperty('--heading-bump');
+      if (!small) continue;
+      let words: Rect | null = null;
+      const walk = document.createTreeWalker(header, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) { text.selectNodeContents(walk.currentNode); const { x, y, width, height } = text.getBoundingClientRect(); if (width) words = union([...(words ? [words] : []), { x, y, width, height }]); }
+      if (!words) continue;
+      const { width, height } = words;
+      const below = Math.min(bounds.top + bounds.height, ...bounds.members.map(item => item.y - 8)) - bounds.top - header.offsetTop;
+      const bump = Math.min(1.22, (bounds.width - header.offsetLeft * 2) * zoom / width, below * zoom / height);
+      if (bump > 1.02) frame.style.setProperty('--heading-bump', bump.toFixed(3));
+    }
+  }, [board.outfits, board.items, layoutHeights, touchScreen, userSettings, exchangeRates]);
+
   // Slide what moved. The canvas is already right underneath, so this can be interrupted at any time.
   useLayoutEffect(() => {
     const from = slideRef.current, world = worldRef.current;
@@ -4259,7 +4329,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const fitCanvas = () => overviewCanvas();
 
   // The first thing a new visitor reads. It leaves as soon as there is anything on the canvas.
-  const firstLook = editingMode && !board.locked && !board.items.length && !board.outfits.length && !board.sections?.length;
+  const firstLook = (editingMode || touchScreen && devView === 'creator') && !board.locked && !board.items.length && !board.outfits.length && !board.sections?.length;
   const findable = board.items.filter((item) => !item.placeholder).map((item) => ({ id: item.id, title: item.title, brand: item.brand, board: board.outfits.find((outfit) => outfit.itemIds.includes(item.id))?.name ?? '', image: item.imageUrl ? displayedImage(item.imageUrl) : undefined }));
   const showProduct = (id: string) => {
     const item = board.items.find((candidate) => candidate.id === id);
@@ -4405,8 +4475,21 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     setIsSettingsOpen(false);
   };
 
+  const startEditing = () => {
+    if (account?.readOnly) { account.onSignIn(); return; }
+    setEditingMode(true);
+    if (!readStored(touchTipKey)) { writeStored(touchTipKey, '1'); showCanvasNotice('Hold an empty spot to add something. Tap a thing to pick it, then drag it.', 5200); }
+    else announceCanvasAction('Editing');
+  };
+  const stopEditing = () => {
+    clearCanvasSelection(); dismissContextMenus();
+    setQuickAdd(null); setQuickAddUrl(''); setQuickAddError(''); setInlineTextEdit(null);
+    setMultiSelectMode(false);
+    setEditingMode(false);
+    announceCanvasAction('Viewing. Nothing can be moved by accident.');
+  };
   const publishCollection = async () => {
-    if(editingMode){setSharePanelOpen(true);return;}
+    if(editingMode||devView==='creator'){setSharePanelOpen(true);return;}
     const ownerId = localOwnerId();
     const title = board.outfits[0]?.name || 'My Cura collection';
     const collection: SharedCollection<Board> = createSharedCollection(history.board, title, ownerId);
@@ -4556,13 +4639,13 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
         {devView === 'customizing' && <><small>Temporary copy · not saved</small><button type="button" onClick={() => switchDevelopmentView('visitor')}>Reset copy</button></>}
       </div>}
       {devView === 'visitor' && !account?.readOnly && <div className="visitor-preview-note">Visitor view {board.items.length > 0 && <span>Open a product to shop its link.</span>}{devToolsEnabled && <button type="button" onClick={() => switchDevelopmentView('creator')}>Edit mode</button>}</div>}
-      {devView === 'visitor' && <nav className="visitor-product-links" aria-label="Shop board products">{board.items.filter((item) => productLink(item.sourceUrl)).map((item) => <a key={item.id} href={productLink(item.sourceUrl)} target="_blank" rel="noreferrer">{item.title} ↗</a>)}</nav>}
-      <header className="topbar">
+      {(devView === 'visitor' || touchScreen && !editingMode) && <nav className={`visitor-product-links ${touchScreen ? 'sr-only' : ''}`} aria-label="Shop board products">{board.items.filter((item) => productLink(item.sourceUrl)).map((item) => <a key={item.id} href={productLink(item.sourceUrl)} target="_blank" rel="noreferrer">{item.title} ↗</a>)}</nav>}
+      <header className={`topbar ${firstLook ? 'is-first-look' : ''} ${boughtItems.length || savedCollections.length + savedLinks.length ? '' : 'has-nothing-kept'}`}>
         <div className="topbar-inner">
           <div className={`wordmark ${account ? 'has-canvas-menu' : ''}`}><span>cura</span>{account ? account.menu : <><i /> shopping canvas</>}</div>
           <span className={`editing-mode-indicator ${editingMode ? 'is-editing' : ''}`} role="status">{editingMode ? 'Editing' : 'Viewing'}</span>
           <nav id="cura-workspace-actions" className="topbar-actions" aria-label="Canvas and workspace actions">
-            <div className="topbar-workspace-group" aria-label="Workspace actions">
+            <div className="topbar-workspace-group" role="group" aria-label="Workspace actions">
               <button type="button" className="nav-tab new-board-button" onClick={() => createNewBoard()}>New board</button>
               <button type="button" className="nav-tab topbar-medium-action" onClick={() => { void publishCollection(); }}>Share</button>
             </div>
@@ -4571,11 +4654,11 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
               <button type="button" aria-label={`Saved Collections (${savedCollections.length + savedLinks.length})`} aria-pressed={isSavedCollectionsOpen} className={`nav-tab topbar-wide-action ${isSavedCollectionsOpen ? 'is-active' : ''}`} onClick={() => { setTemplatePickerOpen(false); setIsClosetOpen(false); setIsSavedCollectionsOpen((current) => !current); }}><span className="nav-full-label">Saved Collections</span><span className="nav-compact-label">Saved</span><span className="nav-count">({savedCollections.length + savedLinks.length})</span></button>
             </div>
           </nav>
-          <div className="board-total" aria-label={`Total ${totalSummary.value}, ${totalSummary.missing} item${totalSummary.missing === 1 ? '' : 's'} missing price`}>
+          {!(firstLook && touchScreen) && <div className="board-total" aria-label={`Total ${totalSummary.value}, ${totalSummary.missing} item${totalSummary.missing === 1 ? '' : 's'} missing price`}>
             <strong>{totalSummary.value} <span>total</span></strong>
             {totalSummary.conversionMissing && <small>Original currencies shown</small>}
             {totalSummary.missing > 0 && <small title="Some products do not have a verified price yet">{totalSummary.missing} {totalSummary.missing === 1 ? 'item' : 'items'} missing price</small>}
-          </div>
+          </div>}
           {editingMode&&<button type="button" className="nav-tab canvas-view-lock" aria-pressed={Boolean(board.locked)} onClick={()=>setBoard(c=>({...c,locked:!c.locked}))}>{board.locked?'Unlock canvas':'Lock canvas'}</button>}
           {account?.button}
           <button type="button" className="settings-icon-button" aria-label="Settings" title="Settings" onClick={() => setIsSettingsOpen(true)}>
@@ -4697,7 +4780,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
         {firstLook && <div className="first-look" onPointerDownCapture={(event) => { if (event.target instanceof Element && event.target.closest('a, button')) event.stopPropagation(); }}>
           <h2>Everything you want to buy, in one place.</h2>
           <ol><li><b>Paste</b> a product link</li><li><b>Arrange</b> it on a board</li><li><b>See</b> what it all costs</li></ol>
-          <div><button type="button" onClick={openAddLink}>Add your first product</button><a href="/help.html" target="_blank" rel="noopener">How it works</a></div>
+          <div><button type="button" onClick={openAddLink}>Add your first product</button>{touchScreen && <button type="button" className="quiet" onClick={() => createNewBoard()}>New board</button>}<a href="/help.html" target="_blank" rel="noopener">How it works</a></div>
         </div>}
         <div className={`canvas-background-hint ${board.items.length ? 'has-content' : ''} ${firstLook ? 'is-below' : ''}`} aria-hidden="true">
           <strong className="hint-mouse">Paste a link (Cmd/Ctrl + V) or drag one in to add to your board</strong>
@@ -4705,7 +4788,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
           <span className="hint-mouse">Drag to pan <i>•</i> Scroll to zoom</span>
           <span className="hint-touch">Drag to move <i>•</i> Pinch to zoom</span>
         </div>
-        <div ref={worldRef} className="world" onPointerDownCapture={(event) => { if (devView === 'visitor') event.stopPropagation(); }}
+        <div ref={worldRef} className="world" onPointerDownCapture={(event) => { if (devView === 'visitor' && event.pointerType !== 'touch') event.stopPropagation(); }}
           onClickCapture={(event) => { if (devView === 'visitor' && !(event.target instanceof Element && event.target.closest('.sticker'))) event.stopPropagation(); }}
           onDoubleClickCapture={(event) => { if (devView === 'visitor' && !(event.target instanceof Element && event.target.closest('.sticker'))) event.stopPropagation(); }}
           onContextMenuCapture={(event) => { if (devView === 'visitor') { event.preventDefault(); event.stopPropagation(); } }} style={{ width: board.canvasSize?.width ?? DEFAULT_CANVAS_SIZE.width, height: board.canvasSize?.height ?? DEFAULT_CANVAS_SIZE.height, transform: 'translate3d(var(--world-x), var(--world-y), 0) scale(var(--world-zoom))', '--world-x': `${viewport.x}px`, '--world-y': `${viewport.y}px`, '--world-zoom': viewport.zoom, ...paperStyle } as CSSProperties}>
@@ -4805,7 +4888,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
                 onPointerUp={endOutfitDrag}
                 onPointerCancel={cancelOutfitDrag}
                 onLostPointerCapture={cancelOutfitDrag}
-                onClick={(event) => { if (itemMovedRef.current) { itemMovedRef.current = false; return; } const target = event.target instanceof Element ? event.target : null; if (!target?.closest('.outfit-header, .sticker, .board-element, .outfit-label, button, a, input, select, textarea, [contenteditable="true"]')) selectBoard(outfit.id, event.metaKey || event.ctrlKey || event.shiftKey); }}
+                onClick={(event) => { if (itemMovedRef.current) { itemMovedRef.current = false; return; } const target = event.target instanceof Element ? event.target : null; if (!target?.closest('.outfit-header, .sticker, .board-element, .outfit-label, button, a, input, select, textarea, [contenteditable="true"]')) { if (byFingerRef.current && editingMode && !multiSelectMode && isSecondTap(event.clientX, event.clientY)) openPasteAt(event.clientX, event.clientY); else selectBoard(outfit.id, event.metaKey || event.ctrlKey || event.shiftKey); } }}
                 style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height, borderColor: templateBoardBorder ?? effectiveStyle.borderColor ?? outfit.color ?? boardPalette[0], borderStyle: isTemplateBoard && !outfit.styleOverrides?.borderStyle && effectiveStyle.borderStyle !== 'none' ? 'solid' : effectiveStyle.borderStyle, borderWidth: effectiveStyle.borderStyle === 'none' || Math.min(bounds.width,bounds.height)<2 ? 0 : isTemplateBoard && !outfit.styleOverrides?.borderWidth ? 1 : effectiveStyle.borderWidth === 'regular' ? 2 : 1, borderRadius: isTemplateBoard && !outfit.styleOverrides?.corners ? 'var(--radius-medium)' : effectiveStyle.corners === 'square' ? 2 : effectiveStyle.corners === 'soft' ? 10 : 18, ...boardBackgroundStyle(outfit), backgroundColor: effectiveStyle.backgroundColor ?? templateBoardSurface ?? boardBackgroundStyle(outfit).backgroundColor }}
                 >
                 <div className="outfit-header" data-layout-key={`header:${outfit.id}`} style={fittedHeader?{top:fittedHeader.top,left:fittedHeader.left,right:"auto",width:fittedHeader.width,maxWidth:"none",maxHeight:"none",overflow:"visible",transform:`scale(${fittedHeader.scale})`,transformOrigin:"top left"}:{ transform: outfit.presentation?.layeredTemplate && !outfit.clipContents ? `scale(${1 / viewport.zoom})` : undefined, ...(outfit.clipContents?{maxHeight:Math.max(0,bounds.height-16),overflow:"hidden"}:{}) }} onPointerDown={(event) => startOutfitDrag(event, outfit)} onClick={(event) => {
@@ -4826,8 +4909,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
                     data-canvas-keyboard-object={`board:${outfit.id}`}
                     tabIndex={canvasObjectTabStop === `board:${outfit.id}` ? 0 : -1}
                     aria-describedby="canvas-keyboard-help"
-                    onPointerDown={(event) => { event.stopPropagation(); startOutfitDrag(event,outfit); }}
-                    onClick={(event) => { event.preventDefault(); }}
+                    onPointerDown={(event) => { if (event.pointerType !== 'touch') event.stopPropagation(); startOutfitDrag(event,outfit); }}
+                    onClick={(event) => { event.preventDefault(); if (byFingerRef.current && editingMode && isSecondTap(event.clientX, event.clientY)) { event.stopPropagation(); startOutfitRename(outfit); } }}
                     onDoubleClick={(event) => { event.preventDefault(); event.stopPropagation(); if (!itemMovedRef.current) startOutfitRename(outfit); }}
                     title="Double-click to rename"
                     onKeyDown={(event) => {
@@ -4875,8 +4958,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
                   </div>
                 </div>
                 {(dropPreview?.targetId===outfit.id||externalDropTarget===outfit.id) && <div className="board-drop-badge" role="status">{outfit.locked?'Board locked':'Drop into '+outfit.name}</div>}
-                {!outfit.itemIds.length && (!outfit.clipContents||bounds.width>100&&bounds.height>100) && <p className="empty-board-copy">No products added yet.</p>}
-                {editingMode && !board.locked && !outfit.locked && selectedBoardElement?.outfitId!==outfit.id && (activeOutfitId === outfit.id || validSelectedBoardIds.includes(outfit.id)) && resizeHandles(bounds.width*viewport.zoom,bounds.height*viewport.zoom,outfitResizeRef.current?.id===outfit.id?outfitResizeRef.current.corner:undefined).map((corner) => <button key={corner}
+                {!outfit.itemIds.length && (!outfit.clipContents||bounds.width>100&&bounds.height>100) && <p className="empty-board-copy">{touchScreen && editingMode ? 'Hold here to add a product.' : 'No products added yet.'}</p>}
+                {editingMode && !board.locked && !outfit.locked && selectedBoardElement?.outfitId!==outfit.id && (activeOutfitId === outfit.id || validSelectedBoardIds.includes(outfit.id)) && resizeHandles(bounds.width*viewport.zoom,bounds.height*viewport.zoom,outfitResizeRef.current?.id===outfit.id?outfitResizeRef.current.corner:undefined).filter(corner => !touchScreen || (corner !== 'n' && corner !== 'nw')).map((corner) => <button key={corner}
                   className={`outfit-resize corner-grip corner-${corner}`} tabIndex={-1}
                   onPointerDown={(event) => startOutfitResize(event, outfit, bounds, corner)}
                   onPointerCancel={cancelOutfitDrag} onLostPointerCapture={cancelOutfitDrag}
@@ -4900,7 +4983,12 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
                 onPointerUp={endBoardElementMove}
                 onPointerCancel={cancelBoardElementMove}
                 onLostPointerCapture={cancelBoardElementMove}
-                onDoubleClick={(event) => { event.stopPropagation(); editTemplateText(outfit, element, event.currentTarget); }}
+                onClick={(event) => {
+                  if (!byFingerRef.current || !editingMode || inlineTextEdit?.elementId === element.id) return;
+                  if (isSecondTap(event.clientX, event.clientY)) { editTemplateText(outfit, element, event.currentTarget); return; }
+                  setSelectedIds([]); setActiveOutfitId(outfit.id); setSelectedBoardElement({ outfitId: outfit.id, elementId: element.id }); setBoardElementInspectorOpen(false);
+                }}
+                onDoubleClick={(event) => { event.stopPropagation(); if (editingMode) editTemplateText(outfit, element, event.currentTarget); }}
                 onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); setQuickAdd(null); setActiveOutfitId(outfit.id); setSelectedBoardElement({ outfitId: outfit.id, elementId: element.id }); setSelectedIds([]); setBoardElementInspectorOpen(false); setTextMenu({ outfitId: outfit.id, elementId: element.id, x: event.clientX, y: event.clientY }); }}
                 onKeyDown={(event) => {
                   if (shouldIgnoreCanvasKey(event) || event.target !== event.currentTarget) return;
@@ -4951,7 +5039,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
               || containingOutfit?.presentation?.templateId === 'reveal');
             return (
             <article
-              className={`sticker ${item.cardSize?.height!==undefined?"fixed-card-size":""} ${clipped?"parent-cropped-card":""} product-style-${presentation.preset} product-board-${containingOutfit?.presentation?.templateId ?? 'none'} image-shape-${presentation.shape} label-${presentation.labelPlacement} title-${presentation.titleSize} price-${presentation.priceSize} ${showsMetadata ? '' : 'metadata-hidden'} ${containingOutfit?.presentation?.visualTemplate ? 'visual-template-hotspot' : ''} ${containingOutfit?.presentation?.layeredTemplate ? 'layered-template-product' : ''} ${item.placeholder ? 'template-placeholder' : ''} ${selectedIds.includes(item.id) ? 'is-selected' : ''} ${item.bought ? 'is-bought' : ''} ${dropPreview?.itemIds.includes(item.id) ? 'is-dragging' : ''} ${dropPreview?.removing&&dropPreview.itemIds.includes(item.id) ? 'is-detaching' : ''}`}
+              className={`sticker ${item.cardSize?.height!==undefined?"fixed-card-size":""} ${clipped?"parent-cropped-card":""} ${containingOutfit ? '' : 'is-loose'} product-style-${presentation.preset} product-board-${containingOutfit?.presentation?.templateId ?? 'none'} image-shape-${presentation.shape} label-${presentation.labelPlacement} title-${presentation.titleSize} price-${presentation.priceSize} ${showsMetadata ? '' : 'metadata-hidden'} ${containingOutfit?.presentation?.visualTemplate ? 'visual-template-hotspot' : ''} ${containingOutfit?.presentation?.layeredTemplate ? 'layered-template-product' : ''} ${item.placeholder ? 'template-placeholder' : ''} ${selectedIds.includes(item.id) ? 'is-selected' : ''} ${item.bought ? 'is-bought' : ''} ${dropPreview?.itemIds.includes(item.id) ? 'is-dragging' : ''} ${dropPreview?.removing&&dropPreview.itemIds.includes(item.id) ? 'is-detaching' : ''}`}
               data-canvas-keyboard-object={`item:${item.id}`}
               aria-describedby="canvas-keyboard-help"
               key={item.id}
@@ -4975,14 +5063,21 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
                 if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea')) return;
                 if (itemMovedRef.current) { itemMovedRef.current = false; return; }
                 const url = productLink(item.sourceUrl);
-                if (!editingMode) { if (url && !item.placeholder && event.detail <= 1) openStore(url); return; }
+                if (!editingMode) {
+                  if (!url || item.placeholder) return;
+                  // With a finger one tap is often just a scroll that did not happen, so opening a shop takes two.
+                  if (!byFingerRef.current) { if (event.detail <= 1) openStore(url); return; }
+                  if (isSecondTap(event.clientX, event.clientY)) openStore(url);
+                  else if (tapHintsRef.current < 2) { tapHintsRef.current += 1; showCanvasNotice('Double tap to open it in the shop.', 1800); }
+                  return;
+                }
                 if (multiSelectMode) {
                   if (lastItemPointerTypeRef.current === 'touch' && !(containingOutfit?.presentation?.visualTemplate && item.placeholder)) toggleProductSelection(item);
                   return;
                 }
                 if (event.metaKey || event.ctrlKey || event.shiftKey) return;
                 const now = Date.now(), previous = productTapRef.current;
-                const doubleTap = previous?.id === item.id && now - previous.at < 320;
+                const doubleTap = previous?.id === item.id && now - previous.at < (byFingerRef.current ? 380 : 320);
                 productTapRef.current = doubleTap ? null : { id: item.id, at: now };
                 if (doubleTap && url && !item.placeholder) { setItemMenu(null); openStore(url); return; }
                 if (item.placeholder) { openPlaceholder(item); return; }
@@ -5118,7 +5213,36 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
             {boardDeleteLabel && <button type="button" className="board-bulk-delete" onClick={requestDeleteSelectedBoardsAndContents}>{validSelectedBoardIds.length === board.outfits.length ? 'Delete all boards and contents' : 'Delete selected boards and contents'}</button>}</div>
           {boardDeleteLabel && <small>Deleting boards alone keeps their items. Deleting boards and contents removes their items from this canvas.</small>}
         </div>}
-        <div className="zoom-controls canvas-toolbar" aria-label="Canvas controls" onPointerDown={(event) => event.stopPropagation()}>
+        {touchScreen ? !firstLook && <div className={`zoom-controls canvas-toolbar touch-bar ${editingMode ? 'is-editing' : ''}`} role="group" aria-label="Canvas controls" onPointerDown={(event) => event.stopPropagation()}>
+          {editingMode ? <>
+            <button type="button" className="canvas-add" onClick={openAddLink}>+ Add</button>
+            {multiSelectMode ? <button type="button" className="is-active" onClick={() => setMultiSelectMode(false)}>{selectedIds.length} picked</button>
+              : selectedIds.length === 1 || validSelectedBoardIds.length === 1 ? <button type="button" className="canvas-item-options" onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                if (selectedIds.length === 1) { const sticker = boardRef.current?.querySelector<HTMLElement>(`.sticker[data-item-id="${CSS.escape(selectedIds[0])}"]`); if (sticker) showItemMenu(sticker, rect.left, rect.top); }
+                else { setItemMenu(null); setQuickAdd(null); setBoardMenu({ id: validSelectedBoardIds[0], x: rect.left, y: rect.top }); }
+              }}>Options</button>
+              : <button type="button" onClick={() => createNewBoard()}>New board</button>}
+            <button type="button" className="icon" onClick={() => { travel('undo'); clearCanvasSelection(); }} disabled={!history.past.length} aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
+          </> : <>
+            <button type="button" onClick={fitCanvas} aria-label="Fit canvas">Fit</button>
+            {devView === 'creator' && <button type="button" onClick={() => { void publishCollection(); }}>Share</button>}
+          </>}
+          <details className="canvas-more"><summary aria-label="More"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg></summary><div className="canvas-more-menu" onClick={e=>{if(e.target instanceof Element&&e.target.closest('button'))e.currentTarget.parentElement?.removeAttribute('open');}}>
+            {editingMode && <><button type="button" onClick={() => setMultiSelectMode(!multiSelectMode)} aria-pressed={multiSelectMode}>{multiSelectMode ? 'Done picking' : 'Pick several'}</button>
+              {multiSelectMode && <button type="button" onClick={() => setSelectedIds(board.items.map((item) => item.id))}>Pick everything</button>}
+              <button type="button" onClick={() => { travel('redo'); clearCanvasSelection(); }} disabled={!history.future.length}>Redo</button>
+              {(selectedIds.length > 0 || selectedBoardIds.length > 0) && <button type="button" onClick={() => createNewBoard()}>New board</button>}
+              {board.locked && <button type="button" onClick={() => setBoard((current) => ({ ...current, locked: false }))}>Unlock canvas</button>}</>}
+            {findable.length > 0 && <button type="button" onClick={() => setIsFinding(true)}>Find a product</button>}
+            {editingMode && <button type="button" onClick={fitCanvas}>Show everything</button>}
+            {(selectedIds.length > 0 || selectedBoardIds.length > 0) && <button type="button" onClick={zoomToSelection}>Zoom to it</button>}
+            <button type="button" onClick={() => zoomBy(1)}>Zoom in</button>
+            <button type="button" onClick={() => zoomBy(-1)}>Zoom out</button>
+          </div></details>
+          {editingMode ? <button type="button" className="finish" onClick={stopEditing}>Done</button>
+            : <button type="button" className="edit" onClick={startEditing}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L8 19l-4 1Z" /></svg>Edit</button>}
+        </div> : <div className="zoom-controls canvas-toolbar" aria-label="Canvas controls" onPointerDown={(event) => event.stopPropagation()}>
           {editingMode && <><button type="button" className="canvas-add" onClick={openAddLink} title="Add item or paste a product link"><span className="toolbar-full-label">+ Add item</span><span className="toolbar-compact-label">+ Add</span></button>
           {selectedIds.length === 1 && <button type="button" className="canvas-item-options" onClick={(event) => { const sticker = boardRef.current?.querySelector<HTMLElement>(`.sticker[data-item-id="${CSS.escape(selectedIds[0])}"]`); if (!sticker) return; const rect = event.currentTarget.getBoundingClientRect(); showItemMenu(sticker, rect.left, rect.top); }}>Options</button>}
           <button type="button" className={`canvas-select-mode ${canvasMode === 'select' ? 'is-active' : ''}`} onClick={() => setCanvasMode('select')} aria-pressed={canvasMode === 'select'}>Select</button>
@@ -5138,7 +5262,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
           {editingMode && <><button type="button" onClick={()=>{travel('undo');clearCanvasSelection();}} disabled={!history.past.length}>Undo</button><button type="button" onClick={()=>{travel('redo');clearCanvasSelection();}} disabled={!history.future.length}>Redo</button></>}
           {editingMode && <button type="button" className="board-lock-toggle" aria-pressed={Boolean(board.locked)} onClick={() => setBoard((current) => ({ ...current, locked: !current.locked }))}>{board.locked ? 'Unlock board' : 'Lock board'}</button>}
           </div></details>
-        </div>
+        </div>}
         <span id="canvas-keyboard-help" className="sr-only">Click to select a product. Right-click or touch and hold for actions. Use Enter to select or edit. Space toggles selection. Arrow keys move between unselected objects and nudge a selected object; Shift and an arrow nudges farther. Alt and an arrow resizes a selected product or board. Shift+F10 opens the selected product or board context menu. Delete or Backspace removes the selected object. Escape clears selection.</span>
         <span className="sr-only" role="status" aria-live="polite">{canvasSelectionAnnouncement(canvasSelection)}</span><span className={saveStatus.startsWith('Could')?'save-error':'sr-only'} role="status">{saveStatus}</span>
         <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{canvasActionAnnouncement}</span>
@@ -5530,7 +5654,16 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
         </div>;
       })()}
       {processingLabel && <div className="processing-toast" role="status" aria-live="polite">✦ {processingLabel}</div>}
-      {quickAdd && <form className="quick-add" aria-label="Add a product link" style={{...floatingPosition(quickAdd.x, quickAdd.y, 340, 230), '--quick-left': floatingPosition(quickAdd.x,quickAdd.y,340,230).left+'px', '--quick-top': floatingPosition(quickAdd.x,quickAdd.y,340,230).top+'px'} as CSSProperties} onPointerDown={(event) => event.stopPropagation()} onPointerMove={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onSubmit={submitQuickAdd}>
+      {quickAdd && touchScreen && <form className="quick-add is-slim" aria-label="Add a product link" onPointerDown={(event) => event.stopPropagation()} onPointerMove={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onSubmit={submitQuickAdd}>
+        <p><label htmlFor="quick-add-url">Add to {board.outfits.find((outfit) => outfit.id === quickAdd.boardId)?.name ?? 'your canvas'}</label>
+          {!quickAdd.boardId && <button type="button" onClick={() => { createNewBoard(quickAdd.position); setQuickAdd(null); }}>or new board here</button>}
+          {clipboard && <button type="button" onClick={() => applyClipboard(quickAdd.position, quickAdd.boardId)}>{clipboard.cut ? 'Paste cut products' : 'Paste copied products'}</button>}</p>
+        <div><input id="quick-add-url" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} value={quickAddUrl} onChange={(event) => { setQuickAddError(''); setQuickAddUrl(event.target.value); }} placeholder="Product link" aria-describedby={quickAddError ? 'quick-add-error' : undefined} />
+          {quickAddUrl.trim() ? <button type="submit">Add</button> : <button type="button" onClick={() => void pasteQuickAddClipboard()}>Paste</button>}
+          <button type="button" className="plain" aria-label="Close" onClick={() => setQuickAdd(null)}>×</button></div>
+        {quickAddError && <small id="quick-add-error" className="quick-add-error" role="alert">{quickAddError}</small>}
+      </form>}
+      {quickAdd && !touchScreen && <form className="quick-add" aria-label="Add a product link" style={{...floatingPosition(quickAdd.x, quickAdd.y, 340, 230), '--quick-left': floatingPosition(quickAdd.x,quickAdd.y,340,230).left+'px', '--quick-top': floatingPosition(quickAdd.x,quickAdd.y,340,230).top+'px'} as CSSProperties} onPointerDown={(event) => event.stopPropagation()} onPointerMove={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onSubmit={submitQuickAdd}>
         <div className="quick-add-heading"><strong>Add a product</strong><button type="button" aria-label="Close paste panel" onClick={() => setQuickAdd(null)}>×</button></div>
         <label className="sr-only" htmlFor="quick-add-url">Product link</label>
         {clipboard && <button className="paste-products-action" type="button" onClick={()=>applyClipboard(quickAdd.position,quickAdd.boardId)}>{clipboard.cut?'Paste cut products':'Paste copied products'}</button>}

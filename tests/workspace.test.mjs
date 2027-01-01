@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cameraReach, frameCanvas, fromPageCorner, growPage, movedByHand, needsTidying, settleResize, settleZoom, showBoard, tidyUnits, unitsAt, workArea } from '../src/canvas/workspace.ts';
+import { cameraReach, frameCanvas, fromPageCorner, growPage, makeWay, movedByHand, needsTidying, settleResize, settleZoom, showBoard, tidyUnits, unitsAt, workArea } from '../src/canvas/workspace.ts';
 import { changeHistory, initialHistory } from '../src/boardHistory.ts';
 import { overlaps, union } from '../src/canvas/geometry.ts';
 import { sanitizeShareSnapshot } from '../src/publicShare.mjs';
@@ -225,4 +225,19 @@ test('a canvas that grew to the left is shared from its own corner, inside the l
   assert.equal(fromPageCorner(saved), saved);
   const shared = sanitizeShareSnapshot({ version: 1, title: 't', page: wide.canvasSize, boards: wide.outfits.map(o => ({ id: o.id, name: o.name, rect: rect(o.customLeft, o.customTop, 300, 300), elements: [] })), items: [], sections: [] });
   assert.deepEqual(shared.boards[0].rect, rect(0, 0, 300, 300));
+});
+
+test('a board that grows moves its neighbours aside, and they pass it on, without any overlap', () => {
+  const next = random(4242);
+  for (let round = 0; round < 300; round++) {
+    const units = scattered(next, 3 + Math.floor(next() * 14)), one = units[Math.floor(next() * units.length)], before = one.rect;
+    const grown = units.map(unit => unit === one ? { ...unit, rect: { ...before, width: before.width + Math.round(next() * 400), height: before.height + Math.round(next() * 400) } } : unit);
+    const offsets = makeWay(grown, one.id, before), after = unitsAt(grown, offsets);
+    assert.deepEqual(clashes(after), [], `round ${round}`);
+    assert.equal(offsets[one.id], undefined);
+    assert.ok(Object.values(offsets).every(({ x, y }) => x >= 0 && y >= 0), 'only ever to the right or down');
+  }
+  assert.deepEqual(makeWay(four, 'board:work', four[0].rect), {}, 'nothing moves when nothing grew');
+  const wide = four.map(unit => unit.id === 'board:work' ? { ...unit, rect: { ...unit.rect, width: 600 } } : unit);
+  assert.equal(makeWay(wide, 'board:work', four[0].rect, [], new Set(['board:make']))['board:make'], undefined, 'a locked board stays');
 });

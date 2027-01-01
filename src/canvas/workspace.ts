@@ -190,6 +190,32 @@ export function tidyUnits(units: readonly Unit[], room: Size, groups: readonly (
   return moved ? offsets : {};
 }
 
+/**
+ * A board grew because something was added to it. Whatever it would now cover moves aside by just
+ * enough, to the right or down, and passes that on to whatever it meets in turn.
+ */
+export function makeWay(units: readonly Unit[], grown: string, before: Rect, groups: readonly (readonly string[])[] = [], fixed: ReadonlySet<string> = new Set()): Offsets {
+  const after = units.find(unit => unit.id === grown)?.rect;
+  if (!after || groups.some(group => group.includes(grown))) return {};
+  const blocks = blocksOf(units.map(unit => unit.id === grown ? { ...unit, rect: before } : unit), groups), own = blocks.find(block => block.ids.includes(grown))!;
+  if (own.ids.length > 1) return {};
+  const now = new Map(blocks.map(block => [block, block === own ? after : block.rect])), queue = [{ block: own, was: before }];
+  for (let turns = 0; queue.length && turns < 4000; turns++) {
+    const { block, was } = queue.shift()!, here = now.get(block)!;
+    for (const other of blocks) {
+      const there = now.get(other)!;
+      if (other === own || other === block || other.ids.some(id => fixed.has(id)) || !overlaps(here, there) || overlaps(was, there, -1)) continue;
+      const gap = gapBetween(block, other), right = here.x + here.width + gap - there.x, down = here.y + here.height + gap - there.y;
+      const beside = there.x >= was.x + was.width - 1, below = there.y >= was.y + was.height - 1;
+      now.set(other, (beside === below ? right <= down : beside) ? { ...there, x: Math.round(there.x + right) } : { ...there, y: Math.round(there.y + down) });
+      queue.push({ block: other, was: there });
+    }
+  }
+  const offsets: Record<string, Point> = {};
+  for (const [block, rect] of now) if (block !== own && (rect.x !== block.rect.x || rect.y !== block.rect.y)) for (const id of block.ids) offsets[id] = { x: rect.x - block.rect.x, y: rect.y - block.rect.y };
+  return offsets;
+}
+
 export const unitsAt = (units: readonly Unit[], offsets: Offsets): Unit[] => units.map(unit => {
   const offset = offsets[unit.id];
   return offset ? { ...unit, rect: { ...unit.rect, x: unit.rect.x + offset.x, y: unit.rect.y + offset.y } } : unit;
@@ -231,6 +257,9 @@ function shift(board: Board, offsets: Offsets, by: 1 | -1, page?: Page): Board {
     }) } : {}),
   };
 }
+
+/** Put units somewhere else for good, each with everything that belongs to it. */
+export const moveUnits = (board: Board, offsets: Offsets): Board => Object.keys(offsets).length ? shift(board, offsets, 1) : board;
 
 /** The saved canvas as it is drawn right now. */
 export const showBoard = (saved: Board, arranged?: Arranged): Board => isArranged(arranged) ? shift(saved, arranged!.offsets, 1, arranged!.page) : saved;
