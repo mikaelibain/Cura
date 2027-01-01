@@ -253,6 +253,8 @@ type QuotaPrompt = { reason: 'signup-required' | 'monthly-limit'; pendingUrl: st
 // Links left over when the imports ran out. They wait in this tab, so signing in does not lose them.
 const WAITING_LINKS_KEY = 'cura-waiting-links';
 const touchTipKey = 'cura-touch-tip-v1';
+const touchTip = 'Hold an empty spot to add something. Tap a thing to pick it, then drag it.';
+const noPrice = 'Price unavailable';
 
 // v3 intentionally starts with a clean board and removes every earlier board store.
 export const storageKey = 'cura-link-only-board-v3';
@@ -516,7 +518,7 @@ const priceSummary = (items: Item[], preferredCurrency: string, rates?: Record<s
     ...(summary.convertedCount || !summary.missing && !summary.conversionMissing ? [formatted(summary.amount, preferredCurrency)] : []),
     ...Object.entries(summary.nativeSubtotals).map(([code, amount]) => formatted(amount, code)),
   ];
-  return { ...summary, value: segments.length ? `${summary.estimated ? 'Est. ' : ''}${segments.join(' + ')}` : 'Price unavailable' };
+  return { ...summary, value: segments.length ? `${summary.estimated ? 'Est. ' : ''}${segments.join(' + ')}` : noPrice };
 };
 
 const spentSummary = (items: Item[], preferredCurrency: string, rates?: Record<string, number>) => priceSummary(
@@ -835,8 +837,9 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const accountRef = useRef(account); accountRef.current = account;
   const [initialBoards] = useState(() => { const creator = loadBoard(savedTemplates, boardKey); return { creator, visitor: visitorBoardSnapshot(creator) }; });
   const devToolsEnabled = import.meta.env.VITE_CURA_ROLE_PREVIEW === 'true';
+  // Someone whose guest week is over still sees their own boards exactly as they left them; they just cannot change them.
   const initialRole = devToolsEnabled || account?.readOnly ? 'visitor' : 'creator';
-  const [history, dispatchHistory] = useReducer(changeHistory, initialBoards[initialRole], initialHistory);
+  const [history, dispatchHistory] = useReducer(changeHistory, account?.readOnly && !devToolsEnabled ? initialBoards.creator : initialBoards[initialRole], initialHistory);
   // `board` is what is on screen. What is saved, shared and undone is always `history.board`.
   const board = useMemo(() => showBoard(history.board, history.arranged), [history.board, history.arranged]);
   const historyGroup = useRef(0);
@@ -1412,6 +1415,8 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
             : board.outfits[0] ? `board:${board.outfits[0].id}`
               : board.items[0] ? `item:${board.items[0].id}`
                 : board.outfits.flatMap((outfit) => (outfit.elements ?? []).map((element) => `element:${outfit.id}:${element.id}`))[0] ?? null;
+  // The tip has done its job once something is open, and would only sit on top of it.
+  useEffect(() => { if (itemMenu || boardMenu || itemDetailsOpenId || isAdding) setProcessingLabel(current => current === touchTip ? null : current); }, [itemMenu, boardMenu, itemDetailsOpenId, isAdding]);
   const inspectorOpen = devView !== 'visitor' && Boolean((selectedItem && itemDetailsOpenId === selectedItem.id) || (activeOutfit && !selectedItem && !activeBoardElement) || (boardElementInspectorOpen && activeBoardElement));
   useLayoutEffect(() => {
     if (!inspectorOpen || !selectedItem) return;
@@ -4257,6 +4262,9 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
     const frame = again ?? settleResize(savedCanvas(), restRef.current!, area, held ? boardUnit(held.id) : selectedIds[0] ? itemUnit(selectedIds[0]) : activeSectionId ? sectionUnit(activeSectionId) : null);
     placedRef.current = { view: frame.view, whole: false };
     showFrame(frame);
+    // A window can report its new size twice before the page is drawn again. Without this, the second
+    // report would see the old zoom, take it for a choice someone made, and leave boards cut off.
+    viewportRef.current = frame.view;
   };
   refitRef.current = refit;
 
@@ -4478,7 +4486,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   const startEditing = () => {
     if (account?.readOnly) { account.onSignIn(); return; }
     setEditingMode(true);
-    if (!readStored(touchTipKey)) { writeStored(touchTipKey, '1'); showCanvasNotice('Hold an empty spot to add something. Tap a thing to pick it, then drag it.', 5200); }
+    if (!readStored(touchTipKey)) { writeStored(touchTipKey, '1'); showCanvasNotice(touchTip, 5200); }
     else announceCanvasAction('Editing');
   };
   const stopEditing = () => {
@@ -4631,7 +4639,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
   },[]);
   const contextSheetGrip=()=>contextInput==='touch'&&<button type="button" className="context-sheet-grip" aria-label="Dismiss actions" onClick={dismissContextMenus} onPointerDown={event=>{sheetSwipeRef.current={id:event.pointerId,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}} onPointerUp={event=>{const press=sheetSwipeRef.current;sheetSwipeRef.current=null;if(press?.id===event.pointerId&&event.clientY-press.y>45)dismissContextMenus();}} onPointerCancel={()=>sheetSwipeRef.current=null}><span aria-hidden="true"/></button>;
   return (
-    <main data-context-input={contextInput} data-share-open={Boolean(lastShareLink)} className={`app-shell ${devView === 'visitor' ? 'dev-visitor-view' : devView === 'customizing' ? 'dev-temporary-copy' : ''}`} ref={appShellRef} onPointerDownCapture={(event) => { const edit=titleEditRef.current; if(edit&&event.target!==outfitTitleInputRef.current)finishOutfitRename(edit.id,true); historyGroup.current++; rememberOutsideSurfacePointer(event); }} onFocusCapture={rememberOutsideSurfaceFocus} onKeyDownCapture={(event) => { if (hasInlineEdit && event.key !== 'Tab') return; if (devView === 'visitor' && !(event.target instanceof Element && (event.target.closest('.development-view-switch, .visitor-product-links, .visitor-preview-note, .canvas-toolbar') || (event.key === 'Enter' && event.target.closest('.sticker'))))) { handleCanvasZoomKeyDown(event); event.stopPropagation(); if (event.key !== 'Tab') event.preventDefault(); return; } handleAccessibleSurfaceKeyDown(event); if (!event.defaultPrevented) handleCanvasZoomKeyDown(event); }}>
+    <main data-context-input={contextInput} data-share-open={Boolean(lastShareLink)} className={`app-shell ${devView === 'visitor' ? `dev-visitor-view ${account?.readOnly ? 'is-own' : ''}` : devView === 'customizing' ? 'dev-temporary-copy' : ''}`} ref={appShellRef} onPointerDownCapture={(event) => { const edit=titleEditRef.current; if(edit&&event.target!==outfitTitleInputRef.current)finishOutfitRename(edit.id,true); historyGroup.current++; rememberOutsideSurfacePointer(event); }} onFocusCapture={rememberOutsideSurfaceFocus} onKeyDownCapture={(event) => { if (hasInlineEdit && event.key !== 'Tab') return; if (devView === 'visitor' && !(event.target instanceof Element && (event.target.closest('.development-view-switch, .visitor-product-links, .visitor-preview-note, .canvas-toolbar') || (event.key === 'Enter' && event.target.closest('.sticker'))))) { handleCanvasZoomKeyDown(event); event.stopPropagation(); if (event.key !== 'Tab') event.preventDefault(); return; } handleAccessibleSurfaceKeyDown(event); if (!event.defaultPrevented) handleCanvasZoomKeyDown(event); }}>
       <h1 className="sr-only">Cura shopping canvas</h1>
       {devToolsEnabled && <div className="development-view-switch" role="group" aria-label="Development role preview">
         <span>Dev view</span><button type="button" aria-pressed={devView === 'creator'} onClick={() => switchDevelopmentView('creator')}>Creator</button><button type="button" aria-pressed={devView !== 'creator'} onClick={() => switchDevelopmentView('visitor')}>Visitor</button>
@@ -4655,7 +4663,7 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
             </div>
           </nav>
           {!(firstLook && touchScreen) && <div className="board-total" aria-label={`Total ${totalSummary.value}, ${totalSummary.missing} item${totalSummary.missing === 1 ? '' : 's'} missing price`}>
-            <strong>{totalSummary.value} <span>total</span></strong>
+            <strong>{totalSummary.value === noPrice ? 'No prices yet' : <>{totalSummary.value} <span>total</span></>}</strong>
             {totalSummary.conversionMissing && <small>Original currencies shown</small>}
             {totalSummary.missing > 0 && <small title="Some products do not have a verified price yet">{totalSummary.missing} {totalSummary.missing === 1 ? 'item' : 'items'} missing price</small>}
           </div>}
@@ -4950,10 +4958,10 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
                     aria-label={`${validSelectedBoardIds.includes(outfit.id) ? 'Remove' : 'Add'} ${outfit.name} ${validSelectedBoardIds.includes(outfit.id) ? 'from' : 'to'} board selection`}
                     aria-pressed={validSelectedBoardIds.includes(outfit.id)}>{validSelectedBoardIds.includes(outfit.id) ? 'Selected' : 'Select'}</button>}
                   <div className={`outfit-price ${isOverBudget ? 'over-budget' : ''}`}>
-                    <strong>{trackerAmount(total, userSettings.preferredCurrency)} <span>total</span></strong>
+                    <strong>{total.value === noPrice ? 'No prices yet' : <>{trackerAmount(total, userSettings.preferredCurrency)} <span>total</span></>}</strong>
                     {spent.convertedCount > 0 && <small>{trackerAmount(spent, userSettings.preferredCurrency)} spent{stillToBuy.convertedCount > 0 ? ` · ${stillToBuy.value} to go` : ''}</small>}
                     {total.conversionMissing && <small>Original currencies shown</small>}
-                    {(spent.missing > 0 || total.missing > 0 && (outfit.budget === null || budgetTotal.conversionMissing)) && <small>{total.missing > 0 ? `${total.missing} total ${total.missing === 1 ? 'price' : 'prices'} missing` : ''}{total.missing > 0 && spent.missing > 0 ? ' · ' : ''}{spent.missing > 0 ? `${spent.missing} purchased ${spent.missing === 1 ? 'price' : 'prices'} missing` : ''}</small>}
+                    {total.value !== noPrice && (spent.missing > 0 || total.missing > 0 && (outfit.budget === null || budgetTotal.conversionMissing)) && <small>{total.missing > 0 ? `${total.missing} total ${total.missing === 1 ? 'price' : 'prices'} missing` : ''}{total.missing > 0 && spent.missing > 0 ? ' · ' : ''}{spent.missing > 0 ? `${spent.missing} purchased ${spent.missing === 1 ? 'price' : 'prices'} missing` : ''}</small>}
                     {outfit.budget !== null && <small className={isOverBudget ? 'budget-over' : undefined}>Budget: {moneyWithCode(formatCurrency(outfit.budget, budgetCurrency, budgetCurrency), budgetCurrency)}{budgetGap(outfit.budget, budgetTotal, budgetCurrency, (amount) => formatCurrency(amount, budgetCurrency, budgetCurrency))}</small>}
                   </div>
                 </div>

@@ -53,6 +53,13 @@
 
 .app-shell[data-pointer="coarse"] .processing-toast { inset-inline: 0; width: max-content; max-width: min(24rem, calc(100vw - 2rem)); margin-inline: auto; padding: .7rem 1.1rem; border-radius: 999px; transform: none; font-size: .875rem; line-height: 1.35; text-align: center; text-wrap: balance; }
 
+/* The badge sits at the foot of the picture, clear of what the board says it cost. */
+.app-shell[data-pointer="coarse"] .bought-tag { top: auto; bottom: 0; left: 0; padding: 3px 8px; transform-origin: 0 100%; font-size: .6875rem; font-weight: 600; }
+
+/* Settings save as you change them, so the button can wait at the end instead of covering things. */
+.app-shell[data-pointer="coarse"] .settings-modal[role="dialog"] .submit-button { position: static !important; }
+.app-shell[data-pointer="coarse"] .settings-modal form { gap: .35rem; }
+
 /* ---- Phones ---- */
 @media (pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 480px) {
   /* Header: who and where on the first line, how much on the second. */

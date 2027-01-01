@@ -1732,9 +1732,9 @@ body .app-shell .inline-text-tools :is(select, input, button) { appearance: none
 .development-view-switch button[aria-pressed="true"], .development-view-switch .customize-preview { background: var(--color-sage-soft); color: var(--color-focus); }
 .development-view-switch small { padding: 0 6px; }
 .dev-visitor-view .topbar-actions, .dev-visitor-view .editing-mode-indicator, .dev-visitor-view .preferred-size, .dev-visitor-view .canvas-add, .dev-visitor-view .canvas-control-add, .dev-visitor-view .totals, .dev-visitor-view .price-tracker { display: none !important; }
-.dev-visitor-view .topbar > :not(.topbar-inner), .dev-visitor-view .topbar-inner > :not(.wordmark) { display: none !important; }
+.dev-visitor-view .topbar > :not(.topbar-inner), .dev-visitor-view .topbar-inner > :not(.wordmark, .board-total) { display: none !important; }
 .dev-visitor-view .world { pointer-events: none; }
-.dev-visitor-view .outfit-resize, .dev-visitor-view .outfit-price { display: none !important; }
+.dev-visitor-view .outfit-resize, .dev-visitor-view:not(.is-own) .outfit-price { display: none !important; }
 .dev-temporary-copy .topbar-actions > button:not(.new-board-button) { display: none; }
 .visitor-preview-note { position: fixed; z-index: 6; top: 66px; left: 20px; font-size: var(--text-xs); color: var(--color-text-secondary); background: var(--color-surface-raised); padding: 7px 10px; border-radius: var(--radius-small); }
 .visitor-preview-note span { margin-left: 8px; color: var(--color-text-muted); }
@@ -1742,7 +1742,7 @@ body .app-shell .inline-text-tools :is(select, input, button) { appearance: none
 .visitor-product-links a { font-size: var(--text-xs); color: var(--color-focus); background: var(--color-surface-raised); padding: 6px; border-radius: var(--radius-small); }
 @media(max-width:640px) { .visitor-preview-note span { display: none; } .development-view-switch { bottom: 105px; right: 10px; } }
 
-.dev-visitor-view .board-total, .dev-visitor-view .canvas-toolbar .canvas-add-action, .dev-visitor-view .canvas-toolbar .add-product-control { display: none !important; }
+.dev-visitor-view:not(.is-own) .board-total, .dev-visitor-view .canvas-toolbar .canvas-add-action, .dev-visitor-view .canvas-toolbar .add-product-control { display: none !important; }
 
 .dev-visitor-view .world { pointer-events: auto; }
 .dev-visitor-view .world .sticker { cursor: pointer; }
@@ -2166,7 +2166,7 @@ body .app-shell > .inspector.selected-product-inspector.compact-template-inspect
 }
 
 /* Preserve the restricted visitor presentation independently of responsive navigation. */
-.dev-visitor-view .topbar-inner > :not(.wordmark) { display: none !important; }
+.dev-visitor-view .topbar-inner > :not(.wordmark, .board-total) { display: none !important; }
 .topbar .nav-count { margin-inline-start: .12em; }
 
 /* Touch screens */

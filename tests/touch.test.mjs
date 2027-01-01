@@ -37,10 +37,22 @@ test('bigger products on phones are only drawn bigger, so nothing is measured or
   assert.doesNotMatch(phone, /\.sticker[^{]*\{[^}]*(?:font-size|width|height|padding):/);
 });
 
+test('a guest whose week is over sees their own boards as they left them, and still cannot change them', () => {
+  assert.match(app, /account\?\.readOnly && !devToolsEnabled \? initialBoards\.creator : initialBoards\[initialRole\]/);
+  assert.match(app, /const initialRole = devToolsEnabled \|\| account\?\.readOnly \? 'visitor' : 'creator';/);
+  assert.match(app, /setBoardSystem = \(update: \(b:Board\)=>Board\) => \{ if \(devViewRef\.current !== 'visitor'\)/);
+  assert.match(app, /if \(devView !== 'creator'\) return;/, 'nothing is written to storage from this view');
+});
+
 test('on a phone a board grows downwards, because a wider one makes everything smaller', () => {
   const frame = { x: 0, y: 0, width: 325, height: 413 }, page = { x: 0, y: 0, width: 4000, height: 4000 };
   const there = [{ x: 45, y: 110, width: 120, height: 230 }, { x: 180, y: 110, width: 120, height: 230 }], card = { x: 100, y: 300, width: 120, height: 190 };
   const phone = placeBoardCard(frame, card, page, there, { header: 92, keepNarrow: true });
   assert.equal(phone.frame.width, 325);
   assert.ok(phone.frame.height > 413);
+});
+
+test('two size reports in a row are both measured against the view just chosen', () => {
+  const refit = app.slice(app.indexOf('const refit = ('), app.indexOf('refitRef.current = refit;'));
+  assert.match(refit, /showFrame\(frame\);[\s\S]*viewportRef\.current = frame\.view;/);
 });
