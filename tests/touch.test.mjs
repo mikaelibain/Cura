@@ -56,3 +56,9 @@ test('two size reports in a row are both measured against the view just chosen',
   const refit = app.slice(app.indexOf('const refit = ('), app.indexOf('refitRef.current = refit;'));
   assert.match(refit, /showFrame\(frame\);[\s\S]*viewportRef\.current = frame\.view;/);
 });
+
+test('a tab with nothing new never saves over another tab, and keeps up with it', () => {
+  assert.match(app, /if\(savedBoardRef\.current!==storedBoardRef\.current\)\{window\.localStorage\.setItem\(boardKey/);
+  assert.equal(app.match(/localStorage\.setItem\(boardKey/g).length, 1, 'boards are saved in one place only');
+  assert.match(app, /addEventListener\('storage', keepUp\)/);
+});

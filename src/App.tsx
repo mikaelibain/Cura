@@ -1354,19 +1354,35 @@ export const App = ({ savedTemplates, account }: { savedTemplates: CanvasTemplat
 
   const savedBoardRef = useRef(history.board); savedBoardRef.current=history.board;
   const openedBoardRef = useRef<Board | null>(history.board);
+  // What this tab last read or wrote. A tab with nothing new must never save over what another tab saved.
+  const storedBoardRef = useRef(history.board);
   const [saveStatus,setSaveStatus]=useState('Saved on this device');
   useEffect(() => {
     if (devView !== 'creator') return;
     if(failedBoardRecovery){setSaveStatus('Could not save — saved data needs recovery. Original data preserved.');return;}
     setSaveStatus('Saving…');
     const session=accountRef.current?.session;
-    const save=()=>{if(session&&!session.open)return;const edited=savedBoardRef.current!==openedBoardRef.current;if(edited)openedBoardRef.current=null;try {window.localStorage.setItem(boardKey, JSON.stringify(savedBoardRef.current));setSaveStatus('Saved on this device');} catch {setSaveStatus('Could not save — export or free browser storage');}accountRef.current?.onSaved(savedBoardRef.current,edited);};
+    const save=()=>{if(session&&!session.open)return;const edited=savedBoardRef.current!==openedBoardRef.current;if(edited)openedBoardRef.current=null;try {if(savedBoardRef.current!==storedBoardRef.current){window.localStorage.setItem(boardKey, JSON.stringify(savedBoardRef.current));storedBoardRef.current=savedBoardRef.current;}setSaveStatus('Saved on this device');} catch {setSaveStatus('Could not save — export or free browser storage');}accountRef.current?.onSaved(savedBoardRef.current,edited);};
     if(session)session.flush=save;
     const timer=window.setTimeout(save,350);
     const flush=()=>{if(document.visibilityState==='hidden')save();};
     document.addEventListener('visibilitychange',flush);window.addEventListener('pagehide',save);
     return()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',flush);window.removeEventListener('pagehide',save);};
   }, [history.board, devView]);
+  // Without an account, two open tabs share one set of boards. The one being looked at less keeps up with the other.
+  useEffect(() => {
+    if (boardKey !== storageKey) return;
+    const keepUp = (event: StorageEvent) => {
+      if (event.key !== boardKey || failedBoardRecovery || savedBoardRef.current !== storedBoardRef.current) return;
+      const newer = loadBoard(savedTemplates, boardKey);
+      if (failedBoardRecovery) { failedBoardRecovery = false; return; }
+      storedBoardRef.current = newer;
+      if (openedBoardRef.current) openedBoardRef.current = newer;
+      dispatchHistory({ type: 'reset', board: newer });
+    };
+    window.addEventListener('storage', keepUp);
+    return () => window.removeEventListener('storage', keepUp);
+  }, [boardKey]);
 
   useEffect(() => {
     try { window.localStorage.setItem(userSettingsKey, JSON.stringify(userSettings)); } catch { /* storage full or blocked */ };

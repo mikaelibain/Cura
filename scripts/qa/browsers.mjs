@@ -89,6 +89,10 @@ for (const name of wanted.length ? wanted : ['chromium', 'firefox', 'webkit']) f
       assert.ok(found.every((a, i) => found.slice(i + 1).every(b => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1)), `boards on top of each other ${where}`);
       return found;
     };
+    // The first tab is still open. It keeps up with this one, and closing it saves nothing old over what is here.
+    await page.locator('.outfit-frame').nth(3).waitFor();
+    await page.goto('http://localhost:5199/help.html');
+    assert.equal(await wide.evaluate(() => JSON.parse(localStorage.getItem('cura-link-only-board-v3')).outfits.length), 4, 'an older tab does not undo a newer one');
     const first = await boards('at first');
     for (const [width, height] of phone ? [[844, 390], [390, 844]] : [[1000, 800], [620, 800], [420, 800], [1440, 900]]) { await wide.setViewportSize({ width, height }); await boards(`at ${width} wide`); }
     if (!phone) {
